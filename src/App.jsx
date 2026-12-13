@@ -117,8 +117,10 @@ export default function App() {
               <p className="text-sm text-slate-500 mt-1">Di chuột vào từng công cụ để xem trước giao diện bên trong hoặc bấm để mở.</p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {tools.filter(t => t.id !== 'home').map((t) => {
+              {tools.filter(t => t.id !== 'home').map((t, index) => {
                 const Icon = t.icon;
+                const isFirstRow = index < 3; // 3 thẻ hàng đầu bung xuống dưới để không bị che
+
                 return (
                   <div key={t.id} className="relative group">
                     {/* Thẻ chính trên Trang chủ */}
@@ -135,8 +137,14 @@ export default function App() {
                       </div>
                     </button>
 
-                    {/* Thẻ Hover Preview bật lên khi di chuột vào */}
-                    <div className="hidden md:block pointer-events-none opacity-0 scale-95 translate-y-2 group-hover:opacity-100 group-hover:scale-100 group-hover:translate-y-0 transition-all duration-200 ease-out absolute z-30 left-1/2 -translate-x-1/2 bottom-[calc(100%+10px)] w-72 bg-white rounded-2xl shadow-xl border border-slate-200/90 p-3">
+                    {/* Thẻ Hover Preview tự động đổi hướng theo hàng */}
+                    <div
+                      className={`hidden md:block pointer-events-none opacity-0 scale-95 group-hover:opacity-100 group-hover:scale-100 group-hover:translate-y-0 transition-all duration-200 ease-out absolute z-30 left-1/2 -translate-x-1/2 w-72 bg-white rounded-2xl shadow-xl border border-slate-200/90 p-3 ${
+                        isFirstRow
+                          ? 'top-[calc(100%+10px)] -translate-y-2'
+                          : 'bottom-[calc(100%+10px)] translate-y-2'
+                      }`}
+                    >
                       {/* Khung mô phỏng UI thu nhỏ */}
                       <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2.5 mb-2.5 overflow-hidden">
                         <ToolPreviewMockup id={t.id} />
@@ -145,8 +153,14 @@ export default function App() {
                         <h4 className="font-bold text-sm text-slate-900">{t.name}</h4>
                         <p className="text-[11px] text-slate-500 leading-relaxed mt-0.5">{t.detail || t.desc}</p>
                       </div>
-                      {/* Mũi tên trỏ xuống thẻ gốc */}
-                      <div className="w-3 h-3 bg-white border-r border-b border-slate-200 rotate-45 absolute -bottom-1.5 left-1/2 -translate-x-1/2" />
+                      {/* Mũi tên trỏ đúng hướng */}
+                      <div
+                        className={`w-3 h-3 bg-white border-slate-200 rotate-45 absolute left-1/2 -translate-x-1/2 ${
+                          isFirstRow
+                            ? '-top-1.5 border-l border-t'
+                            : '-bottom-1.5 border-r border-b'
+                        }`}
+                      />
                     </div>
                   </div>
                 );

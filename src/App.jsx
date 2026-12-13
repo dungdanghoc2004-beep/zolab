@@ -46,9 +46,7 @@ export default function App() {
       <aside className="w-full md:w-64 bg-white border-b md:border-r border-slate-200 flex flex-col justify-between shrink-0">
         <div>
           <div className="p-5 flex items-center gap-3 border-b border-slate-100">
-            <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
-              <FlaskConical size={20} />
-            </div>
+            <img src="/Zolab.png" alt="ZoLab Logo" className="w-9 h-9 rounded-xl object-cover shadow-sm" />
             <div>
               <h1 className="font-bold text-lg tracking-tight text-slate-900">ZoLab</h1>
               <p className="text-xs text-slate-400">Trợ lý phòng thí nghiệm</p>

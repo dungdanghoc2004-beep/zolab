@@ -30,19 +30,19 @@ export default function App() {
 
   const tools = [
     { id: 'home', name: 'Trang chủ', desc: 'Tổng quan công cụ phòng Lab', icon: Home, color: 'bg-emerald-50 text-emerald-600 border-emerald-200' },
-    { id: 'nanodrop', name: 'Pha mẫu NanoDrop', desc: 'Chuẩn hóa ng/µL & độ tinh sạch DNA/RNA', icon: Microscope, color: 'bg-teal-50 text-teal-600 border-teal-200' },
-    { id: 'qpcr', name: 'Master Mix PCR', desc: 'Tính thể tích phản ứng & đánh dấu đã hút', icon: Dna, color: 'bg-emerald-50 text-emerald-600 border-emerald-200' },
-    { id: 'plate', name: 'Sơ đồ khay 96 giếng', desc: 'Bố trí mẫu & đối chứng qPCR / ELISA', icon: LayoutGrid, color: 'bg-indigo-50 text-indigo-600 border-indigo-200' },
-    { id: 'curve', name: 'Đường chuẩn (qPCR/OD)', desc: 'Hồi quy tuyến tính, R² & hiệu suất E%', icon: TrendingUp, color: 'bg-cyan-50 text-cyan-600 border-cyan-200' },
-    { id: 'gel', name: 'Gel Agarose & Ladder', desc: 'Tính cân Agarose & bản đồ thang DNA', icon: Layers, color: 'bg-fuchsia-50 text-fuchsia-600 border-fuchsia-200' },
-    { id: 'buffer', name: 'Pha đệm & Môi trường', desc: 'Công thức TAE, TBE, PBS, môi trường LB', icon: Beaker, color: 'bg-green-50 text-green-600 border-green-200' },
-    { id: 'molarity', name: 'Nồng độ Mol', desc: 'Tính khối lượng chất cần cân', icon: FlaskConical, color: 'bg-orange-50 text-orange-600 border-orange-200' },
-    { id: 'dilution', name: 'Pha loãng', desc: 'Công thức C1V1 = C2V2', icon: Droplets, color: 'bg-sky-50 text-sky-600 border-sky-200' },
-    { id: 'neubauer', name: 'Buồng đếm Neubauer', desc: 'Đếm tế bào / bào tử kính hiển vi', icon: Grid, color: 'bg-lime-50 text-lime-600 border-lime-200' },
-    { id: 'colony', name: 'Đếm khuẩn lạc', desc: 'Chấm đếm khuẩn lạc trên ảnh đĩa', icon: Camera, color: 'bg-blue-50 text-blue-600 border-blue-200' },
-    { id: 'timer', name: 'Multi-Timer', desc: 'Đếm ngược đa nhiệm & báo chuông', icon: Timer, color: 'bg-amber-50 text-amber-600 border-amber-200' },
-    { id: 'protocols', name: 'Quy trình (Protocols)', desc: 'Lưu trữ protocol thí nghiệm', icon: FileText, color: 'bg-violet-50 text-violet-600 border-violet-200' },
-    { id: 'notes', name: 'Ghi chú thí nghiệm', desc: 'Sổ tay điện tử đồng bộ Cloud', icon: BookOpen, color: 'bg-rose-50 text-rose-600 border-rose-200' },
+    { id: 'nanodrop', name: 'Pha mẫu NanoDrop', desc: 'Chuẩn hóa ng/µL & độ tinh sạch DNA/RNA', detail: 'Tính nhanh thể tích mẫu và nước bù cho nhiều mẫu cùng lúc, kèm đánh giá tỷ số A260/A280 và A260/A230.', icon: Microscope, color: 'bg-teal-50 text-teal-600 border-teal-200' },
+    { id: 'qpcr', name: 'Master Mix PCR', desc: 'Tính thể tích phản ứng & đánh dấu đã hút', detail: 'Tự động nhân thể tích theo số mẫu, bù hao hụt % và tích chọn từng hóa chất đã hút vào tube.', icon: Dna, color: 'bg-emerald-50 text-emerald-600 border-emerald-200' },
+    { id: 'plate', name: 'Sơ đồ khay 96 giếng', desc: 'Bố trí mẫu & đối chứng qPCR / ELISA', detail: 'Chấm màu phân loại mẫu thí nghiệm, đối chứng dương (+), NTC và thang chuẩn trực quan trên khay 8×12.', icon: LayoutGrid, color: 'bg-indigo-50 text-indigo-600 border-indigo-200' },
+    { id: 'curve', name: 'Đường chuẩn (qPCR/OD)', desc: 'Hồi quy tuyến tính, R² & hiệu suất E%', detail: 'Tính phương trình tuyến tính từ các điểm chuẩn, kiểm tra R², hiệu suất E% và suy ra nồng độ mẫu.', icon: TrendingUp, color: 'bg-cyan-50 text-cyan-600 border-cyan-200' },
+    { id: 'gel', name: 'Gel Agarose & Ladder', desc: 'Tính cân Agarose & bản đồ thang DNA', detail: 'Tính khối lượng bột Agarose, thể tích thuốc nhuộm và đối chiếu vạch thang chuẩn 100bp / 1kb.', icon: Layers, color: 'bg-fuchsia-50 text-fuchsia-600 border-fuchsia-200' },
+    { id: 'buffer', name: 'Pha đệm & Môi trường', desc: 'Công thức TAE, TBE, PBS, môi trường LB', detail: 'Quy đổi tự động khối lượng hóa chất theo thể tích thực tế cần pha cho các dung dịch chuẩn.', icon: Beaker, color: 'bg-green-50 text-green-600 border-green-200' },
+    { id: 'molarity', name: 'Nồng độ Mol', desc: 'Tính khối lượng chất cần cân', detail: 'Quy đổi khối lượng chất rắn (g/mg) từ khối lượng phân tử MW, nồng độ M/mM/µM và thể tích.', icon: FlaskConical, color: 'bg-orange-50 text-orange-600 border-orange-200' },
+    { id: 'dilution', name: 'Pha loãng', desc: 'Công thức C1V1 = C2V2', detail: 'Tính nhanh thể tích dung dịch gốc cần hút và lượng dung môi cần thêm để đạt nồng độ mong muốn.', icon: Droplets, color: 'bg-sky-50 text-sky-600 border-sky-200' },
+    { id: 'neubauer', name: 'Buồng đếm Neubauer', desc: 'Đếm tế bào / bào tử kính hiển vi', detail: 'Bấm đếm bằng phím số 1–5 và tự động tính mật độ tế bào hoặc bào tử trên mL theo hệ số pha loãng.', icon: Grid, color: 'bg-lime-50 text-lime-600 border-lime-200' },
+    { id: 'colony', name: 'Đếm khuẩn lạc', desc: 'Chấm đếm khuẩn lạc trên ảnh đĩa', detail: 'Tải ảnh đĩa Petri và chấm trực tiếp lên từng khuẩn lạc để đếm chính xác không trùng lặp.', icon: Camera, color: 'bg-blue-50 text-blue-600 border-blue-200' },
+    { id: 'timer', name: 'Multi-Timer', desc: 'Đếm ngược đa nhiệm & báo chuông', detail: 'Chạy song song nhiều bộ đếm thời gian cho các bước ủ enzyme, ly tâm, điện di và phát chuông báo.', icon: Timer, color: 'bg-amber-50 text-amber-600 border-amber-200' },
+    { id: 'protocols', name: 'Quy trình (Protocols)', desc: 'Lưu trữ protocol thí nghiệm', detail: 'Lưu trữ các bước quy trình chuẩn trên Cloud để tra cứu nhanh trên cả Máy tính và Điện thoại.', icon: FileText, color: 'bg-violet-50 text-violet-600 border-violet-200' },
+    { id: 'notes', name: 'Ghi chú thí nghiệm', desc: 'Sổ tay điện tử đồng bộ Cloud', detail: 'Ghi chép nhật ký thí nghiệm, thông số chạy máy và kết quả quan sát đồng bộ theo tài khoản Google.', icon: BookOpen, color: 'bg-rose-50 text-rose-600 border-rose-200' },
   ];
 
   return (
@@ -114,25 +114,41 @@ export default function App() {
           <div>
             <div className="mb-6">
               <h2 className="text-2xl font-bold text-slate-900">Bảng điều khiển phòng Lab</h2>
-              <p className="text-sm text-slate-500 mt-1">Chọn công cụ tính toán, đếm mẫu hoặc sổ tay thí nghiệm bên dưới.</p>
+              <p className="text-sm text-slate-500 mt-1">Di chuột vào từng công cụ để xem trước giao diện bên trong hoặc bấm để mở.</p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {tools.filter(t => t.id !== 'home').map((t) => {
                 const Icon = t.icon;
                 return (
-                  <button
-                    key={t.id}
-                    onClick={() => setActiveTab(t.id)}
-                    className="p-5 rounded-2xl border text-left transition-all hover:shadow-md bg-white flex flex-col gap-3"
-                  >
-                    <div className={`w-11 h-11 rounded-xl flex items-center justify-center border ${t.color}`}>
-                      <Icon size={22} />
+                  <div key={t.id} className="relative group">
+                    {/* Thẻ chính trên Trang chủ */}
+                    <button
+                      onClick={() => setActiveTab(t.id)}
+                      className="w-full h-full p-5 rounded-2xl border border-slate-200 text-left transition-all duration-200 hover:shadow-md hover:border-emerald-300 bg-white flex flex-col gap-3"
+                    >
+                      <div className={`w-11 h-11 rounded-xl flex items-center justify-center border ${t.color}`}>
+                        <Icon size={22} />
+                      </div>
+                      <div>
+                        <h3 className="font-bold text-slate-900 group-hover:text-emerald-700 transition-colors">{t.name}</h3>
+                        <p className="text-xs text-slate-500 mt-1">{t.desc}</p>
+                      </div>
+                    </button>
+
+                    {/* Thẻ Hover Preview bật lên khi di chuột vào */}
+                    <div className="hidden md:block pointer-events-none opacity-0 scale-95 translate-y-2 group-hover:opacity-100 group-hover:scale-100 group-hover:translate-y-0 transition-all duration-200 ease-out absolute z-30 left-1/2 -translate-x-1/2 bottom-[calc(100%+10px)] w-72 bg-white rounded-2xl shadow-xl border border-slate-200/90 p-3">
+                      {/* Khung mô phỏng UI thu nhỏ */}
+                      <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2.5 mb-2.5 overflow-hidden">
+                        <ToolPreviewMockup id={t.id} />
+                      </div>
+                      <div className="px-1">
+                        <h4 className="font-bold text-sm text-slate-900">{t.name}</h4>
+                        <p className="text-[11px] text-slate-500 leading-relaxed mt-0.5">{t.detail || t.desc}</p>
+                      </div>
+                      {/* Mũi tên trỏ xuống thẻ gốc */}
+                      <div className="w-3 h-3 bg-white border-r border-b border-slate-200 rotate-45 absolute -bottom-1.5 left-1/2 -translate-x-1/2" />
                     </div>
-                    <div>
-                      <h3 className="font-bold text-slate-900">{t.name}</h3>
-                      <p className="text-xs text-slate-500 mt-1">{t.desc}</p>
-                    </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -1169,4 +1185,155 @@ function CloudNotesTool({ user, type, title, placeholder }) {
       </div>
     </div>
   );
+}
+
+/* ==================== GIAO DIỆN XEM TRƯỚC THU NHỎ KHI HOVER ==================== */
+function ToolPreviewMockup({ id }) {
+  switch (id) {
+    case 'nanodrop':
+      return (
+        <div className="space-y-1.5 text-[10px]">
+          <div className="flex justify-between font-bold text-teal-800 bg-teal-100/70 px-2 py-1 rounded">
+            <span>Mẫu RNA</span><span>Hút (µL)</span><span>H₂O (µL)</span>
+          </div>
+          <div className="flex justify-between bg-white px-2 py-1 rounded border border-slate-100">
+            <span>Mẫu 1 (145 ng/µL)</span><span className="font-bold text-teal-600">3.43</span><span className="text-sky-600">4.57</span>
+          </div>
+          <div className="flex justify-between bg-emerald-50 px-2 py-1 rounded border border-emerald-200 text-emerald-800 font-semibold">
+            <span>A260/280: 2.02</span><span>Đạt chuẩn RNA</span>
+          </div>
+        </div>
+      );
+    case 'qpcr':
+      return (
+        <div className="space-y-1.5 text-[10px]">
+          <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 px-2 py-1 rounded">
+            <span className="line-through text-slate-400">✓ 2X Master Mix</span>
+            <span className="font-bold text-emerald-700">110.00 µL</span>
+          </div>
+          <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 px-2 py-1 rounded">
+            <span className="line-through text-slate-400">✓ Forward Primer</span>
+            <span className="font-bold text-emerald-700">8.80 µL</span>
+          </div>
+          <div className="flex items-center justify-between bg-white border border-slate-200 px-2 py-1 rounded">
+            <span className="text-slate-700">☐ Nuclease-free H₂O</span>
+            <span className="font-bold text-emerald-700">70.40 µL</span>
+          </div>
+        </div>
+      );
+    case 'plate':
+      return (
+        <div className="grid grid-cols-8 gap-1 p-1">
+          {Array.from({ length: 24 }).map((_, i) => {
+            const colors = ['bg-emerald-500', 'bg-emerald-500', 'bg-sky-500', 'bg-rose-500', 'bg-amber-400', 'bg-slate-200'];
+            return <div key={i} className={`h-3.5 rounded-full ${colors[i % colors.length]}`} />;
+          })}
+        </div>
+      );
+    case 'curve':
+      return (
+        <div className="space-y-1.5 text-[10px]">
+          <div className="h-12 bg-white rounded border border-cyan-100 p-1.5 flex items-end justify-between gap-1">
+            {[25, 45, 68, 92].map((h, i) => (
+              <div key={i} style={{ height: `${h}%` }} className="flex-1 bg-cyan-500/80 rounded-t" />
+            ))}
+          </div>
+          <div className="flex justify-between font-bold text-cyan-800 px-1">
+            <span>R² = 0.9985</span><span className="text-emerald-600">E = 98.4%</span>
+          </div>
+        </div>
+      );
+    case 'gel':
+      return (
+        <div className="bg-slate-900 p-2 rounded-lg space-y-1">
+          {[1500, 1000, 500, 200].map(bp => (
+            <div key={bp} className="flex items-center justify-between">
+              <div className={`w-20 rounded ${bp === 500 ? 'h-1 bg-emerald-400' : 'h-0.5 bg-emerald-500/60'}`} />
+              <span className="text-[9px] font-mono text-emerald-300">{bp} bp</span>
+            </div>
+          ))}
+        </div>
+      );
+    case 'buffer':
+      return (
+        <div className="space-y-1 text-[10px]">
+          <div className="font-bold text-green-800 bg-green-100/80 px-2 py-0.5 rounded">Đệm TAE 50X (500 mL)</div>
+          <div className="flex justify-between bg-white px-2 py-1 rounded border border-slate-100">
+            <span>Tris base</span><span className="font-bold text-green-700">121.00 g</span>
+          </div>
+          <div className="flex justify-between bg-white px-2 py-1 rounded border border-slate-100">
+            <span>EDTA 0.5M</span><span className="font-bold text-green-700">50.00 mL</span>
+          </div>
+        </div>
+      );
+    case 'molarity':
+      return (
+        <div className="space-y-1.5 text-[10px]">
+          <div className="flex justify-between bg-white px-2 py-1 rounded border border-slate-100">
+            <span>NaCl (MW 58.44)</span><span>1 M • 100 mL</span>
+          </div>
+          <div className="bg-orange-100/80 text-orange-900 font-bold px-2 py-1.5 rounded text-center">
+            Cần cân: 5.8440 g
+          </div>
+        </div>
+      );
+    case 'dilution':
+      return (
+        <div className="space-y-1.5 text-[10px]">
+          <div className="text-center font-bold text-sky-800">C₁V₁ = C₂V₂ (10X → 1X)</div>
+          <div className="grid grid-cols-2 gap-1.5 text-center">
+            <div className="bg-sky-100/80 p-1.5 rounded font-bold text-sky-900">Hút gốc: 5.0 mL</div>
+            <div className="bg-white border border-sky-100 p-1.5 rounded font-bold text-slate-700">Nước: 45.0 mL</div>
+          </div>
+        </div>
+      );
+    case 'neubauer':
+      return (
+        <div className="space-y-1.5 text-[10px]">
+          <div className="grid grid-cols-5 gap-1 text-center font-bold">
+            {[18, 21, 19, 22, 20].map((n, i) => (
+              <div key={i} className="bg-lime-100 text-lime-900 py-1 rounded border border-lime-300">{n}</div>
+            ))}
+          </div>
+          <div className="text-center font-bold text-lime-800">Mật độ: 2.00e+5 tế bào/mL</div>
+        </div>
+      );
+    case 'colony':
+      return (
+        <div className="flex items-center justify-between bg-blue-50/70 border border-blue-200 p-2 rounded-lg text-[10px]">
+          <div className="w-12 h-12 rounded-full bg-amber-100 border-2 border-amber-300 relative flex items-center justify-center">
+            <span className="w-2 h-2 bg-rose-500 rounded-full absolute top-2 left-3" />
+            <span className="w-2 h-2 bg-rose-500 rounded-full absolute bottom-3 right-2" />
+            <span className="w-2 h-2 bg-rose-500 rounded-full absolute top-5 right-4" />
+          </div>
+          <div className="text-right">
+            <span className="text-slate-500 block">Đĩa Petri #1</span>
+            <strong className="text-sm text-blue-800">128 CFU</strong>
+          </div>
+        </div>
+      );
+    case 'timer':
+      return (
+        <div className="space-y-1.5 text-[10px]">
+          <div className="flex justify-between items-center bg-white border border-amber-200 px-2 py-1.5 rounded">
+            <span className="font-semibold">Ủ enzyme</span>
+            <span className="font-mono font-bold text-amber-600 text-xs">14:59</span>
+          </div>
+          <div className="flex justify-between items-center bg-rose-50 border border-rose-200 px-2 py-1.5 rounded">
+            <span className="font-semibold text-rose-700">Ly tâm xong!</span>
+            <span className="font-mono font-bold text-rose-600 text-xs">00:00</span>
+          </div>
+        </div>
+      );
+    default:
+      return (
+        <div className="space-y-1.5 text-[10px]">
+          <div className="bg-white border border-slate-200 p-2 rounded">
+            <div className="font-bold text-slate-800">Tách chiết RNA tổng số</div>
+            <div className="text-slate-400 truncate mt-0.5">1. Nghiền mẫu trong Trizol • 2. Ly tâm 12.000g...</div>
+          </div>
+          <div className="text-emerald-600 font-semibold text-right">✓ Đồng bộ Cloud</div>
+        </div>
+      );
+  }
 }

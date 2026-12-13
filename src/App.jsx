@@ -28,7 +28,7 @@ export default function App() {
   const handleLogout = () => signOut(auth);
 
   const tools = [
-    { id: 'home', name: 'Trang chủ', desc: 'Tổng quan công cụ phòng Lab', icon: Home, color: 'bg-purple-50 text-purple-600 border-purple-200' },
+    { id: 'home', name: 'Trang chủ', desc: 'Tổng quan công cụ phòng Lab', icon: Home, color: 'bg-emerald-50 text-emerald-600 border-emerald-200' },
     { id: 'nanodrop', name: 'Pha mẫu NanoDrop', desc: 'Chuẩn hóa ng/µL & độ tinh sạch DNA/RNA', icon: Microscope, color: 'bg-teal-50 text-teal-600 border-teal-200' },
     { id: 'qpcr', name: 'Master Mix PCR', desc: 'Tính thể tích phản ứng & hao hụt', icon: Dna, color: 'bg-emerald-50 text-emerald-600 border-emerald-200' },
     { id: 'molarity', name: 'Nồng độ Mol', desc: 'Tính khối lượng chất cần cân', icon: FlaskConical, color: 'bg-orange-50 text-orange-600 border-orange-200' },
@@ -46,7 +46,7 @@ export default function App() {
       <aside className="w-full md:w-64 bg-white border-b md:border-r border-slate-200 flex flex-col justify-between shrink-0">
         <div>
           <div className="p-5 flex items-center gap-3 border-b border-slate-100">
-            <div className="w-9 h-9 rounded-xl bg-purple-600 text-white flex items-center justify-center shadow-sm">
+            <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
               <FlaskConical size={20} />
             </div>
             <div>
@@ -63,13 +63,13 @@ export default function App() {
                 <button
                   key={t.id}
                   onClick={() => setActiveTab(t.id)}
-                  className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap transition-all ${
-                    isActive
-                      ? 'bg-purple-50 text-purple-700 font-semibold'
-                      : 'text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  <Icon size={18} className={isActive ? 'text-purple-600' : 'text-slate-400'} />
+                 className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap transition-all ${
+  isActive
+    ? 'bg-emerald-50 text-emerald-700 font-semibold'
+    : 'text-slate-600 hover:bg-slate-100'
+}`}
+>
+  <Icon size={18} className={isActive ? 'text-emerald-600' : 'text-slate-400'} />
                   <span>{t.name}</span>
                 </button>
               );
@@ -97,7 +97,7 @@ export default function App() {
           ) : (
             <button
               onClick={handleLogin}
-              className="w-full py-2.5 px-3 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-2 shadow-sm transition"
+              className="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-2 shadow-sm transition"
             >
               <LogIn size={15} /> Đăng nhập Google để lưu dữ liệu
             </button>
@@ -853,7 +853,7 @@ function CloudNotesTool({ user, type, title, placeholder }) {
       <form onSubmit={handleSave} className="space-y-3 mb-6">
         <input value={heading} onChange={e => setHeading(e.target.value)} placeholder={placeholder} className="w-full p-2.5 border rounded-xl text-sm font-semibold" />
         <textarea rows="4" value={content} onChange={e => setContent(e.target.value)} placeholder="Nội dung chi tiết các bước pha chế, thông số máy, kết quả quan sát..." className="w-full p-2.5 border rounded-xl text-sm" />
-        <button type="submit" className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-sm font-semibold flex items-center gap-1.5">
+        <button type="submit" className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold flex items-center gap-1.5">
           <Plus size={16} /> Lưu lên Cloud
         </button>
       </form>

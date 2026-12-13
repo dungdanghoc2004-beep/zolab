@@ -5,7 +5,7 @@ import { collection, addDoc, query, where, onSnapshot, deleteDoc, doc, serverTim
 import {
   FlaskConical, Droplets, Dna, Grid, Camera, Timer,
   FileText, BookOpen, LogIn, LogOut, Plus, Trash2, Play, Pause,
-  RotateCcw, Upload, Home, CheckCircle2
+  RotateCcw, Upload, Home, CheckCircle2, Microscope, AlertTriangle
 } from 'lucide-react';
 
 export default function App() {
@@ -29,9 +29,10 @@ export default function App() {
 
   const tools = [
     { id: 'home', name: 'Trang chủ', desc: 'Tổng quan công cụ phòng Lab', icon: Home, color: 'bg-purple-50 text-purple-600 border-purple-200' },
+    { id: 'nanodrop', name: 'Pha mẫu NanoDrop', desc: 'Chuẩn hóa ng/µL & độ tinh sạch DNA/RNA', icon: Microscope, color: 'bg-teal-50 text-teal-600 border-teal-200' },
+    { id: 'qpcr', name: 'Master Mix PCR', desc: 'Tính thể tích phản ứng & hao hụt', icon: Dna, color: 'bg-emerald-50 text-emerald-600 border-emerald-200' },
     { id: 'molarity', name: 'Nồng độ Mol', desc: 'Tính khối lượng chất cần cân', icon: FlaskConical, color: 'bg-orange-50 text-orange-600 border-orange-200' },
     { id: 'dilution', name: 'Pha loãng', desc: 'Công thức C1V1 = C2V2', icon: Droplets, color: 'bg-sky-50 text-sky-600 border-sky-200' },
-    { id: 'qpcr', name: 'Master Mix PCR', desc: 'Tính thể tích phản ứng & hao hụt', icon: Dna, color: 'bg-emerald-50 text-emerald-600 border-emerald-200' },
     { id: 'neubauer', name: 'Buồng đếm Neubauer', desc: 'Đếm tế bào / bào tử kính hiển vi', icon: Grid, color: 'bg-lime-50 text-lime-600 border-lime-200' },
     { id: 'colony', name: 'Đếm khuẩn lạc', desc: 'Chấm đếm khuẩn lạc trên ảnh đĩa', icon: Camera, color: 'bg-blue-50 text-blue-600 border-blue-200' },
     { id: 'timer', name: 'Multi-Timer', desc: 'Đếm ngược đa nhiệm & báo chuông', icon: Timer, color: 'bg-amber-50 text-amber-600 border-amber-200' },
@@ -135,6 +136,7 @@ export default function App() {
           </div>
         )}
 
+        {activeTab === 'nanodrop' && <NanoDropTool />}
         {activeTab === 'molarity' && <MolarityTool />}
         {activeTab === 'dilution' && <DilutionTool />}
         {activeTab === 'qpcr' && <QpcrTool />}
@@ -144,6 +146,209 @@ export default function App() {
         {activeTab === 'protocols' && <CloudNotesTool user={user} type="protocols" title="Quy trình thí nghiệm (Protocols)" placeholder="Nhập tên quy trình (VD: Tách chiết RNA tổng số)..." />}
         {activeTab === 'notes' && <CloudNotesTool user={user} type="notes" title="Sổ tay ghi chú thí nghiệm" placeholder="Tiêu đề thí nghiệm hôm nay..." />}
       </main>
+    </div>
+  );
+}
+
+/* ==================== 0. PHA MẪU DNA/RNA TỪ NANODROP ==================== */
+function NanoDropTool() {
+  const [sampleType, setSampleType] = useState('RNA');
+  const [targetMass, setTargetMass] = useState('500');
+  const [maxTemplateVol, setMaxTemplateVol] = useState('8');
+  const [a260_280, setA260_280] = useState('2.02');
+  const [a260_230, setA260_230] = useState('2.10');
+  const [samples, setSamples] = useState([
+    { id: 1, name: 'Mẫu 1 (Đối chứng)', conc: '145.6' },
+    { id: 2, name: 'Mẫu 2 (500 ppm)', conc: '82.4' },
+    { id: 3, name: 'Mẫu 3 (1000 ppm)', conc: '54.0' },
+  ]);
+
+  const targetNg = parseFloat(targetMass) || 0;
+  const maxVol = parseFloat(maxTemplateVol) || 0;
+  const r280 = parseFloat(a260_280) || 0;
+  const r230 = parseFloat(a260_230) || 0;
+
+  // Đánh giá độ tinh sạch
+  const ideal280 = sampleType === 'RNA' ? [1.95, 2.15] : [1.75, 1.95];
+  const is280Good = r280 >= ideal280[0] && r280 <= ideal280[1];
+  const is230Good = r230 >= 1.8 && r230 <= 2.2;
+
+  const updateSample = (id, field, val) => {
+    setSamples(samples.map(s => s.id === id ? { ...s, [field]: val } : s));
+  };
+
+  return (
+    <div className="space-y-6 max-w-4xl">
+      {/* Khung thông số phản ứng chung */}
+      <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+        <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
+          <h2 className="text-xl font-bold flex items-center gap-2">
+            <Microscope className="text-teal-600" /> Chuẩn hóa mẫu DNA / RNA từ NanoDrop
+          </h2>
+          <div className="flex bg-slate-100 p-1 rounded-xl text-xs font-semibold">
+            {['RNA', 'DNA'].map(type => (
+              <button
+                key={type}
+                onClick={() => {
+                  setSampleType(type);
+                  setA260_280(type === 'RNA' ? '2.02' : '1.85');
+                }}
+                className={`px-3.5 py-1.5 rounded-lg transition ${sampleType === type ? 'bg-white text-teal-700 shadow-sm' : 'text-slate-500'}`}
+              >
+                {type}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">
+              Tổng lượng {sampleType} đầu vào cần lấy (ng)
+            </label>
+            <input
+              type="number"
+              value={targetMass}
+              onChange={e => setTargetMass(e.target.value)}
+              className="w-full p-2.5 border rounded-xl text-sm font-semibold"
+              placeholder="VD: 500 hoặc 1000"
+            />
+            <p className="text-[11px] text-slate-400 mt-1">Thường dùng 500–1000 ng cho cDNA/RT-PCR, hoặc 50–100 ng cho PCR thường.</p>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">
+              Thể tích khuôn mẫu + H₂O tối đa trong phản ứng (µL)
+            </label>
+            <input
+              type="number"
+              value={maxTemplateVol}
+              onChange={e => setMaxTemplateVol(e.target.value)}
+              className="w-full p-2.5 border rounded-xl text-sm font-semibold"
+              placeholder="VD: 8 hoặc 10"
+            />
+            <p className="text-[11px] text-slate-400 mt-1">Tổng thể tích (Mẫu hút + Nước bù) để mọi tube đều bằng nhau.</p>
+          </div>
+        </div>
+
+        {/* Bảng tính hàng loạt cho nhiều mẫu */}
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm text-left border-collapse">
+            <thead>
+              <tr className="bg-slate-100 text-slate-600 text-xs">
+                <th className="p-2.5 rounded-tl-lg">Tên / Ký hiệu mẫu</th>
+                <th className="p-2.5 w-36">Nồng độ (ng/µL)</th>
+                <th className="p-2.5 w-36 bg-teal-50 text-teal-800">Hút mẫu (µL)</th>
+                <th className="p-2.5 w-36 bg-sky-50 text-sky-800">Thêm H₂O (µL)</th>
+                <th className="p-2.5 w-10 rounded-tr-lg"></th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {samples.map(s => {
+                const c = parseFloat(s.conc) || 0;
+                const volSample = c > 0 ? targetNg / c : 0;
+                const isOverMax = maxVol > 0 && volSample > maxVol;
+                const volWater = maxVol > 0 ? Math.max(0, maxVol - volSample) : 0;
+
+                return (
+                  <tr key={s.id} className={isOverMax ? 'bg-rose-50/50' : ''}>
+                    <td className="p-2">
+                      <input
+                        value={s.name}
+                        onChange={e => updateSample(s.id, 'name', e.target.value)}
+                        className="w-full p-1.5 border rounded-lg text-sm"
+                      />
+                    </td>
+                    <td className="p-2">
+                      <input
+                        type="number"
+                        step="0.1"
+                        value={s.conc}
+                        onChange={e => updateSample(s.id, 'conc', e.target.value)}
+                        className="w-full p-1.5 border rounded-lg text-sm font-medium"
+                      />
+                    </td>
+                    <td className="p-2 font-bold text-teal-700 bg-teal-50/40">
+                      {c > 0 ? `${volSample.toFixed(2)} µL` : '—'}
+                      {isOverMax && (
+                        <span className="block text-[10px] font-normal text-rose-600 flex items-center gap-0.5 mt-0.5">
+                          <AlertTriangle size={10} /> Vượt {maxVol} µL (mẫu loãng)
+                        </span>
+                      )}
+                    </td>
+                    <td className="p-2 font-bold text-sky-700 bg-sky-50/40">
+                      {c > 0 && maxVol > 0 ? `${volWater.toFixed(2)} µL` : '—'}
+                    </td>
+                    <td className="p-2">
+                      <button
+                        onClick={() => setSamples(samples.filter(item => item.id !== s.id))}
+                        className="text-slate-400 hover:text-rose-500"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="mt-4 flex flex-wrap justify-between items-center gap-3">
+          <button
+            onClick={() => setSamples([...samples, { id: Date.now(), name: `Mẫu ${samples.length + 1}`, conc: '100' }])}
+            className="px-3.5 py-2 text-xs font-semibold bg-teal-600 hover:bg-teal-700 text-white rounded-xl flex items-center gap-1.5 shadow-sm"
+          >
+            <Plus size={14} /> Thêm mẫu đo
+          </button>
+          <p className="text-xs text-slate-500">
+            Công thức: <code className="bg-slate-100 px-1.5 py-0.5 rounded">V_mẫu = Lượng cần lấy (ng) / Nồng độ (ng/µL)</code>
+          </p>
+        </div>
+      </div>
+
+      {/* Khung kiểm tra nhanh chỉ số tinh sạch NanoDrop */}
+      <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+        <h3 className="font-bold text-base text-slate-900 mb-3">Kiểm tra nhanh độ tinh sạch ({sampleType})</h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className={`p-4 rounded-xl border ${is280Good ? 'bg-emerald-50/60 border-emerald-200' : 'bg-amber-50 border-amber-200'}`}>
+            <div className="flex justify-between items-center mb-2">
+              <span className="text-xs font-bold text-slate-700">Tỷ số A260 / A280</span>
+              <input
+                type="number"
+                step="0.01"
+                value={a260_280}
+                onChange={e => setA260_280(e.target.value)}
+                className="w-20 p-1 border rounded-lg text-sm font-bold text-center bg-white"
+              />
+            </div>
+            <p className="text-xs text-slate-600">
+              {is280Good
+                ? `Đạt chuẩn tinh sạch cho ${sampleType} (chuẩn ~${sampleType === 'RNA' ? '2.0' : '1.8'}).`
+                : r280 < ideal280[0]
+                  ? 'Thấp hơn chuẩn: Có thể lẫn protein hoặc phenol còn sót sau tách chiết.'
+                  : 'Cao hơn chuẩn: Thường gặp với RNA tinh sạch hoặc mẫu nồng độ rất thấp.'}
+            </p>
+          </div>
+
+          <div className={`p-4 rounded-xl border ${is230Good ? 'bg-emerald-50/60 border-emerald-200' : 'bg-amber-50 border-amber-200'}`}>
+            <div className="flex justify-between items-center mb-2">
+              <span className="text-xs font-bold text-slate-700">Tỷ số A260 / A230</span>
+              <input
+                type="number"
+                step="0.01"
+                value={a260_230}
+                onChange={e => setA260_230(e.target.value)}
+                className="w-20 p-1 border rounded-lg text-sm font-bold text-center bg-white"
+              />
+            </div>
+            <p className="text-xs text-slate-600">
+              {is230Good
+                ? 'Đạt chuẩn (1.8 – 2.2), ít tạp chất muối hoặc dung môi hữu cơ.'
+                : 'Thấp hơn 1.8: Mẫu có thể còn sót muối guanidine (TRIzol/kit cột), ethanol hoặc EDTA.'}
+            </p>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

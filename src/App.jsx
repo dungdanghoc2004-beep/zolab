@@ -190,7 +190,7 @@ export default function App() {
         {activeTab === 'counter' && <TallyCounterTool />}
         {activeTab === 'timer' && <MultiTimerTool />}
         {activeTab === 'calendar' && <LabCalendarTool user={user} />}
-        {activeTab === 'protocols' && <CloudNotesTool user={user} type="protocols" title="Quy trình thí nghiệm (Protocols)" placeholder="Nhập tên quy trình (VD: Tách chiết RNA tổng số)..." />}
+        {activeTab === 'protocols' && <ProtocolsWorkspace user={user} />}
         {activeTab === 'notes' && <CloudNotesTool user={user} type="notes" title="Sổ tay ghi chú thí nghiệm" placeholder="Tiêu đề thí nghiệm hôm nay..." />}
       </main>
     </div>
@@ -1891,4 +1891,468 @@ function ToolPreviewMockup({ id }) {
         </div>
       );
   }
+}
+
+/* ==================== TRÌNH QUẢN LÝ & CHẠY QUY TRÌNH TƯƠNG TÁC (PROTOCOLS) ==================== */
+function ProtocolsWorkspace({ user }) {
+  const [protocols, setProtocols] = useState([]);
+  const [selectedId, setSelectedId] = useState(null);
+  const [isCreating, setIsCreating] = useState(false);
+
+  // State tạo / chỉnh sửa quy trình
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [steps, setSteps] = useState([
+    { id: 1, text: '', minutes: 0, done: false }
+  ]);
+  const [reagents, setReagents] = useState([
+    { id: 1, name: '', checked: false }
+  ]);
+
+  // State AI chuyển văn bản thành quy trình
+  const [showAiBox, setShowAiBox] = useState(false);
+  const [rawNotes, setRawNotes] = useState('');
+  const [isParsing, setIsParsing] = useState(false);
+
+  // Đồng hồ đếm ngược gắn trực tiếp vào từng bước khi chạy
+  const [activeTimerStepId, setActiveTimerStepId] = useState(null);
+  const [timerSecondsLeft, setTimerSecondsLeft] = useState(0);
+
+  useEffect(() => {
+    if (!user) { setProtocols([]); return; }
+    const q = query(collection(db, 'protocols_v2'), where('uid', '==', user.uid));
+    return onSnapshot(q, snap => {
+      const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      setProtocols(list);
+    });
+  }, [user]);
+
+  useEffect(() => {
+    if (!activeTimerStepId) return;
+    const interval = setInterval(() => {
+      setTimerSecondsLeft(prev => {
+        if (prev <= 1) {
+          try { new Audio('https://actions.google.com/sounds/v1/alarms/beep_short.ogg').play(); } catch (e) {}
+          setActiveTimerStepId(null);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [activeTimerStepId]);
+
+  const startStepTimer = (step) => {
+    if (activeTimerStepId === step.id) {
+      setActiveTimerStepId(null);
+      return;
+    }
+    setActiveTimerStepId(step.id);
+    setTimerSecondsLeft(Math.round((parseFloat(step.minutes) || 1) * 60));
+  };
+
+  const formatSec = (s) => {
+    const m = Math.floor(s / 60);
+    const sec = s % 60;
+    return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+  };
+
+  const loadSampleTemplate = () => {
+    setIsCreating(true);
+    setSelectedId(null);
+    setTitle('Tách chiết RNA tổng số (Trizol / Cột lọc)');
+    setDescription('Quy trình tách chiết RNA độ tinh sạch cao phục vụ phản ứng One-step Real-time RT-PCR.');
+    setSteps([
+      { id: 1, text: 'Nghiền đồng nhất 30–50 mg mẫu mô trong 500 µL dung dịch ly giải, ủ ở nhiệt độ phòng.', minutes: 5, done: false },
+      { id: 2, text: 'Thêm 100 µL Chloroform, vortex mạnh 15 giây, ủ yên rồi ly tâm 12.000 rpm ở 4°C.', minutes: 15, done: false },
+      { id: 3, text: 'Hút pha nổi trong suốt sang tube mới, thêm Ethanol 70% tỷ lệ 1:1 và nạp lên cột lọc.', minutes: 2, done: false },
+      { id: 4, text: 'Rửa cột 2 lần bằng đệm Wash Buffer, ly tâm khô cột 2 phút và thu hồi RNA bằng 30 µL nước không RNase.', minutes: 3, done: false },
+    ]);
+    setReagents([
+      { id: 1, name: 'Dung dịch ly giải RNA / Trizol', checked: false },
+      { id: 2, name: 'Chloroform tinh khiết & Ethanol 70%', checked: false },
+      { id: 3, name: 'Cột lọc RNA & Tube 1.5 mL không RNase', checked: false },
+      { id: 4, name: 'Nuclease-free Water (làm lạnh)', checked: false },
+    ]);
+  };
+
+  const handleAiParseProtocol = async () => {
+    const activeKey = (import.meta.env.VITE_GEMINI_API_KEY || localStorage.getItem('zolab_gemini_key') || '').trim();
+    if (!activeKey) return alert('Vui lòng cấu hình Gemini API Key ở mục Đếm khuẩn lạc hoặc biến môi trường trước.');
+    if (!rawNotes.trim()) return;
+
+    setIsParsing(true);
+    try {
+      const prompt = `Trích xuất đoạn mô tả thí nghiệm sau thành cấu trúc quy trình phòng lab chuẩn.
+Trả về DUY NHẤT JSON hợp lệ (không markdown) theo định dạng:
+{
+  "title": "Tên quy trình ngắn gọn",
+  "description": "Mục tiêu quy trình 1 câu",
+  "steps": [{"text": "Mô tả chi tiết bước 1", "minutes": 5}],
+  "reagents": ["Hóa chất hoặc dụng cụ 1", "Hóa chất 2"]
+}
+Nếu bước nào không có thời gian chờ/ủ/ly tâm, để "minutes": 0.
+Văn bản đầu vào:
+${rawNotes}`;
+
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${activeKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.2 }
+          })
+        }
+      );
+      const data = await res.json();
+      const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+      const parsed = JSON.parse(text.replace(/```json|```/g, '').trim());
+
+      setIsCreating(true);
+      setSelectedId(null);
+      setTitle(parsed.title || 'Quy trình mới từ AI');
+      setDescription(parsed.description || '');
+      setSteps((parsed.steps || []).map((s, i) => ({
+        id: Date.now() + i,
+        text: s.text || '',
+        minutes: Number(s.minutes) || 0,
+        done: false
+      })));
+      setReagents((parsed.reagents || []).map((r, i) => ({
+        id: Date.now() + 100 + i,
+        name: r,
+        checked: false
+      })));
+      setShowAiBox(false);
+      setRawNotes('');
+    } catch (err) {
+      alert('Không thể phân tích quy trình: ' + err.message);
+    } finally {
+      setIsParsing(false);
+    }
+  };
+
+  const handleSaveProtocol = async () => {
+    if (!user) return alert('Bạn hãy đăng nhập Google ở thanh bên trái để lưu quy trình lên Cloud!');
+    if (!title.trim()) return alert('Vui lòng nhập tên quy trình.');
+    await addDoc(collection(db, 'protocols_v2'), {
+      uid: user.uid,
+      title,
+      description,
+      steps: steps.filter(s => s.text.trim()),
+      reagents: reagents.filter(r => r.name.trim()),
+      createdAt: serverTimestamp()
+    });
+    setIsCreating(false);
+  };
+
+  const openSavedProtocol = (p) => {
+    setSelectedId(p.id);
+    setIsCreating(false);
+    setTitle(p.title);
+    setDescription(p.description || '');
+    setSteps((p.steps || []).map((s, i) => ({ ...s, id: s.id || i + 1, done: false })));
+    setReagents((p.reagents || []).map((r, i) => ({ ...r, id: r.id || i + 1, checked: false })));
+  };
+
+  const completedSteps = steps.filter(s => s.done).length;
+  const progressPct = steps.length > 0 ? Math.round((completedSteps / steps.length) * 100) : 0;
+
+  return (
+    <div className="space-y-5 max-w-5xl">
+      {/* Thanh tiêu đề & Nút hành động */}
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+            <FileText className="text-emerald-600" /> Quy trình thí nghiệm tương tác (SOPs)
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">Thiết kế từng bước có đồng hồ đếm ngược & bảng kiểm vật tư chuẩn bị.</p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => setShowAiBox(!showAiBox)}
+            className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-teal-50 text-teal-700 border border-teal-200 hover:bg-teal-100 transition"
+          >
+            ✨ Tạo nhanh từ văn bản (AI)
+          </button>
+          <button
+            onClick={loadSampleTemplate}
+            className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition"
+          >
+            + Quy trình mẫu
+          </button>
+          <button
+            onClick={() => {
+              setIsCreating(true);
+              setSelectedId(null);
+              setTitle('');
+              setDescription('');
+              setSteps([{ id: 1, text: '', minutes: 0, done: false }]);
+              setReagents([{ id: 1, name: '', checked: false }]);
+            }}
+            className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-sm transition"
+          >
+            <Plus size={15} /> Tạo quy trình mới
+          </button>
+        </div>
+      </div>
+
+      {/* Khung AI chuyển ghi chú thô thành quy trình */}
+      {showAiBox && (
+        <div className="bg-gradient-to-r from-emerald-50 to-teal-50 p-5 rounded-2xl border border-emerald-200 space-y-3">
+          <div className="flex justify-between items-center">
+            <h3 className="text-sm font-bold text-emerald-950">Dán đoạn mô tả quy trình từ bài báo / giáo trình / ghi chú tay:</h3>
+            <button onClick={() => setShowAiBox(false)} className="text-xs text-slate-500 hover:text-slate-800">Đóng</button>
+          </div>
+          <textarea
+            rows="3"
+            value={rawNotes}
+            onChange={e => setRawNotes(e.target.value)}
+            placeholder="Ví dụ: Lấy 100 µL dịch mẫu cho vào ống Eppendorf, thêm 20 µL Proteinase K, ủ ở 56°C trong 30 phút. Sau đó thêm 200 µL đệm ly giải..."
+            className="w-full p-3 rounded-xl border border-emerald-200 bg-white text-sm"
+          />
+          <button
+            onClick={handleAiParseProtocol}
+            disabled={isParsing}
+            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold"
+          >
+            {isParsing ? 'AI đang tách bước & vật tư...' : 'Tự động chia bước & danh sách hóa chất'}
+          </button>
+        </div>
+      )}
+
+      {/* Không gian làm việc 2 cột (Khi đang tạo mới hoặc đang mở 1 quy trình) */}
+      {(isCreating || selectedId) ? (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          {/* Cột trái (2/3): Các bước thao tác + Timer từng bước */}
+          <div className="lg:col-span-2 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <button
+                onClick={() => { setIsCreating(false); setSelectedId(null); setActiveTimerStepId(null); }}
+                className="text-xs font-semibold text-slate-500 hover:text-emerald-700"
+              >
+                ← Quay lại danh sách
+              </button>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg">
+                  Tiến độ: {completedSteps}/{steps.length} bước ({progressPct}%)
+                </span>
+                {isCreating && (
+                  <button onClick={handleSaveProtocol} className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold">
+                    Lưu lên Cloud
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {isCreating ? (
+              <input
+                value={title}
+                onChange={e => setTitle(e.target.value)}
+                placeholder="Nhập tên quy trình (VD: Chạy PCR khuếch đại gen 16S)..."
+                className="w-full text-lg font-bold text-slate-900 border-b border-slate-200 pb-2 outline-none focus:border-emerald-500"
+              />
+            ) : (
+              <h3 className="text-lg font-bold text-slate-900">{title}</h3>
+            )}
+
+            {/* Thanh tiến độ trực quan */}
+            <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+              <div className="h-full bg-emerald-500 transition-all duration-300" style={{ width: `${progressPct}%` }} />
+            </div>
+
+            <div className="space-y-3 pt-1">
+              {steps.map((step, idx) => {
+                const isTiming = activeTimerStepId === step.id;
+                return (
+                  <div
+                    key={step.id}
+                    className={`p-3.5 rounded-xl border transition-all ${
+                      step.done ? 'bg-emerald-50/50 border-emerald-200' : isTiming ? 'bg-amber-50/70 border-amber-300 shadow-sm' : 'bg-slate-50/60 border-slate-200'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <input
+                        type="checkbox"
+                        checked={!!step.done}
+                        onChange={e => setSteps(steps.map(s => s.id === step.id ? { ...s, done: e.target.checked } : s))}
+                        className="mt-1 w-4 h-4 accent-emerald-600 cursor-pointer"
+                      />
+                      <div className="flex-1 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Bước {idx + 1}</span>
+                          {isCreating ? (
+                            <div className="flex items-center gap-1.5 text-xs">
+                              <span className="text-slate-500">Thời gian (phút):</span>
+                              <input
+                                type="number"
+                                step="0.5"
+                                value={step.minutes}
+                                onChange={e => setSteps(steps.map(s => s.id === step.id ? { ...s, minutes: e.target.value } : s))}
+                                className="w-16 p-1 border rounded bg-white text-center font-semibold"
+                              />
+                              <button onClick={() => setSteps(steps.filter(s => s.id !== step.id))} className="text-slate-400 hover:text-rose-500 ml-1">
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          ) : (
+                            step.minutes > 0 && (
+                              <button
+                                onClick={() => startStepTimer(step)}
+                                className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold flex items-center gap-1 transition ${
+                                  isTiming ? 'bg-amber-500 text-white animate-pulse' : 'bg-white border border-slate-200 text-slate-700 hover:border-emerald-400'
+                                }`}
+                              >
+                                <Timer size={12} /> {isTiming ? formatSec(timerSecondsLeft) : `${step.minutes} phút`}
+                              </button>
+                            )
+                          )}
+                        </div>
+
+                        {isCreating ? (
+                          <textarea
+                            rows="2"
+                            value={step.text}
+                            onChange={e => setSteps(steps.map(s => s.id === step.id ? { ...s, text: e.target.value } : s))}
+                            placeholder="Nhập thao tác chi tiết của bước này..."
+                            className="w-full p-2 border rounded-lg text-sm bg-white"
+                          />
+                        ) : (
+                          <p className={`text-sm leading-relaxed ${step.done ? 'line-through text-slate-400' : 'text-slate-800'}`}>
+                            {step.text}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {isCreating && (
+              <button
+                onClick={() => setSteps([...steps, { id: Date.now(), text: '', minutes: 0, done: false }])}
+                className="w-full py-2.5 border-2 border-dashed border-slate-300 hover:border-emerald-400 rounded-xl text-xs font-bold text-slate-600 hover:text-emerald-700 transition"
+              >
+                + Thêm bước thao tác tiếp theo
+              </button>
+            )}
+          </div>
+
+          {/* Cột phải (1/3): Mô tả & Bảng kiểm Hóa chất / Vật tư */}
+          <div className="space-y-4">
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Ghi chú & Mục tiêu</h4>
+              {isCreating ? (
+                <textarea
+                  rows="3"
+                  value={description}
+                  onChange={e => setDescription(e.target.value)}
+                  placeholder="Lưu ý nhiệt độ, tốc độ ly tâm hoặc cảnh báo an toàn..."
+                  className="w-full p-2.5 border rounded-xl text-xs"
+                />
+              ) : (
+                <p className="text-xs text-slate-600 leading-relaxed">{description || 'Không có ghi chú bổ sung.'}</p>
+              )}
+            </div>
+
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">Hóa chất & Vật tư cần chuẩn bị</h4>
+              <div className="space-y-2">
+                {reagents.map(r => (
+                  <div key={r.id} className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={!!r.checked}
+                      onChange={e => setReagents(reagents.map(item => item.id === r.id ? { ...item, checked: e.target.checked } : item))}
+                      className="w-4 h-4 accent-emerald-600"
+                    />
+                    {isCreating ? (
+                      <>
+                        <input
+                          value={r.name}
+                          onChange={e => setReagents(reagents.map(item => item.id === r.id ? { ...item, name: e.target.value } : item))}
+                          placeholder="Tên hóa chất / dụng cụ..."
+                          className="flex-1 p-1.5 border rounded-lg text-xs"
+                        />
+                        <button onClick={() => setReagents(reagents.filter(item => item.id !== r.id))} className="text-slate-400 hover:text-rose-500">
+                          <Trash2 size={13} />
+                        </button>
+                      </>
+                    ) : (
+                      <span className={`text-xs ${r.checked ? 'line-through text-slate-400' : 'text-slate-700 font-medium'}`}>{r.name}</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+              {isCreating && (
+                <button
+                  onClick={() => setReagents([...reagents, { id: Date.now(), name: '', checked: false }])}
+                  className="mt-3 text-xs font-semibold text-emerald-700 hover:underline flex items-center gap-1"
+                >
+                  <Plus size={13} /> Thêm hóa chất / vật tư
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : (
+        /* Danh sách quy trình đã lưu */
+        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+          {!user && (
+            <div className="p-3 mb-4 bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-xl">
+              Bạn chưa đăng nhập. Hãy đăng nhập Google ở thanh bên trái để lưu và đồng bộ dữ liệu giữa Máy tính và Điện thoại.
+            </div>
+          )}
+
+          {protocols.length === 0 ? (
+            <div className="text-center py-10 space-y-3">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto border border-emerald-200">
+                <FileText size={24} />
+              </div>
+              <h3 className="font-bold text-slate-900">Chưa có quy trình nào được lưu</h3>
+              <p className="text-xs text-slate-500 max-w-md mx-auto">
+                Viết quy trình một lần, chạy từng bước có đồng hồ đếm ngược ngay tại bàn thí nghiệm.
+              </p>
+              <div className="flex justify-center gap-2 pt-2">
+                <button onClick={loadSampleTemplate} className="px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold">
+                  Dùng thử quy trình mẫu
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {protocols.map(p => (
+                <div key={p.id} className="p-4 rounded-2xl border border-slate-200 hover:border-emerald-300 bg-slate-50/50 flex flex-col justify-between gap-3 transition">
+                  <div>
+                    <div className="flex justify-between items-start gap-2">
+                      <h3 className="font-bold text-slate-900">{p.title}</h3>
+                      <button onClick={() => deleteDoc(doc(db, 'protocols_v2', p.id))} className="text-slate-400 hover:text-rose-600">
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-1 line-clamp-2">{p.description || 'Quy trình thực hành chuẩn'}</p>
+                  </div>
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-200/70">
+                    <span className="text-[11px] text-slate-500 font-medium">
+                      {(p.steps || []).length} bước • {(p.reagents || []).length} vật tư
+                    </span>
+                    <button
+                      onClick={() => openSavedProtocol(p)}
+                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center gap-1"
+                    >
+                      <Play size={12} /> Chạy quy trình
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }

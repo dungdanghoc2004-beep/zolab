@@ -191,7 +191,7 @@ export default function App() {
         {activeTab === 'timer' && <MultiTimerTool />}
         {activeTab === 'calendar' && <LabCalendarTool user={user} />}
         {activeTab === 'protocols' && <ProtocolsWorkspace user={user} />}
-        {activeTab === 'notes' && <CloudNotesTool user={user} type="notes" title="Sổ tay ghi chú thí nghiệm" placeholder="Tiêu đề thí nghiệm hôm nay..." />}
+        {activeTab === 'notes' && <LabNotesWorkspace user={user} />}
       </main>
     </div>
   );
@@ -2346,6 +2346,396 @@ ${rawNotes}`;
                     >
                       <Play size={12} /> Chạy quy trình
                     </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ==================== SỔ TAY GHI CHÚ THÍ NGHIỆM ĐIỆN TỬ (ELN WORKSPACE) ==================== */
+function LabNotesWorkspace({ user }) {
+  const [notes, setNotes] = useState([]);
+  const [activeNoteId, setActiveNoteId] = useState(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterTag, setFilterTag] = useState('Tất cả');
+
+  // State của trang ghi chú đang mở
+  const [title, setTitle] = useState('');
+  const [tag, setTag] = useState('Sinh học phân tử');
+  const [expDate, setExpDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [blocks, setBlocks] = useState([
+    { id: 1, type: 'text', content: '' }
+  ]);
+  const [isAiFormatting, setIsAiFormatting] = useState(false);
+
+  const tags = ['Sinh học phân tử', 'Vi sinh', 'Huyết học', 'Hóa sinh', 'Khác'];
+
+  useEffect(() => {
+    if (!user) { setNotes([]); return; }
+    const q = query(collection(db, 'notes_v2'), where('uid', '==', user.uid));
+    return onSnapshot(q, snap => {
+      const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      setNotes(list);
+    });
+  }, [user]);
+
+  const startNewNote = () => {
+    setActiveNoteId('new');
+    setTitle('');
+    setTag('Sinh học phân tử');
+    setExpDate(new Date().toISOString().split('T')[0]);
+    setBlocks([
+      { id: Date.now(), type: 'heading', content: '1. Mục tiêu & Mẫu thí nghiệm' },
+      { id: Date.now() + 1, type: 'text', content: '' },
+      { id: Date.now() + 2, type: 'heading', content: '2. Kết quả quan sát & Thông số đo' },
+      { id: Date.now() + 3, type: 'callout', content: '' },
+    ]);
+  };
+
+  const openNote = (n) => {
+    setActiveNoteId(n.id);
+    setTitle(n.title || 'Ghi chú chưa đặt tên');
+    setTag(n.tag || 'Sinh học phân tử');
+    setExpDate(n.expDate || new Date().toISOString().split('T')[0]);
+    setBlocks(n.blocks && n.blocks.length > 0 ? n.blocks : [{ id: 1, type: 'text', content: '' }]);
+  };
+
+  const addBlock = (type) => {
+    setBlocks([...blocks, { id: Date.now(), type, content: '', checked: false }]);
+  };
+
+  const updateBlock = (id, field, val) => {
+    setBlocks(blocks.map(b => b.id === id ? { ...b, [field]: val } : b));
+  };
+
+  const removeBlock = (id) => {
+    if (blocks.length <= 1) return;
+    setBlocks(blocks.filter(b => b.id !== id));
+  };
+
+  const handleSaveNote = async () => {
+    if (!user) return alert('Bạn hãy đăng nhập Google ở thanh bên trái để lưu ghi chú lên Cloud!');
+    if (!title.trim()) return alert('Vui lòng nhập tiêu đề trang ghi chú.');
+
+    await addDoc(collection(db, 'notes_v2'), {
+      uid: user.uid,
+      title,
+      tag,
+      expDate,
+      blocks,
+      createdAt: serverTimestamp()
+    });
+    alert('Đã lưu trang ghi chú thí nghiệm lên Cloud!');
+    setActiveNoteId(null);
+  };
+
+  const handleExportTxt = () => {
+    const lines = [
+      `TIÊU ĐỀ: ${title || 'Ghi chú thí nghiệm'}`,
+      `NGÀY THỰC HIỆN: ${expDate} | PHÂN MÔN: ${tag}`,
+      '--------------------------------------------------',
+      ...blocks.map(b => {
+        if (b.type === 'heading') return `\n### ${b.content}`;
+        if (b.type === 'todo') return `[${b.checked ? 'x' : ' '}] ${b.content}`;
+        if (b.type === 'callout') return `> GHI CHÚ KẾT QUẢ: ${b.content}`;
+        return b.content;
+      })
+    ].join('\n');
+
+    const blob = new Blob([lines], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(title || 'ZoLab_Note').replace(/\s+/g, '_')}.txt`;
+    a.click();
+  };
+
+  const handleAiPolish = async () => {
+    const activeKey = (import.meta.env.VITE_GEMINI_API_KEY || localStorage.getItem('zolab_gemini_key') || '').trim();
+    if (!activeKey) return alert('Vui lòng cấu hình Gemini API Key ở mục Đếm khuẩn lạc hoặc biến môi trường trước.');
+
+    const rawText = blocks.map(b => b.content).filter(Boolean).join('\n');
+    if (!rawText.trim()) return alert('Hãy nhập một vài dòng ghi chép nháp trước khi nhờ AI sắp xếp.');
+
+    setIsAiFormatting(true);
+    try {
+      const prompt = `Hãy biên tập lại các ghi chép thí nghiệm nháp sau thành các khối trình bày khoa học, rõ ràng, súc tích bằng tiếng Việt.
+Trả về DUY NHẤT mảng JSON hợp lệ (không markdown) gồm các object có dạng {"type": "heading" | "text" | "callout" | "todo", "content": "..."}:
+- "heading": dùng cho đề mục (Mục tiêu, Điều kiện, Kết quả, Kết luận)
+- "text": dùng cho nội dung mô tả thao tác
+- "callout": dùng để nhấn mạnh số liệu quan trọng hoặc kết luận
+- "todo": dùng cho việc cần làm tiếp theo
+Ghi chép nháp:
+${rawText}`;
+
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${activeKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.2 }
+          })
+        }
+      );
+      const data = await res.json();
+      const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+      const parsed = JSON.parse(text.replace(/```json|```/g, '').trim());
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        setBlocks(parsed.map((item, idx) => ({
+          id: Date.now() + idx,
+          type: ['heading', 'text', 'callout', 'todo'].includes(item.type) ? item.type : 'text',
+          content: item.content || '',
+          checked: false
+        })));
+      }
+    } catch (err) {
+      alert('Lỗi biên tập AI: ' + err.message);
+    } finally {
+      setIsAiFormatting(false);
+    }
+  };
+
+  const filteredNotes = notes.filter(n => {
+    const matchTag = filterTag === 'Tất cả' || n.tag === filterTag;
+    const matchQuery = !searchQuery.trim() || (n.title || '').toLowerCase().includes(searchQuery.toLowerCase());
+    return matchTag && matchQuery;
+  });
+
+  return (
+    <div className="space-y-5 max-w-5xl">
+      {/* Header */}
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+            <BookOpen className="text-emerald-600" /> Sổ tay thí nghiệm điện tử (Lab Notes)
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">Mỗi thí nghiệm một trang ghi chép có cấu trúc, đồng bộ Cloud giữa Máy tính và Điện thoại.</p>
+        </div>
+
+        <button
+          onClick={startNewNote}
+          className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-sm transition"
+        >
+          <Plus size={15} /> Tạo trang ghi chú mới
+        </button>
+      </div>
+
+      {/* Giao diện soạn thảo 1 trang ghi chú */}
+      {activeNoteId ? (
+        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+          {/* Thanh công cụ trên cùng */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <button
+              onClick={() => setActiveNoteId(null)}
+              className="text-xs font-semibold text-slate-500 hover:text-emerald-700"
+            >
+              ← Danh sách sổ tay
+            </button>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={handleAiPolish}
+                disabled={isAiFormatting}
+                className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-teal-50 text-teal-700 border border-teal-200 hover:bg-teal-100 transition"
+              >
+                {isAiFormatting ? 'AI đang sắp xếp...' : '✨ Chuẩn hóa bố cục bằng AI'}
+              </button>
+              <button
+                onClick={handleExportTxt}
+                className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition"
+              >
+                Tải file .TXT
+              </button>
+              {activeNoteId === 'new' && (
+                <button
+                  onClick={handleSaveNote}
+                  className="px-4 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm"
+                >
+                  Lưu lên Cloud
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Tiêu đề & Thẻ phân loại */}
+          <div className="space-y-3">
+            <input
+              value={title}
+              onChange={e => setTitle(e.target.value)}
+              placeholder="Nhập tên thí nghiệm (VD: Chạy Real-time RT-PCR mẫu ong đợt 2)..."
+              className="w-full text-xl font-bold text-slate-900 outline-none border-b border-slate-200 pb-2 focus:border-emerald-500"
+            />
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              <div className="flex items-center gap-1.5">
+                <span className="text-slate-500 font-medium">Ngày:</span>
+                <input type="date" value={expDate} onChange={e => setExpDate(e.target.value)} className="p-1.5 border rounded-lg bg-slate-50 font-semibold" />
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-slate-500 font-medium">Phân môn:</span>
+                <select value={tag} onChange={e => setTag(e.target.value)} className="p-1.5 border rounded-lg bg-slate-50 font-semibold">
+                  {tags.map(t => <option key={t} value={t}>{t}</option>)}
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {/* Các khối nội dung (Blocks) */}
+          <div className="space-y-2.5 pt-2">
+            {blocks.map((b) => (
+              <div key={b.id} className="group flex items-start gap-2">
+                <div className="flex-1">
+                  {b.type === 'heading' && (
+                    <input
+                      value={b.content}
+                      onChange={e => updateBlock(b.id, 'content', e.target.value)}
+                      placeholder="Tiêu đề mục..."
+                      className="w-full text-base font-bold text-emerald-800 bg-emerald-50/40 px-3 py-1.5 rounded-lg outline-none focus:ring-1 focus:ring-emerald-400"
+                    />
+                  )}
+                  {b.type === 'text' && (
+                    <textarea
+                      rows="2"
+                      value={b.content}
+                      onChange={e => updateBlock(b.id, 'content', e.target.value)}
+                      placeholder="Ghi chép chi tiết diễn biến, thao tác hoặc nhận xét..."
+                      className="w-full text-sm text-slate-700 p-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-400"
+                    />
+                  )}
+                  {b.type === 'todo' && (
+                    <div className="flex items-center gap-2.5 p-2 rounded-xl border border-slate-200 bg-slate-50/60">
+                      <input
+                        type="checkbox"
+                        checked={!!b.checked}
+                        onChange={e => updateBlock(b.id, 'checked', e.target.checked)}
+                        className="w-4 h-4 accent-emerald-600"
+                      />
+                      <input
+                        value={b.content}
+                        onChange={e => updateBlock(b.id, 'content', e.target.value)}
+                        placeholder="Việc cần làm tiếp theo..."
+                        className={`flex-1 text-sm bg-transparent outline-none ${b.checked ? 'line-through text-slate-400' : 'text-slate-800'}`}
+                      />
+                    </div>
+                  )}
+                  {b.type === 'callout' && (
+                    <div className="p-3 rounded-xl bg-amber-50/80 border-l-4 border-amber-400">
+                      <span className="text-[10px] font-bold uppercase text-amber-800 block mb-1">Số liệu nổi bật / Kết quả đo</span>
+                      <textarea
+                        rows="2"
+                        value={b.content}
+                        onChange={e => updateBlock(b.id, 'content', e.target.value)}
+                        placeholder="VD: Nồng độ RNA đạt 168.4 ng/µL, A260/280 = 2.04; giá trị Ct trung bình = 22.8..."
+                        className="w-full text-sm text-slate-800 bg-transparent outline-none"
+                      />
+                    </div>
+                  )}
+                </div>
+                <button
+                  onClick={() => removeBlock(b.id)}
+                  title="Xóa khối này"
+                  className="opacity-40 group-hover:opacity-100 p-1.5 text-slate-400 hover:text-rose-500 transition"
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          {/* Thanh chèn khối nhanh ở chân trang */}
+          <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2">
+            <span className="text-xs text-slate-400 font-medium mr-1">Chèn khối:</span>
+            <button onClick={() => addBlock('heading')} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100">
+              + Đề mục
+            </button>
+            <button onClick={() => addBlock('text')} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">
+              + Đoạn văn
+            </button>
+            <button onClick={() => addBlock('callout')} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 text-amber-800 hover:bg-amber-100">
+              + Hộp số liệu
+            </button>
+            <button onClick={() => addBlock('todo')} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-sky-50 text-sky-700 hover:bg-sky-100">
+              + Việc cần làm
+            </button>
+          </div>
+        </div>
+      ) : (
+        /* Danh sách các trang ghi chú đã lưu */
+        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+          {!user && (
+            <div className="p-3 bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-xl">
+              Bạn chưa đăng nhập. Hãy đăng nhập Google ở thanh bên trái để lưu và đồng bộ dữ liệu giữa Máy tính và Điện thoại.
+            </div>
+          )}
+
+          {/* Thanh lọc & tìm kiếm */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-1.5">
+              {['Tất cả', ...tags].map(t => (
+                <button
+                  key={t}
+                  onClick={() => setFilterTag(t)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
+                    filterTag === t ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+            <input
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              placeholder="Tìm tiêu đề ghi chú..."
+              className="p-2 border rounded-xl text-xs w-full sm:w-56"
+            />
+          </div>
+
+          {filteredNotes.length === 0 ? (
+            <div className="text-center py-10 space-y-3">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto border border-emerald-200">
+                <BookOpen size={24} />
+              </div>
+              <h3 className="font-bold text-slate-900">Chưa có trang ghi chú nào</h3>
+              <p className="text-xs text-slate-500 max-w-md mx-auto">
+                Tạo một trang ghi chép mới với cấu trúc đề mục, hộp số liệu nổi bật và xuất file báo cáo bất cứ lúc nào.
+              </p>
+              <button onClick={startNewNote} className="px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold">
+                + Bắt đầu ghi chép ngay
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {filteredNotes.map(n => (
+                <div
+                  key={n.id}
+                  onClick={() => openNote(n)}
+                  className="p-4 rounded-2xl border border-slate-200 hover:border-emerald-400 hover:shadow-sm bg-slate-50/50 cursor-pointer flex flex-col justify-between gap-3 transition"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800">{n.tag || 'Thí nghiệm'}</span>
+                      <button
+                        onClick={(e) => { e.stopPropagation(); deleteDoc(doc(db, 'notes_v2', n.id)); }}
+                        className="text-slate-400 hover:text-rose-600"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                    <h3 className="font-bold text-slate-900 line-clamp-1">{n.title}</h3>
+                    <p className="text-xs text-slate-500 mt-1 line-clamp-2">
+                      {(n.blocks || []).map(b => b.content).filter(Boolean).join(' • ') || 'Trang ghi chú trống'}
+                    </p>
+                  </div>
+                  <div className="text-[11px] text-slate-400 pt-2 border-t border-slate-200/70 flex justify-between">
+                    <span>Ngày: {n.expDate}</span>
+                    <span className="text-emerald-700 font-semibold">Mở trang →</span>
                   </div>
                 </div>
               ))}

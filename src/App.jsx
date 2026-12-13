@@ -456,23 +456,46 @@ function QpcrTool() {
   const [samples, setSamples] = useState(10);
   const [extraPercent, setExtraPercent] = useState(10);
   const [reagents, setReagents] = useState([
-    { id: 1, name: '2X Master Mix (SYBR/Probe)', volPerRxn: 10 },
-    { id: 2, name: 'Mồi xuôi (Forward Primer 10µM)', volPerRxn: 0.8 },
-    { id: 3, name: 'Mồi ngược (Reverse Primer 10µM)', volPerRxn: 0.8 },
-    { id: 4, name: 'Nước không nuclease (Nuclease-free H₂O)', volPerRxn: 6.4 },
+    { id: 1, name: '2X Master Mix (SYBR/Probe)', volPerRxn: 10, checked: false },
+    { id: 2, name: 'Mồi xuôi (Forward Primer 10µM)', volPerRxn: 0.8, checked: false },
+    { id: 3, name: 'Mồi ngược (Reverse Primer 10µM)', volPerRxn: 0.8, checked: false },
+    { id: 4, name: 'Nước không nuclease (Nuclease-free H₂O)', volPerRxn: 6.4, checked: false },
   ]);
   const [templateVol, setTemplateVol] = useState(2);
 
   const multiplier = (parseFloat(samples) || 0) * (1 + (parseFloat(extraPercent) || 0) / 100);
   const totalPerRxn = reagents.reduce((sum, r) => sum + (parseFloat(r.volPerRxn) || 0), 0) + (parseFloat(templateVol) || 0);
+  const checkedCount = reagents.filter(r => r.checked).length;
 
   const updateReagent = (id, field, val) => {
     setReagents(reagents.map(r => r.id === id ? { ...r, [field]: val } : r));
   };
 
+  const resetChecks = () => {
+    setReagents(reagents.map(r => ({ ...r, checked: false })));
+  };
+
   return (
     <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm max-w-3xl">
-      <h2 className="text-xl font-bold mb-4 flex items-center gap-2"><Dna className="text-emerald-600" /> Bảng tính Master Mix PCR / Real-time RT-PCR</h2>
+      <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
+        <h2 className="text-xl font-bold flex items-center gap-2">
+          <Dna className="text-emerald-600" /> Bảng tính Master Mix PCR / Real-time RT-PCR
+        </h2>
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
+            Đã hút: {checkedCount}/{reagents.length}
+          </span>
+          {checkedCount > 0 && (
+            <button
+              onClick={resetChecks}
+              className="text-xs px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center gap-1"
+            >
+              <RotateCcw size={12} /> Bỏ tích
+            </button>
+          )}
+        </div>
+      </div>
+
       <div className="grid grid-cols-3 gap-3 mb-5">
         <div>
           <label className="block text-xs font-semibold text-slate-600 mb-1">Số lượng phản ứng (mẫu)</label>
@@ -492,7 +515,8 @@ function QpcrTool() {
         <table className="w-full text-sm text-left border-collapse">
           <thead>
             <tr className="bg-slate-100 text-slate-600 text-xs">
-              <th className="p-2.5 rounded-tl-lg">Thành phần hóa chất</th>
+              <th className="p-2.5 w-14 text-center rounded-tl-lg">Đã hút</th>
+              <th className="p-2.5">Thành phần hóa chất</th>
               <th className="p-2.5 w-32">1 phản ứng (µL)</th>
               <th className="p-2.5 w-36 bg-emerald-50 text-emerald-800">Tổng Master Mix (µL)</th>
               <th className="p-2.5 w-10 rounded-tr-lg"></th>
@@ -500,17 +524,42 @@ function QpcrTool() {
           </thead>
           <tbody className="divide-y divide-slate-100">
             {reagents.map((r) => (
-              <tr key={r.id}>
-                <td className="p-2">
-                  <input value={r.name} onChange={e => updateReagent(r.id, 'name', e.target.value)} className="w-full p-1.5 border rounded-lg text-sm" />
+              <tr
+                key={r.id}
+                className={`transition-colors ${r.checked ? 'bg-emerald-50/70' : 'hover:bg-slate-50/50'}`}
+              >
+                <td className="p-2 text-center">
+                  <input
+                    type="checkbox"
+                    checked={!!r.checked}
+                    onChange={e => updateReagent(r.id, 'checked', e.target.checked)}
+                    className="w-4 h-4 accent-emerald-600 rounded cursor-pointer"
+                  />
                 </td>
                 <td className="p-2">
-                  <input type="number" step="0.1" value={r.volPerRxn} onChange={e => updateReagent(r.id, 'volPerRxn', e.target.value)} className="w-full p-1.5 border rounded-lg text-sm" />
+                  <input
+                    value={r.name}
+                    onChange={e => updateReagent(r.id, 'name', e.target.value)}
+                    className={`w-full p-1.5 border rounded-lg text-sm bg-white ${
+                      r.checked ? 'line-through text-slate-400 border-emerald-200' : ''
+                    }`}
+                  />
                 </td>
-                <td className="p-2 font-bold text-emerald-700 bg-emerald-50/40">
+                <td className="p-2">
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={r.volPerRxn}
+                    onChange={e => updateReagent(r.id, 'volPerRxn', e.target.value)}
+                    className={`w-full p-1.5 border rounded-lg text-sm bg-white ${
+                      r.checked ? 'text-slate-400 border-emerald-200' : ''
+                    }`}
+                  />
+                </td>
+                <td className={`p-2 font-bold bg-emerald-50/40 ${r.checked ? 'text-emerald-600/70' : 'text-emerald-700'}`}>
                   {((parseFloat(r.volPerRxn) || 0) * multiplier).toFixed(2)} µL
                 </td>
-                <td className="p-2">
+                <td className="p-2 text-center">
                   <button onClick={() => setReagents(reagents.filter(item => item.id !== r.id))} className="text-slate-400 hover:text-rose-500">
                     <Trash2 size={15} />
                   </button>
@@ -523,7 +572,7 @@ function QpcrTool() {
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <button
-          onClick={() => setReagents([...reagents, { id: Date.now(), name: 'Thành phần mới', volPerRxn: 0 }])}
+          onClick={() => setReagents([...reagents, { id: Date.now(), name: 'Thành phần mới', volPerRxn: 0, checked: false }])}
           className="px-3 py-1.5 text-xs font-semibold bg-slate-100 hover:bg-slate-200 rounded-lg flex items-center gap-1"
         >
           <Plus size={14} /> Thêm hóa chất

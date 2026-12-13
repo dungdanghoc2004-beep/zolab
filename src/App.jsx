@@ -182,7 +182,7 @@ export default function App() {
         {activeTab === 'blood' && <BloodCellCounterTool />}
         {activeTab === 'culture' && <CellCultureTool />}
         {activeTab === 'neubauer' && <NeubauerTool />}
-        {activeTab === 'colony' && <ColonyTool user={user} />}
+        {activeTab === 'colony' && <ColonyWorkspace user={user} />}
         {activeTab === 'measurer' && <ImageMeasurerTool />}
         {activeTab === 'molarity' && <MolarityTool />}
         {activeTab === 'dilution' && <DilutionTool />}
@@ -2746,3 +2746,459 @@ ${rawText}`;
     </div>
   );
 }
+
+/* ==================== TRẠM ĐẾM KHUẨN LẠC AI & PHÂN TÍCH CFU (COLONY STUDIO) ==================== */
+function ColonyWorkspace({ user }) {
+  const [imageSrc, setImageSrc] = useState(null);
+  const [imageBase64, setImageBase64] = useState(null);
+  const [imageMime, setImageMime] = useState('image/jpeg');
+  const [points, setPoints] = useState([]);
+
+  // Cài đặt hiển thị & API Key
+  const [apiKey, setApiKey] = useState(
+    () => import.meta.env.VITE_GEMINI_API_KEY || localStorage.getItem('zolab_gemini_key') || ''
+  );
+  const [showKeyInput, setShowKeyInput] = useState(false);
+  const [showMarkers, setShowMarkers] = useState(true);
+  const [dotSize, setDotSize] = useState(12);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [aiStatus, setAiStatus] = useState('');
+
+  // Thông số vi sinh & Lưu trữ
+  const [plateName, setPlateName] = useState('Đĩa mẫu #01');
+  const [dilutionExp, setDilutionExp] = useState('-4');
+  const [platedVol, setPlatedVol] = useState('0.1');
+  const [savedPlates, setSavedPlates] = useState([]);
+  const imgRef = useRef(null);
+
+  useEffect(() => {
+    if (!user) { setSavedPlates([]); return; }
+    const q = query(collection(db, 'colony_counts'), where('uid', '==', user.uid));
+    return onSnapshot(q, snap => {
+      setSavedPlates(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    });
+  }, [user]);
+
+  const handleSaveKey = (val) => {
+    setApiKey(val);
+    localStorage.setItem('zolab_gemini_key', val.trim());
+  };
+
+  const processFile = (file) => {
+    if (!file || !file.type.startsWith('image/')) return;
+    setImageSrc(URL.createObjectURL(file));
+    setImageMime(file.type || 'image/jpeg');
+    setPoints([]);
+    setAiStatus('');
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setImageBase64(reader.result.split(',')[1]);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // Tạo đĩa Petri mẫu bằng Canvas để người dùng thử nghiệm ngay
+  const loadExamplePlate = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 600;
+    canvas.height = 600;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 0, 600, 600);
+
+    // Đĩa thạch
+    ctx.beginPath();
+    ctx.arc(300, 300, 260, 0, Math.PI * 2);
+    ctx.fillStyle = '#fef3c7';
+    ctx.fill();
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.stroke();
+
+    // Vẽ ngẫu nhiên 42 khuẩn lạc rõ nét
+    const seedCoords = [
+      [180, 190], [220, 150], [270, 140], [330, 155], [390, 185], [430, 230],
+      [150, 250], [200, 230], [250, 210], [310, 200], [360, 225], [410, 275],
+      [140, 310], [190, 290], [240, 275], [295, 265], [345, 285], [400, 330],
+      [165, 365], [215, 345], [265, 330], [320, 340], [375, 370], [425, 390],
+      [205, 410], [255, 395], [305, 405], [355, 425], [240, 455], [315, 460],
+      [280, 180], [340, 185], [175, 220], [230, 315], [385, 255], [285, 370]
+    ];
+
+    seedCoords.forEach(([x, y], i) => {
+      ctx.beginPath();
+      ctx.arc(x, y, i % 3 === 0 ? 7 : 5, 0, Math.PI * 2);
+      ctx.fillStyle = i % 2 === 0 ? '#ffffff' : '#fde68a';
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#d97706';
+      ctx.stroke();
+    });
+
+    const dataUrl = canvas.toDataURL('image/png');
+    setImageSrc(dataUrl);
+    setImageMime('image/png');
+    setImageBase64(dataUrl.split(',')[1]);
+    setPlateName('Đĩa mẫu thử nghiệm (Demo)');
+    setPoints([]);
+    setAiStatus('Đã nạp đĩa mẫu thử nghiệm. Bạn có thể bấm "Đếm tự động bằng AI" hoặc chấm trực tiếp lên đĩa.');
+  };
+
+  const handleImageClick = (e) => {
+    if (!showMarkers) setShowMarkers(true);
+    const rect = imgRef.current.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * 100;
+    const y = ((e.clientY - rect.top) / rect.height) * 100;
+
+    const hitIdx = points.findIndex(pt => Math.hypot(pt.x - x, pt.y - y) < 1.8);
+    if (hitIdx !== -1) {
+      setPoints(points.filter((_, i) => i !== hitIdx));
+    } else {
+      setPoints([...points, { x, y, source: 'manual' }]);
+    }
+  };
+
+  const runAiColonyDetect = async () => {
+    if (!imageBase64) return;
+    const activeKey = (import.meta.env.VITE_GEMINI_API_KEY || apiKey).trim();
+    if (!activeKey) {
+      setShowKeyInput(true);
+      setAiStatus('Vui lòng dán Gemini API Key miễn phí bên trên để kích hoạt AI.');
+      return;
+    }
+
+    setIsAnalyzing(true);
+    setShowMarkers(true);
+    setAiStatus('AI đang quét bề mặt thạch và xác định tọa độ từng khuẩn lạc...');
+
+    try {
+      const prompt = `Bạn là trợ lý phòng thí nghiệm vi sinh. Hãy tìm tất cả các khuẩn lạc (colonies) nhìn thấy rõ trên đĩa Petri trong ảnh này. Bỏ qua viền đĩa, bọt khí hoặc chữ viết trên nắp đĩa.
+Trả về DUY NHẤT một mảng JSON hợp lệ (không giải thích, không markdown) gồm tọa độ phần trăm (x, y từ 0 đến 100 tính từ góc trên bên trái ảnh) của tâm mỗi khuẩn lạc:
+[{"x": 45.2, "y": 31.8}, {"x": 52.0, "y": 60.4}]`;
+
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${activeKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{
+              parts: [
+                { text: prompt },
+                { inline_data: { mime_type: imageMime, data: imageBase64 } }
+              ]
+            }],
+            generationConfig: { temperature: 0.1 }
+          })
+        }
+      );
+
+      const data = await res.json();
+      if (data.error) throw new Error(data.error.message);
+
+      const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+      const cleanedJson = rawText.replace(/```json|```/g, '').trim();
+      const detected = JSON.parse(cleanedJson);
+
+      if (Array.isArray(detected)) {
+        const formatted = detected
+          .filter(p => typeof p.x === 'number' && typeof p.y === 'number')
+          .map(p => ({ x: p.x, y: p.y, source: 'ai' }));
+        setPoints(formatted);
+        setAiStatus(`Hoàn tất: AI đã nhận diện ${formatted.length} khuẩn lạc. Bấm vào ảnh để thêm/bớt điểm nếu cần.`);
+      }
+    } catch (err) {
+      setAiStatus('Lỗi nhận diện AI: ' + err.message);
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  // Thống kê tách bạch AI vs Thủ công & Tính CFU/mL
+  const aiCount = points.filter(p => p.source === 'ai').length;
+  const manualCount = points.filter(p => p.source === 'manual').length;
+  const totalCount = points.length;
+
+  const exp = parseFloat(dilutionExp);
+  const vol = parseFloat(platedVol);
+  const cfuPerMl = (totalCount > 0 && isFinite(exp) && vol > 0)
+    ? totalCount / (vol * Math.pow(10, exp))
+    : 0;
+
+  const isStandardRange = totalCount >= 30 && totalCount <= 300;
+
+  const savePlateResult = async () => {
+    if (!user) return alert('Hãy đăng nhập Google ở thanh bên trái để lưu kết quả lên Cloud!');
+    await addDoc(collection(db, 'colony_counts'), {
+      uid: user.uid,
+      plateName,
+      count: totalCount,
+      dilutionExp,
+      platedVol,
+      cfuPerMl: cfuPerMl.toExponential(2),
+      createdAt: serverTimestamp()
+    });
+    alert(`Đã lưu kết quả "${plateName}" lên Cloud!`);
+  };
+
+  const exportCsv = () => {
+    const header = 'Ten dia,So khuan lac,He so pha loang (10^x),The tich cay (mL),Mat do (CFU/mL)\n';
+    const rows = savedPlates.map(p =>
+      `"${p.plateName}",${p.count},${p.dilutionExp},${p.platedVol},${p.cfuPerMl}`
+    ).join('\n');
+    const blob = new Blob(['\uFEFF' + header + rows], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'ZoLab_KetQua_KhuanLac.csv';
+    a.click();
+  };
+
+  return (
+    <div className="space-y-5 max-w-5xl">
+      {/* Thanh tiêu đề studio */}
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+            <Camera className="text-emerald-600" /> Trạm đếm khuẩn lạc AI & Phân tích CFU
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">Nhận diện tự động bằng Gemini Vision, hiệu chỉnh thủ công và quy đổi mật độ vi sinh.</p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {!import.meta.env.VITE_GEMINI_API_KEY && (
+            <button
+              onClick={() => setShowKeyInput(!showKeyInput)}
+              className="px-3 py-1.5 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl"
+            >
+              {apiKey ? '✓ API Key cá nhân' : 'Cài đặt API Key'}
+            </button>
+          )}
+          <button
+            onClick={loadExamplePlate}
+            className="px-3.5 py-1.5 text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 rounded-xl transition"
+          >
+            + Nạp đĩa mẫu thử nghiệm
+          </button>
+        </div>
+      </div>
+
+      {/* Ô nhập Key dự phòng */}
+      {showKeyInput && (
+        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center gap-2">
+          <input
+            type="password"
+            value={apiKey}
+            onChange={e => handleSaveKey(e.target.value)}
+            placeholder="Dán Gemini API Key (AIzaSy...) vào đây..."
+            className="flex-1 p-2 border rounded-xl text-xs font-mono"
+          />
+          <button onClick={() => setShowKeyInput(false)} className="px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold">
+            Xong
+          </button>
+        </div>
+      )}
+
+      {/* Bố cục 2 cột: Khung soi ảnh bên trái + Bảng chỉ số bên phải */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        {/* Cột trái (2/3): Vùng ảnh & công cụ chấm */}
+        <div className="lg:col-span-2 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
+          {!imageSrc ? (
+            <label
+              onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setIsDragging(false);
+                if (e.dataTransfer.files[0]) processFile(e.dataTransfer.files[0]);
+              }}
+              className={`min-h-[380px] border-2 border-dashed rounded-2xl p-8 flex flex-col items-center justify-center text-center cursor-pointer transition ${
+                isDragging ? 'border-emerald-500 bg-emerald-50/70' : 'border-slate-300 hover:border-emerald-400 hover:bg-slate-50/60'
+              }`}
+            >
+              <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center justify-center mb-3">
+                <Upload size={26} />
+              </div>
+              <h3 className="font-bold text-slate-900">Kéo thả ảnh đĩa Petri vào đây hoặc bấm để chọn</h3>
+              <p className="text-xs text-slate-500 mt-1 max-w-sm">
+                Hỗ trợ ảnh chụp từ điện thoại, kính lúp soi nổi hoặc máy chụp gel (JPG, PNG, WEBP).
+              </p>
+              <input type="file" accept="image/*" onChange={e => processFile(e.target.files[0])} className="hidden" />
+            </label>
+          ) : (
+            <div className="space-y-4">
+              {/* Thanh công cụ phía trên ảnh */}
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                <button
+                  onClick={runAiColonyDetect}
+                  disabled={isAnalyzing}
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition"
+                >
+                  <Dna size={15} /> {isAnalyzing ? 'AI đang quét ảnh...' : 'Đếm tự động bằng AI'}
+                </button>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={() => setShowMarkers(!showMarkers)}
+                    className="px-2.5 py-1.5 text-xs bg-white border border-slate-200 hover:bg-slate-100 rounded-lg font-medium"
+                  >
+                    {showMarkers ? 'Ẩn chấm' : 'Hiện chấm'}
+                  </button>
+                  {points.length > 0 && (
+                    <>
+                      <button onClick={() => setPoints(points.slice(0, -1))} className="px-2.5 py-1.5 text-xs bg-white border border-slate-200 hover:bg-slate-100 rounded-lg">
+                        Hoàn tác
+                      </button>
+                      <button onClick={() => setPoints([])} className="px-2.5 py-1.5 text-xs bg-rose-50 text-rose-600 border border-rose-200 rounded-lg">
+                        Xóa hết
+                      </button>
+                    </>
+                  )}
+                  <label className="px-2.5 py-1.5 text-xs bg-white border border-slate-200 hover:bg-slate-100 rounded-lg cursor-pointer font-medium">
+                    Đổi ảnh
+                    <input type="file" accept="image/*" onChange={e => processFile(e.target.files[0])} className="hidden" />
+                  </label>
+                </div>
+              </div>
+
+              {aiStatus && (
+                <div className="p-2.5 bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs rounded-xl">
+                  {aiStatus}
+                </div>
+              )}
+
+              {/* Khung ảnh tương tác */}
+              <div className="flex justify-center bg-slate-900/95 rounded-2xl p-3 overflow-hidden">
+                <div className="relative inline-block cursor-crosshair select-none">
+                  <img ref={imgRef} src={imageSrc} alt="Petri dish" onClick={handleImageClick} className="max-h-[440px] w-auto rounded-lg block" />
+                  {showMarkers && points.map((pt, idx) => (
+                    <span
+                      key={idx}
+                      style={{
+                        left: `${pt.x}%`,
+                        top: `${pt.y}%`,
+                        width: `${dotSize}px`,
+                        height: `${dotSize}px`,
+                        marginLeft: `-${dotSize / 2}px`,
+                        marginTop: `-${dotSize / 2}px`
+                      }}
+                      className={`absolute border-2 border-white rounded-full shadow pointer-events-none transition-transform ${
+                        pt.source === 'ai' ? 'bg-emerald-500' : 'bg-rose-500'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              {/* Thanh chỉnh kích thước điểm chấm & chú thích */}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 pt-1">
+                <div>
+                  <span className="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 mr-1" /> AI nhận diện ({aiCount})
+                  <span className="inline-block w-2.5 h-2.5 rounded-full bg-rose-500 ml-3 mr-1" /> Chấm thủ công ({manualCount})
+                </div>
+                <div className="flex items-center gap-2">
+                  <span>Cỡ chấm:</span>
+                  <input type="range" min="8" max="20" value={dotSize} onChange={e => setDotSize(Number(e.target.value))} className="w-20 accent-emerald-600" />
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Cột phải (1/3): Bảng chỉ số thời gian thực & Tính CFU/mL */}
+        <div className="space-y-4">
+          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+            <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-700 text-white">
+              <span className="text-xs uppercase tracking-wider opacity-85 font-semibold">Tổng số khuẩn lạc</span>
+              <div className="text-4xl font-extrabold mt-1">{totalCount} <span className="text-sm font-normal opacity-90">CFU</span></div>
+              {totalCount > 0 && (
+                <p className="text-[11px] mt-2 bg-white/15 px-2.5 py-1 rounded-lg inline-block">
+                  {isStandardRange ? '✓ Nằm trong khoảng đếm chuẩn (30–300)' : '⚠ Ngoài ngưỡng 30–300 khuẩn lạc'}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-600 mb-1">Tên mẫu / Ký hiệu đĩa</label>
+                <input value={plateName} onChange={e => setPlateName(e.target.value)} className="w-full p-2 border rounded-xl text-sm font-semibold" />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Độ pha loãng (10ˣ)</label>
+                  <input type="number" value={dilutionExp} onChange={e => setDilutionExp(e.target.value)} className="w-full p-2 border rounded-xl text-sm font-bold text-center" />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Thể tích cấy (mL)</label>
+                  <input type="number" step="0.01" value={platedVol} onChange={e => setPlatedVol(e.target.value)} className="w-full p-2 border rounded-xl text-sm font-bold text-center" />
+                </div>
+              </div>
+
+              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl">
+                <span className="text-slate-500 block">Mật độ vi sinh ước tính:</span>
+                <strong className="text-lg text-emerald-700 font-mono mt-0.5 block">
+                  {cfuPerMl > 0 ? `${cfuPerMl.toExponential(2)} CFU/mL` : '0.00 CFU/mL'}
+                </strong>
+              </div>
+
+              <button
+                onClick={savePlateResult}
+                disabled={totalCount === 0}
+                className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition"
+              >
+                <Plus size={15} /> Lưu kết quả đĩa lên Cloud
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Bảng lịch sử các đĩa đã đếm + Xuất CSV */}
+      {savedPlates.length > 0 && (
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="font-bold text-sm text-slate-900">Bảng tổng hợp kết quả đĩa Petri ({savedPlates.length})</h3>
+            <button onClick={exportCsv} className="px-3 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 rounded-xl text-xs font-bold">
+              Xuất file Excel (.CSV)
+            </button>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-100 text-slate-600">
+                  <th className="p-2.5 rounded-tl-lg">Tên đĩa</th>
+                  <th className="p-2.5">Số khuẩn lạc</th>
+                  <th className="p-2.5">Pha loãng</th>
+                  <th className="p-2.5">Thể tích cấy</th>
+                  <th className="p-2.5 text-emerald-800 bg-emerald-50">Mật độ (CFU/mL)</th>
+                  <th className="p-2.5 w-8 rounded-tr-lg"></th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {savedPlates.map(p => (
+                  <tr key={p.id}>
+                    <td className="p-2.5 font-bold text-slate-900">{p.plateName}</td>
+                    <td className="p-2.5 font-semibold">{p.count}</td>
+                    <td className="p-2.5">10^{p.dilutionExp}</td>
+                    <td className="p-2.5">{p.platedVol} mL</td>
+                    <td className="p-2.5 font-mono font-bold text-emerald-700 bg-emerald-50/40">{p.cfuPerMl}</td>
+                    <td className="p-2.5 text-center">
+                      <button onClick={() => deleteDoc(doc(db, 'colony_counts', p.id))} className="text-slate-400 hover:text-rose-600">
+                        <Trash2 size={14} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+

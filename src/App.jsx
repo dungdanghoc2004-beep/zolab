@@ -845,7 +845,7 @@ function CloudNotesTool({ user, type, title, placeholder }) {
       <h2 className="text-xl font-bold mb-4">{title}</h2>
       {!user && (
         <div className="p-3 mb-4 bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-xl">
-          Bạn chưa đăng nhập. Hãy đăng nhập Google ở thanh bên trái để lưu và đồng bộ dữ liệu giữa MacBook và iPhone.
+          Bạn chưa đăng nhập. Hãy đăng nhập Google ở thanh bên trái để lưu và đồng bộ dữ liệu giữa Máy tính và Điện thoại.
         </div>
       )}
       <form onSubmit={handleSave} className="space-y-3 mb-6">

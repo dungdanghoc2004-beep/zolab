@@ -810,21 +810,21 @@ function BloodCellWorkspace({ user }) {
     differential: {
       label: 'Công thức bạch cầu (Differential)',
       groups: [
-        { id: 'SEG', name: 'Neutrophil đoạn (Seg)', key: '1', dot: 'bg-rose-500', card: 'bg-rose-50 border-rose-200 text-rose-800', isNrbc: false },
-        { id: 'STAB', name: 'Neutrophil đũa (Stab)', key: '2', dot: 'bg-orange-500', card: 'bg-orange-50 border-orange-200 text-orange-800', isNrbc: false },
-        { id: 'LYM', name: 'Lymphocyte (Lym)', key: '3', dot: 'bg-sky-500', card: 'bg-sky-50 border-sky-200 text-sky-800', isNrbc: false },
-        { id: 'MONO', name: 'Monocyte (Mono)', key: '4', dot: 'bg-emerald-500', card: 'bg-emerald-50 border-emerald-200 text-emerald-800', isNrbc: false },
-        { id: 'EOS', name: 'Eosinophil (Eos)', key: '5', dot: 'bg-amber-500', card: 'bg-amber-50 border-amber-200 text-amber-800', isNrbc: false },
-        { id: 'BASO', name: 'Basophil (Baso)', key: '6', dot: 'bg-purple-500', card: 'bg-purple-50 border-purple-200 text-purple-800', isNrbc: false },
-        { id: 'NRBC', name: 'Hồng cầu có nhân (nRBC)', key: '7', dot: 'bg-pink-600', card: 'bg-pink-50 border-pink-200 text-pink-800', isNrbc: true },
+        { id: 'NEU (Seg)', name: 'Bạch cầu trung tính đoạn', key: '1', dot: 'bg-rose-500', card: 'bg-rose-50 border-rose-200 text-rose-800', isNrbc: false },
+        { id: 'NEU (Band)', name: 'Bạch cầu trung tính đũa', key: '2', dot: 'bg-orange-500', card: 'bg-orange-50 border-orange-200 text-orange-800', isNrbc: false },
+        { id: 'LYM', name: 'Bạch cầu lympho', key: '3', dot: 'bg-sky-500', card: 'bg-sky-50 border-sky-200 text-sky-800', isNrbc: false },
+        { id: 'MONO', name: 'Bạch cầu mono', key: '4', dot: 'bg-emerald-500', card: 'bg-emerald-50 border-emerald-200 text-emerald-800', isNrbc: false },
+        { id: 'EOS', name: 'Bạch cầu ưa axit', key: '5', dot: 'bg-amber-500', card: 'bg-amber-50 border-amber-200 text-amber-800', isNrbc: false },
+        { id: 'BASO', name: 'Bạch cầu ưa bazơ', key: '6', dot: 'bg-purple-500', card: 'bg-purple-50 border-purple-200 text-purple-800', isNrbc: false },
+        { id: 'nRBC', name: 'Hồng cầu có nhân', key: '7', dot: 'bg-pink-600', card: 'bg-pink-50 border-pink-200 text-pink-800', isNrbc: true },
       ]
     },
     basic: {
       label: 'Tế bào máu cơ bản (RBC / WBC / PLT)',
       groups: [
-        { id: 'RBC', name: 'Hồng cầu (RBC)', key: '1', dot: 'bg-red-500', card: 'bg-red-50 border-red-200 text-red-800', isNrbc: false },
-        { id: 'WBC', name: 'Bạch cầu (WBC)', key: '2', dot: 'bg-indigo-500', card: 'bg-indigo-50 border-indigo-200 text-indigo-800', isNrbc: false },
-        { id: 'PLT', name: 'Tiểu cầu (Platelets)', key: '3', dot: 'bg-amber-500', card: 'bg-amber-50 border-amber-200 text-amber-800', isNrbc: false },
+        { id: 'RBC', name: 'Hồng cầu', key: '1', dot: 'bg-red-500', card: 'bg-red-50 border-red-200 text-red-800', isNrbc: false },
+        { id: 'WBC', name: 'Bạch cầu', key: '2', dot: 'bg-indigo-500', card: 'bg-indigo-50 border-indigo-200 text-indigo-800', isNrbc: false },
+        { id: 'PLT', name: 'Tiểu cầu', key: '3', dot: 'bg-amber-500', card: 'bg-amber-50 border-amber-200 text-amber-800', isNrbc: false },
       ]
     }
   };
@@ -842,7 +842,7 @@ function BloodCellWorkspace({ user }) {
   const [imageSrc, setImageSrc] = useState(null);
   const [imageBase64, setImageBase64] = useState(null);
   const [imageMime, setImageMime] = useState('image/jpeg');
-  const [activeGroupId, setActiveGroupId] = useState('SEG');
+  const [activeGroupId, setActiveGroupId] = useState('NEU (Seg)');
   const [markers, setMarkers] = useState([]);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [aiStatus, setAiStatus] = useState('');
@@ -871,7 +871,7 @@ function BloodCellWorkspace({ user }) {
     .filter(g => !g.isNrbc)
     .reduce((sum, g) => sum + (counts[g.id] || 0), 0);
 
-  const nrbcCount = counts['NRBC'] || 0;
+  const nrbcCount = counts['nRBC'] || 0;
 
   const incrementCell = (groupId) => {
     const grp = groups.find(g => g.id === groupId);

@@ -177,7 +177,7 @@ export default function App() {
         {activeTab === 'gel' && <GelLadderTool />}
         {activeTab === 'buffer' && <BufferRecipeTool />}
         {activeTab === 'blood' && <BloodCellWorkspace user={user} />}
-        {activeTab === 'culture' && <CellCultureTool />}
+        {activeTab === 'culture' && <CellCultureWorkspace user={user} />}
         {activeTab === 'neubauer' && <NeubauerWorkspace user={user} />}
         {activeTab === 'colony' && <ColonyWorkspace user={user} />}
         {activeTab === 'measurer' && <ImageMeasurerTool />}
@@ -1193,48 +1193,432 @@ function MultiCounterWorkspace({ user }) {
   );
 }
 
-/* ==================== 7. NUÔI CẤY & CẤY CHUYỀN TẾ BÀO ==================== */
-function CellCultureTool() {
-  const [currentDensity, setCurrentDensity] = useState('1.2e6');
-  const [targetDensity, setTargetDensity] = useState('2.5e5');
-  const [finalVol, setFinalVol] = useState('10');
+/* ==================== TRẠM NUÔI CẤY TẾ BÀO & TÍNH CẤY CHUYỀN (CELL CULTURE STUDIO) ==================== */
+function CellCultureWorkspace({ user }) {
+  const cellPresets = {
+    HEK293T: { name: 'HEK293T', type: 'adherent', doubling: 20, maxConfluencyDensity: 1.5e5, maxSuspDensity: 3e6, maxPassage: 30, medium: 'DMEM + 10% FBS', antibiotics: 'Pen/Strep (1%)', incubator: '37°C, 5% CO₂' },
+    HeLa: { name: 'HeLa', type: 'adherent', doubling: 24, maxConfluencyDensity: 1.2e5, maxSuspDensity: 2e6, maxPassage: 35, medium: 'DMEM + 10% FBS', antibiotics: 'Pen/Strep (1%)', incubator: '37°C, 5% CO₂' },
+    'CHO-K1': { name: 'CHO-K1', type: 'adherent', doubling: 18, maxConfluencyDensity: 1.8e5, maxSuspDensity: 4e6, maxPassage: 40, medium: 'F-12K + 10% FBS', antibiotics: 'Pen/Strep (1%)', incubator: '37°C, 5% CO₂' },
+    A549: { name: 'A549', type: 'adherent', doubling: 22, maxConfluencyDensity: 1.1e5, maxSuspDensity: 2e6, maxPassage: 30, medium: 'F-12K / DMEM + 10% FBS', antibiotics: 'Pen/Strep (1%)', incubator: '37°C, 5% CO₂' },
+    'MCF-7': { name: 'MCF-7', type: 'adherent', doubling: 29, maxConfluencyDensity: 1.3e5, maxSuspDensity: 2e6, maxPassage: 25, medium: 'EMEM + 10% FBS + Insulin', antibiotics: 'Pen/Strep (1%)', incubator: '37°C, 5% CO₂' },
+    'Jurkat E6-1': { name: 'Jurkat E6-1', type: 'suspension', doubling: 26, maxConfluencyDensity: 1e5, maxSuspDensity: 2.5e6, maxPassage: 30, medium: 'RPMI-1640 + 10% FBS', antibiotics: 'Pen/Strep (1%)', incubator: '37°C, 5% CO₂' },
+    'THP-1': { name: 'THP-1', type: 'suspension', doubling: 35, maxConfluencyDensity: 1e5, maxSuspDensity: 1.5e6, maxPassage: 25, medium: 'RPMI-1640 + 10% FBS + 0.05mM β-ME', antibiotics: 'Pen/Strep (1%)', incubator: '37°C, 5% CO₂' },
+  };
 
-  const c1 = parseFloat(currentDensity) || 0;
-  const c2 = parseFloat(targetDensity) || 0;
-  const v2 = parseFloat(finalVol) || 0;
+  const vesselSpecs = [
+    { id: 'T25', name: 'Bình T25 (25 cm²)', area: 25, vol: 5 },
+    { id: 'T75', name: 'Bình T75 (75 cm²)', area: 75, vol: 12 },
+    { id: 'T175', name: 'Bình T175 (175 cm²)', area: 175, vol: 25 },
+    { id: '6well', name: 'Đĩa 6 giếng (9.5 cm²/giếng)', area: 9.5, vol: 2 },
+    { id: '24well', name: 'Đĩa 24 giếng (1.9 cm²/giếng)', area: 1.9, vol: 0.5 },
+    { id: '96well', name: 'Đĩa 96 giếng (0.32 cm²/giếng)', area: 0.32, vol: 0.1 },
+  ];
 
-  const cellVol = c1 > 0 ? (c2 * v2) / c1 : 0;
-  const mediaVol = Math.max(0, v2 - cellVol);
+  // 1. Hồ sơ dòng tế bào
+  const [selectedPreset, setSelectedPreset] = useState('HEK293T');
+  const [cellName, setCellName] = useState('HEK293T');
+  const [cultureType, setCultureType] = useState('adherent'); // 'adherent' | 'suspension'
+  const [doublingTime, setDoublingTime] = useState(20);
+  const [maxDensity, setMaxDensity] = useState(150000); // cells/cm2 (adherent) hoặc cells/mL (suspension)
+  const [maxPassage, setMaxPassage] = useState(30);
+  const [currentPassage, setCurrentPassage] = useState(4);
+  const [profileNotes, setProfileNotes] = useState('Kiểm tra Mycoplasma định kỳ mỗi 2 tuần. Tách trước khi quá 90% độ phủ.');
+
+  // 2. Dự báo tăng trưởng & Hẹn giờ cấy chuyền
+  const [currentConf, setCurrentConf] = useState(45); // % độ phủ hiện tại (hoặc % mật độ tối đa)
+  const [targetConf, setTargetConf] = useState(85); // % mục tiêu cần tách
+  const [splitTimerSec, setSplitTimerSec] = useState(0);
+  const [splitTimerRunning, setSplitTimerRunning] = useState(false);
+
+  // 3. Bộ tính cấy chuyền (Splitting Calculator)
+  const [harvestConc, setHarvestConc] = useState('1.2e6'); // cells/mL
+  const [harvestVol, setHarvestVol] = useState('5'); // mL
+  const [vesselId, setVesselId] = useState('T75');
+  const [vesselCount, setVesselCount] = useState(2);
+  const [splitRatio, setSplitRatio] = useState(5); // 1 : splitRatio
+
+  // 4. Nhật ký đời cấy chuyền (Passages)
+  const [seedDate, setSeedDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [medium, setMedium] = useState('DMEM + 10% FBS');
+  const [antibiotics, setAntibiotics] = useState('Pen/Strep (1%)');
+  const [incubator, setIncubator] = useState('37°C, 5% CO₂');
+  const [passages, setPassages] = useState([]);
+
+  useEffect(() => {
+    if (!user) { setPassages([]); return; }
+    const q = query(collection(db, 'cell_passages'), where('uid', '==', user.uid));
+    return onSnapshot(q, snap => {
+      setPassages(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    });
+  }, [user]);
+
+  useEffect(() => {
+    if (!splitTimerRunning || splitTimerSec <= 0) return;
+    const iv = setInterval(() => {
+      setSplitTimerSec(prev => {
+        if (prev <= 1) {
+          setSplitTimerRunning(false);
+          try { new Audio('https://actions.google.com/sounds/v1/alarms/beep_short.ogg').play(); } catch (e) {}
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(iv);
+  }, [splitTimerRunning, splitTimerSec]);
+
+  const applyPreset = (key) => {
+    setSelectedPreset(key);
+    const p = cellPresets[key];
+    if (!p) return;
+    setCellName(p.name);
+    setCultureType(p.type);
+    setDoublingTime(p.doubling);
+    setMaxDensity(p.type === 'adherent' ? p.maxConfluencyDensity : p.maxSuspDensity);
+    setMaxPassage(p.maxPassage);
+    setMedium(p.medium);
+    setAntibiotics(p.antibiotics);
+    setIncubator(p.incubator);
+  };
+
+  // Tính thời gian dự kiến đạt mục tiêu cấy chuyền: t = Td * log2(Target / Current)
+  const hoursToTarget = (currentConf > 0 && targetConf > currentConf && doublingTime > 0)
+    ? doublingTime * Math.log2(targetConf / currentConf)
+    : 0;
+
+  const estimatedSplitDate = new Date(Date.now() + hoursToTarget * 3600 * 1000);
+
+  // Tính toán thao tác hút dịch cấy chuyền (Bước 1 -> Bước 2 -> Bước 3)
+  const activeVessel = vesselSpecs.find(v => v.id === vesselId) || vesselSpecs[1];
+  const concNum = parseFloat(harvestConc) || 0;
+  const volNum = parseFloat(harvestVol) || 0;
+  const totalHarvestCells = concNum * volNum;
+
+  // Số tế bào gieo vào mỗi bình mới dựa trên tỷ lệ chia (1:n từ mật độ 100% độ phủ)
+  const targetCellsPerVessel = cultureType === 'adherent'
+    ? (activeVessel.area * maxDensity) / (parseFloat(splitRatio) || 1)
+    : (activeVessel.vol * maxDensity) / (parseFloat(splitRatio) || 1);
+
+  const cellVolPerVesselMl = concNum > 0 ? targetCellsPerVessel / concNum : 0;
+  const mediaVolPerVesselMl = Math.max(0, activeVessel.vol - cellVolPerVesselMl);
+  const totalCellVolNeeded = cellVolPerVesselMl * (Number(vesselCount) || 1);
+  const isEnoughCells = totalCellVolNeeded <= volNum;
+
+  const startCountdownToSplit = () => {
+    const sec = Math.max(60, Math.round(hoursToTarget * 3600));
+    setSplitTimerSec(sec);
+    setSplitTimerRunning(true);
+  };
+
+  const formatCountdown = (s) => {
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const sec = s % 60;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+  };
+
+  const logNewPassage = async () => {
+    if (!user) return alert('Hãy đăng nhập Google ở thanh bên trái để lưu nhật ký đời cấy chuyền lên Cloud!');
+    await addDoc(collection(db, 'cell_passages'), {
+      uid: user.uid,
+      cellName,
+      passage: `P${currentPassage}`,
+      seedDate,
+      vessel: `${vesselCount} × ${activeVessel.id} (1:${splitRatio})`,
+      medium,
+      antibiotics,
+      incubator,
+      createdAt: serverTimestamp()
+    });
+    setCurrentPassage(prev => Number(prev) + 1);
+    alert(`Đã ghi nhận đời P${currentPassage} cho dòng ${cellName}!`);
+  };
+
+  // Vẽ đường cong tăng trưởng SVG
+  const curvePoints = Array.from({ length: 11 }).map((_, i) => {
+    const tFrac = i / 10;
+    const h = tFrac * Math.max(24, hoursToTarget * 1.25);
+    const yVal = Math.min(100, currentConf * Math.pow(2, h / (doublingTime || 20)));
+    const xSvg = 20 + tFrac * 260;
+    const ySvg = 110 - (yVal / 100) * 90;
+    return `${xSvg},${ySvg}`;
+  }).join(' ');
 
   return (
-    <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm max-w-xl">
-      <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
-        <Sprout className="text-pink-600" /> Tính cấy chuyền & gieo hạt tế bào
-      </h2>
-      <div className="space-y-4">
+    <div className="space-y-5 max-w-5xl">
+      {/* Header */}
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div>
-          <label className="block text-xs font-semibold text-slate-600 mb-1">Mật độ huyền phù tế bào hiện tại (tế bào/mL)</label>
-          <input type="text" value={currentDensity} onChange={e => setCurrentDensity(e.target.value)} className="w-full p-2.5 border rounded-xl text-sm" placeholder="VD: 1.2e6 hoặc 1200000" />
+          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+            <Sprout className="text-emerald-600" /> Trạm quản lý nuôi cấy tế bào & Cấy chuyền
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">Dự báo độ phủ tăng trưởng, tính thể tích hút dịch cấy chuyền và lưu lịch sử đời Passage.</p>
         </div>
-        <div>
-          <label className="block text-xs font-semibold text-slate-600 mb-1">Mật độ gieo hạt mong muốn (tế bào/mL)</label>
-          <input type="text" value={targetDensity} onChange={e => setTargetDensity(e.target.value)} className="w-full p-2.5 border rounded-xl text-sm" placeholder="VD: 2.5e5" />
+
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="text-slate-500 font-semibold mr-1">Dòng chuẩn:</span>
+          {Object.keys(cellPresets).map(k => (
+            <button
+              key={k}
+              onClick={() => applyPreset(k)}
+              className={`px-2.5 py-1.5 rounded-xl font-bold border transition ${
+                selectedPreset === k ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+              }`}
+            >
+              {k}
+            </button>
+          ))}
         </div>
-        <div>
-          <label className="block text-xs font-semibold text-slate-600 mb-1">Tổng thể tích môi trường trong bình/đĩa (mL)</label>
-          <input type="number" value={finalVol} onChange={e => setFinalVol(e.target.value)} className="w-full p-2.5 border rounded-xl text-sm" />
-        </div>
-        <div className="p-4 bg-pink-50 border border-pink-200 rounded-xl grid grid-cols-2 gap-4">
-          <div>
-            <p className="text-xs text-pink-800">Hút dịch tế bào:</p>
-            <p className="text-xl font-bold text-pink-950 mt-1">{cellVol.toFixed(2)} mL</p>
+      </div>
+
+      {/* HÀNG 1: Hồ sơ dòng tế bào (Trái) + Dự báo tăng trưởng & Hẹn giờ tách (Phải) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {/* Card 1: Hồ sơ dòng tế bào */}
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="font-bold text-sm text-slate-900">1. Hồ sơ dòng tế bào</h3>
+            <div className="flex bg-slate-100 p-0.5 rounded-xl text-xs font-bold">
+              <button
+                onClick={() => { setCultureType('adherent'); setMaxDensity(150000); }}
+                className={`px-3 py-1 rounded-lg transition ${cultureType === 'adherent' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}
+              >
+                Bám dính (Adherent)
+              </button>
+              <button
+                onClick={() => { setCultureType('suspension'); setMaxDensity(2500000); }}
+                className={`px-3 py-1 rounded-lg transition ${cultureType === 'suspension' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}
+              >
+                Huyền phù (Suspension)
+              </button>
+            </div>
           </div>
+
+          <div className="grid grid-cols-2 gap-3 text-xs">
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Tên dòng tế bào</label>
+              <input value={cellName} onChange={e => setCellName(e.target.value)} className="w-full p-2 border rounded-xl font-bold text-slate-900" />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Đời hiện tại / Tối đa</label>
+              <div className="flex items-center gap-1.5">
+                <span className="font-bold text-emerald-700">P</span>
+                <input type="number" value={currentPassage} onChange={e => setCurrentPassage(e.target.value)} className="w-16 p-2 border rounded-xl font-bold text-center" />
+                <span className="text-slate-400">/</span>
+                <input type="number" value={maxPassage} onChange={e => setMaxPassage(e.target.value)} className="w-16 p-2 border rounded-xl font-bold text-center text-slate-600" />
+              </div>
+            </div>
+
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Thời gian nhân đôi (giờ)</label>
+              <input type="number" step="0.5" value={doublingTime} onChange={e => setDoublingTime(Number(e.target.value))} className="w-full p-2 border rounded-xl font-bold" />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">
+                {cultureType === 'adherent' ? 'Mật độ 100% phủ (tb/cm²)' : 'Mật độ tối đa (tb/mL)'}
+              </label>
+              <input type="number" value={maxDensity} onChange={e => setMaxDensity(Number(e.target.value))} className="w-full p-2 border rounded-xl font-mono font-bold" />
+            </div>
+          </div>
+
           <div>
-            <p className="text-xs text-pink-800">Thêm môi trường mới:</p>
-            <p className="text-xl font-bold text-pink-950 mt-1">{mediaVol.toFixed(2)} mL</p>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Lưu ý nuôi cấy & Kiểm soát tạp nhiễm</label>
+            <input value={profileNotes} onChange={e => setProfileNotes(e.target.value)} className="w-full p-2 border rounded-xl text-xs text-slate-700 bg-slate-50" />
+          </div>
+        </div>
+
+        {/* Card 2: Biểu đồ dự báo tăng trưởng & Hẹn giờ tách bình */}
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="font-bold text-sm text-slate-900">2. Dự báo tăng trưởng & Hẹn giờ cấy chuyền</h3>
+            <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg">
+              {hoursToTarget > 0 ? `Còn ~${hoursToTarget.toFixed(1)} giờ nữa tách` : 'Đã đạt ngưỡng tách!'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 text-xs">
+            <div>
+              <div className="flex justify-between font-semibold mb-1">
+                <span className="text-slate-600">Độ phủ hiện tại:</span>
+                <strong className="text-emerald-700">{currentConf}%</strong>
+              </div>
+              <input type="range" min="5" max="100" value={currentConf} onChange={e => setCurrentConf(Number(e.target.value))} className="w-full accent-emerald-600" />
+            </div>
+            <div>
+              <div className="flex justify-between font-semibold mb-1">
+                <span className="text-slate-600">Ngưỡng tách mục tiêu:</span>
+                <strong className="text-amber-700">{targetConf}%</strong>
+              </div>
+              <input type="range" min="50" max="100" value={targetConf} onChange={e => setTargetConf(Number(e.target.value))} className="w-full accent-amber-500" />
+            </div>
+          </div>
+
+          {/* Biểu đồ SVG đường cong tăng trưởng */}
+          <div className="bg-slate-50 rounded-xl border border-slate-200 p-2">
+            <svg viewBox="0 0 300 125" className="w-full h-28 overflow-visible">
+              <line x1="20" y1="20" x2="280" y2="20" stroke="#f59e0b" strokeDasharray="4 4" strokeWidth="1" />
+              <text x="24" y="16" fontSize="8" fill="#b45309" fontWeight="bold">Ngưỡng mục tiêu ({targetConf}%)</text>
+              <line x1="20" y1="110" x2="280" y2="110" stroke="#cbd5e1" strokeWidth="1" />
+              <polyline fill="none" stroke="#059669" strokeWidth="2.5" points={curvePoints} />
+            </svg>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div className="text-xs text-slate-600">
+              Dự kiến đạt {targetConf}% lúc:{' '}
+              <strong className="text-slate-900">
+                {estimatedSplitDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} ngày {estimatedSplitDate.getDate()}/{estimatedSplitDate.getMonth() + 1}
+              </strong>
+            </div>
+
+            {splitTimerRunning ? (
+              <button
+                onClick={() => setSplitTimerRunning(false)}
+                className="px-3 py-1.5 bg-amber-500 text-white rounded-xl text-xs font-mono font-bold animate-pulse"
+              >
+                Đang đếm: {formatCountdown(splitTimerSec)} (Dừng)
+              </button>
+            ) : (
+              <button
+                onClick={startCountdownToSplit}
+                disabled={hoursToTarget <= 0}
+                className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white rounded-xl text-xs font-bold"
+              >
+                Bật đếm ngược tách bình
+              </button>
+            )}
           </div>
         </div>
       </div>
+
+      {/* HÀNG 2: Bộ tính cấy chuyền 3 bước (Trái) + Nhật ký đời Passage (Phải) */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        {/* Cột trái (2/3): Bộ tính thể tích hút dịch cấy chuyền */}
+        <div className="lg:col-span-2 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+          <h3 className="font-bold text-sm text-slate-900">3. Bộ tính thể tích cấy chuyền (Splitting Calculator)</h3>
+
+          {/* Bước 1 */}
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
+            <span className="font-bold text-slate-800 block">Bước 1: Dịch tế bào đã thu hoạch</span>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+              <div>
+                <label className="block text-slate-500 mb-1">Mật độ (tế bào/mL)</label>
+                <input value={harvestConc} onChange={e => setHarvestConc(e.target.value)} className="w-full p-2 border rounded-lg bg-white font-mono font-bold" placeholder="1.2e6" />
+              </div>
+              <div>
+                <label className="block text-slate-500 mb-1">Thể tích hiện có (mL)</label>
+                <input type="number" step="0.1" value={harvestVol} onChange={e => setHarvestVol(e.target.value)} className="w-full p-2 border rounded-lg bg-white font-bold" />
+              </div>
+              <div className="p-2 rounded-lg bg-white border border-slate-200">
+                <span className="text-[10px] text-slate-400 block">Tổng số tế bào thu được:</span>
+                <strong className="text-slate-900 font-mono">{totalHarvestCells > 0 ? totalHarvestCells.toExponential(2) : '0'} tb</strong>
+              </div>
+            </div>
+          </div>
+
+          {/* Bước 2 */}
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
+            <span className="font-bold text-slate-800 block">Bước 2: Chọn bình nuôi mới & Tỷ lệ chia</span>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div>
+                <label className="block text-slate-500 mb-1">Loại bình / đĩa nuôi</label>
+                <select value={vesselId} onChange={e => setVesselId(e.target.value)} className="w-full p-2 border rounded-lg bg-white font-bold">
+                  {vesselSpecs.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-slate-500 mb-1">Số lượng bình mới</label>
+                <input type="number" min="1" value={vesselCount} onChange={e => setVesselCount(Number(e.target.value))} className="w-full p-2 border rounded-lg bg-white font-bold text-center" />
+              </div>
+              <div>
+                <label className="block text-slate-500 mb-1">Tỷ lệ chia (1 : n)</label>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-bold">1 :</span>
+                  <input type="number" min="1" step="0.5" value={splitRatio} onChange={e => setSplitRatio(Number(e.target.value))} className="w-full p-2 border rounded-lg bg-white font-bold text-center" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Bước 3: Kết quả thao tác pipet */}
+          <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-700 text-white space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider opacity-90">Bước 3: Thao tác hút pipet cho mỗi bình {activeVessel.id}</span>
+              {!isEnoughCells && totalHarvestCells > 0 && (
+                <span className="text-[11px] bg-rose-500 text-white px-2 py-0.5 rounded font-bold">
+                  ⚠ Thiếu dịch tế bào ({totalCellVolNeeded.toFixed(2)} mL &gt; {volNum} mL)
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <div className="p-3 rounded-xl bg-white/15">
+                <span className="text-[11px] opacity-85 block">1. Hút dịch tế bào vào mỗi bình:</span>
+                <strong className="text-2xl font-mono font-extrabold">
+                  {cellVolPerVesselMl > 0 ? `${cellVolPerVesselMl.toFixed(2)} mL` : '0.00 mL'}
+                </strong>
+                <span className="text-[11px] block opacity-80">({Math.round(cellVolPerVesselMl * 1000)} µL/bình)</span>
+              </div>
+              <div className="p-3 rounded-xl bg-white/15">
+                <span className="text-[11px] opacity-85 block">2. Bổ sung môi trường tươi:</span>
+                <strong className="text-2xl font-mono font-extrabold">
+                  {mediaVolPerVesselMl > 0 ? `${mediaVolPerVesselMl.toFixed(2)} mL` : '0.00 mL'}
+                </strong>
+                <span className="text-[11px] block opacity-80">Tổng thể tích bình: {activeVessel.vol} mL</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Cột phải (1/3): Ghi nhận đời Passage mới */}
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3 text-xs">
+          <h3 className="font-bold text-sm text-slate-900">4. Ghi nhận đời cấy chuyền (P{currentPassage})</h3>
+          <div>
+            <label className="block font-semibold text-slate-600 mb-1">Ngày gieo tế bào</label>
+            <input type="date" value={seedDate} onChange={e => setSeedDate(e.target.value)} className="w-full p-2 border rounded-xl font-semibold" />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-600 mb-1">Môi trường nuôi cấy</label>
+            <input value={medium} onChange={e => setMedium(e.target.value)} className="w-full p-2 border rounded-xl" />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-600 mb-1">Kháng sinh bổ sung</label>
+            <input value={antibiotics} onChange={e => setAntibiotics(e.target.value)} className="w-full p-2 border rounded-xl" />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-600 mb-1">Điều kiện tủ ấm</label>
+            <input value={incubator} onChange={e => setIncubator(e.target.value)} className="w-full p-2 border rounded-xl" />
+          </div>
+
+          <button
+            onClick={logNewPassage}
+            className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 mt-2"
+          >
+            <Plus size={14} /> Lưu đời P{currentPassage} lên Cloud
+          </button>
+        </div>
+      </div>
+
+      {/* Lịch sử các đời Passage đã lưu */}
+      {passages.length > 0 && (
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <h3 className="font-bold text-sm text-slate-900 mb-3">Nhật ký các đời cấy chuyền đã lưu ({passages.length})</h3>
+          <div className="space-y-2">
+            {passages.map(item => (
+              <div key={item.id} className="flex items-center justify-between p-3 rounded-xl border bg-slate-50 text-xs">
+                <div>
+                  <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold mr-2">{item.passage}</span>
+                  <strong className="text-slate-900 mr-2">{item.cellName}</strong>
+                  <span className="text-slate-500 mr-2">• {item.seedDate} • {item.vessel}</span>
+                  <span className="text-slate-600">({item.medium}, {item.incubator})</span>
+                </div>
+                <button onClick={() => deleteDoc(doc(db, 'cell_passages', item.id))} className="text-slate-400 hover:text-rose-600">
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

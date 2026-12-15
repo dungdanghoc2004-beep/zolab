@@ -184,7 +184,7 @@ export default function App() {
         {activeTab === 'molarity' && <MolarityTool />}
         {activeTab === 'dilution' && <DilutionTool />}
         {activeTab === 'periodic' && <PeriodicTableTool />}
-        {activeTab === 'counter' && <TallyCounterTool />}
+        {activeTab === 'counter' && <MultiCounterWorkspace user={user} />}
         {activeTab === 'timer' && <MultiTimerTool />}
         {activeTab === 'calendar' && <LabCalendarTool user={user} />}
         {activeTab === 'protocols' && <ProtocolsWorkspace user={user} />}

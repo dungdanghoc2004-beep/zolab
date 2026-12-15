@@ -1046,7 +1046,7 @@ Trả về object dạng:
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-600 mb-1">Thể tích cuối cùng ($V_{\text{cuối}}$)</label>
+                <label className="block font-semibold text-slate-600 mb-1">Thể tích cuối cùng (V cuối)</label>
                 <div className="flex items-center gap-1.5">
                   <input
                     type="number"

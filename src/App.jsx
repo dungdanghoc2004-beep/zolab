@@ -182,7 +182,7 @@ export default function App() {
         {activeTab === 'colony' && <ColonyWorkspace user={user} />}
         {activeTab === 'measurer' && <ImageMeasurerTool />}
         {activeTab === 'molarity' && <MolarityWorkspace user={user} />}
-        {activeTab === 'dilution' && <DilutionTool />}
+        {activeTab === 'dilution' && <DilutionWorkspace user={user} />}
         {activeTab === 'periodic' && <PeriodicTableTool />}
         {activeTab === 'counter' && <MultiCounterWorkspace user={user} />}
         {activeTab === 'timer' && <MultiTimerWorkspace />}
@@ -2939,42 +2939,529 @@ function MolarityWorkspace({ user }) {
   );
 }
 
-/* ==================== 12. TÍNH PHA LOÃNG C1V1 = C2V2 ==================== */
-function DilutionTool() {
-  const [c1, setC1] = useState('10');
-  const [c2, setC2] = useState('1');
-  const [v2, setV2] = useState('50');
+/* ==================== TRẠM PHA LOÃNG & DÃY PHA LOÃNG BẬC THANG (DILUTION STUDIO) ==================== */
+function DilutionWorkspace({ user }) {
+  const unitGroups = {
+    molar: [
+      { id: 'M', label: 'M', toBase: 1 },
+      { id: 'mM', label: 'mM', toBase: 1e-3 },
+      { id: 'uM', label: 'µM', toBase: 1e-6 },
+      { id: 'nM', label: 'nM', toBase: 1e-9 },
+    ],
+    massConc: [
+      { id: 'g/L', label: 'g/L', toBase: 1 },
+      { id: 'mg/mL', label: 'mg/mL', toBase: 1 },
+      { id: 'ug/mL', label: 'µg/mL', toBase: 1e-3 },
+      { id: 'ng/uL', label: 'ng/µL', toBase: 1e-3 },
+      { id: 'ng/mL', label: 'ng/mL', toBase: 1e-6 },
+    ],
+    fold: [
+      { id: 'X', label: 'X (Lần)', toBase: 1 },
+      { id: '%', label: '%', toBase: 1 },
+    ]
+  };
 
-  const v1 = (parseFloat(c1) || 0) > 0 ? ((parseFloat(c2) || 0) * (parseFloat(v2) || 0)) / parseFloat(c1) : 0;
-  const solvent = Math.max(0, (parseFloat(v2) || 0) - v1);
+  const allConcUnits = [...unitGroups.molar, ...unitGroups.massConc, ...unitGroups.fold];
+  const volUnits = [
+    { id: 'L', label: 'L', toMl: 1000 },
+    { id: 'mL', label: 'mL', toMl: 1 },
+    { id: 'uL', label: 'µL', toMl: 1e-3 },
+    { id: 'nL', label: 'nL', toMl: 1e-6 },
+  ];
+
+  const [mode, setMode] = useState('simple'); // 'simple' | 'serial' | 'reverse' | 'solid'
+  const [decimals, setDecimals] = useState(3);
+
+  // Mode 1: Pha loãng đơn (C1 * V1 = C2 * V2)
+  const [c1Val, setC1Val] = useState('10');
+  const [c1Unit, setC1Unit] = useState('mM');
+  const [c2Val, setC2Val] = useState('1');
+  const [c2Unit, setC2Unit] = useState('mM');
+  const [v2Val, setV2Val] = useState('10');
+  const [v2Unit, setV2Unit] = useState('mL');
+
+  // Mode 2: Pha loãng bậc thang (Serial Dilution)
+  const [serialStartVal, setSerialStartVal] = useState('100');
+  const [serialStartUnit, setSerialStartUnit] = useState('mM');
+  const [serialFactor, setSerialFactor] = useState('10'); // 1 : factor
+  const [serialSteps, setSerialSteps] = useState(5);
+  const [transferVol, setTransferVol] = useState('100');
+  const [transferUnit, setTransferUnit] = useState('uL');
+  const [customStepMode, setCustomStepMode] = useState(false);
+  const [stepFactors, setStepFactors] = useState([10, 10, 10, 10, 10]);
+
+  // Mode 3: Pha loãng ngược (Reverse Dilution)
+  const [revC1Val, setRevC1Val] = useState('10');
+  const [revC1Unit, setRevC1Unit] = useState('mM');
+  const [revStockVol, setRevStockVol] = useState('1');
+  const [revStockUnit, setRevStockUnit] = useState('mL');
+  const [revSolventVol, setRevSolventVol] = useState('9');
+  const [revSolventUnit, setRevSolventUnit] = useState('mL');
+
+  // Mode 4: Pha từ hóa chất rắn (Make Solution)
+  const [solidMw, setSolidMw] = useState('180.16');
+  const [solidTargetVal, setSolidTargetVal] = useState('50');
+  const [solidTargetUnit, setSolidTargetUnit] = useState('mM');
+  const [solidVolVal, setSolidVolVal] = useState('500');
+  const [solidVolUnit, setSolidVolUnit] = useState('mL');
+
+  const [savedDilutions, setSavedDilutions] = useState([]);
+
+  useEffect(() => {
+    if (!user) { setSavedDilutions([]); return; }
+    const q = query(collection(db, 'dilution_logs'), where('uid', '==', user.uid));
+    return onSnapshot(q, snap => {
+      setSavedDilutions(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    });
+  }, [user]);
+
+  const fmt = (n) => {
+    if (!isFinite(n) || n < 0) return '—';
+    if (n === 0) return '0';
+    if (n < 0.0001 || n >= 1e6) return n.toExponential(2);
+    return Number(n.toFixed(decimals)).toString();
+  };
+
+  const getConcScale = (uId) => allConcUnits.find(u => u.id === uId)?.toBase || 1;
+  const getVolMl = (val, uId) => (parseFloat(val) || 0) * (volUnits.find(u => u.id === uId)?.toMl || 1);
+
+  // --- TÍNH TOÁN MODE 1: PHA LOÃNG ĐƠN ---
+  const c1Base = (parseFloat(c1Val) || 0) * getConcScale(c1Unit);
+  const c2Base = (parseFloat(c2Val) || 0) * getConcScale(c2Unit);
+  const v2InMl = getVolMl(v2Val, v2Unit);
+  const v1InMl = c1Base > 0 ? (c2Base * v2InMl) / c1Base : 0;
+  const solventInMl = Math.max(0, v2InMl - v1InMl);
+  const isInvalidSimple = c2Base > c1Base && c1Base > 0;
+
+  const formatSmartVol = (ml) => {
+    if (!isFinite(ml) || ml <= 0) return '0 mL';
+    if (ml < 1) return `${fmt(ml * 1000)} µL`;
+    return `${fmt(ml)} mL`;
+  };
+
+  // --- TÍNH TOÁN MODE 2: PHA LOÃNG BẬC THANG ---
+  const handleStepsCountChange = (count) => {
+    const safeCount = Math.min(10, Math.max(1, Number(count) || 1));
+    setSerialSteps(safeCount);
+    setStepFactors(prev => {
+      const next = [...prev];
+      while (next.length < safeCount) next.push(parseFloat(serialFactor) || 10);
+      return next.slice(0, safeCount);
+    });
+  };
+
+  const activeFactors = Array.from({ length: serialSteps }).map((_, i) =>
+    customStepMode ? (parseFloat(stepFactors[i]) || 10) : (parseFloat(serialFactor) || 10)
+  );
+
+  const tVol = parseFloat(transferVol) || 0;
+  let runningConc = parseFloat(serialStartVal) || 0;
+  let cumulativeDilution = 1;
+
+  const serialTubes = activeFactors.map((fac, idx) => {
+    const safeFac = fac > 1 ? fac : 10;
+    runningConc = runningConc / safeFac;
+    cumulativeDilution *= safeFac;
+    const diluentVol = tVol * (safeFac - 1);
+    return {
+      step: idx + 1,
+      factor: safeFac,
+      cumFactor: cumulativeDilution,
+      conc: runningConc,
+      diluentVol
+    };
+  });
+
+  const totalDiluentNeeded = serialTubes.reduce((sum, t) => sum + t.diluentVol, 0);
+  const finalSerialConc = serialTubes.length > 0 ? serialTubes[serialTubes.length - 1].conc : runningConc;
+
+  // --- TÍNH TOÁN MODE 3: PHA LOÃNG NGƯỢC ---
+  const revV1Ml = getVolMl(revStockVol, revStockUnit);
+  const revSolMl = getVolMl(revSolventVol, revSolventUnit);
+  const revTotalMl = revV1Ml + revSolMl;
+  const revFinalC2 = revTotalMl > 0 ? ((parseFloat(revC1Val) || 0) * revV1Ml) / revTotalMl : 0;
+
+  // --- TÍNH TOÁN MODE 4: PHA TỪ CHẤT RẮN ---
+  const solidMolar = (parseFloat(solidTargetVal) || 0) * getConcScale(solidTargetUnit);
+  const solidLiters = getVolMl(solidVolVal, solidVolUnit) / 1000;
+  const solidMassGrams = solidMolar * (parseFloat(solidMw) || 0) * solidLiters;
+
+  const buildSummary = () => {
+    if (mode === 'simple') {
+      return `Pha ${v2Val} ${v2Unit} (${c2Val} ${c2Unit}) từ gốc ${c1Val} ${c1Unit}: Hút ${formatSmartVol(v1InMl)} gốc + ${formatSmartVol(solventInMl)} dung môi`;
+    }
+    if (mode === 'serial') {
+      return `Pha loãng bậc thang ${serialSteps} bước từ ${serialStartVal} ${serialStartUnit} → Ống cuối: ${fmt(finalSerialConc)} ${serialStartUnit} (Tổng dung môi: ${fmt(totalDiluentNeeded)} ${transferUnit})`;
+    }
+    if (mode === 'reverse') {
+      return `Trộn ${revStockVol} ${revStockUnit} (${revC1Val} ${revC1Unit}) + ${revSolventVol} ${revSolventUnit} dung môi → Nồng độ cuối: ${fmt(revFinalC2)} ${revC1Unit}`;
+    }
+    return `Cân ${fmt(solidMassGrams)} g (MW ${solidMw}) pha thành ${solidVolVal} ${solidVolUnit} nồng độ ${solidTargetVal} ${solidTargetUnit}`;
+  };
+
+  const saveCalculation = async () => {
+    if (!user) return alert('Hãy đăng nhập Google ở thanh bên trái để lưu công thức pha loãng lên Cloud!');
+    await addDoc(collection(db, 'dilution_logs'), {
+      uid: user.uid,
+      summary: buildSummary(),
+      createdAt: serverTimestamp()
+    });
+    alert('Đã lưu công thức pha loãng lên Cloud!');
+  };
 
   return (
-    <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm max-w-xl">
-      <h2 className="text-xl font-bold mb-4 flex items-center gap-2"><Droplets className="text-sky-500" /> Tính độ pha loãng (C₁V₁ = C₂V₂)</h2>
-      <div className="space-y-4">
+    <div className="space-y-5 max-w-5xl">
+      {/* Header */}
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div>
-          <label className="block text-xs font-semibold text-slate-600 mb-1">Nồng độ dung dịch gốc (C₁)</label>
-          <input type="number" value={c1} onChange={e => setC1(e.target.value)} className="w-full p-2.5 border rounded-xl text-sm" />
+          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+            <Droplets className="text-emerald-600" /> Trạm tính Pha loãng & Dãy pha loãng bậc thang
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">Tính nhanh thể tích hút pipet, dãy pha loãng nhiều ống và lượng chất rắn cần cân.</p>
         </div>
-        <div>
-          <label className="block text-xs font-semibold text-slate-600 mb-1">Nồng độ sau pha loãng (C₂)</label>
-          <input type="number" value={c2} onChange={e => setC2(e.target.value)} className="w-full p-2.5 border rounded-xl text-sm" />
-        </div>
-        <div>
-          <label className="block text-xs font-semibold text-slate-600 mb-1">Thể tích tổng cần pha (V₂ - mL hoặc µL)</label>
-          <input type="number" value={v2} onChange={e => setV2(e.target.value)} className="w-full p-2.5 border rounded-xl text-sm" />
-        </div>
-        <div className="p-4 bg-sky-50 border border-sky-200 rounded-xl grid grid-cols-2 gap-4">
-          <div>
-            <p className="text-xs text-sky-700">Hút dung dịch gốc (V₁):</p>
-            <p className="text-xl font-bold text-sky-900 mt-1">{v1.toFixed(2)}</p>
-          </div>
-          <div>
-            <p className="text-xs text-sky-700">Thêm dung môi / nước:</p>
-            <p className="text-xl font-bold text-sky-900 mt-1">{solvent.toFixed(2)}</p>
-          </div>
+
+        <div className="flex items-center gap-2 text-xs">
+          <span className="text-slate-500 font-semibold">Làm tròn:</span>
+          {[2, 3, 4].map(d => (
+            <button
+              key={d}
+              onClick={() => setDecimals(d)}
+              className={`px-2.5 py-1 rounded-lg border font-bold ${
+                decimals === d ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-600'
+              }`}
+            >
+              {d} số
+            </button>
+          ))}
         </div>
       </div>
+
+      {/* 4 Thẻ chọn chế độ pha loãng */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {[
+          { id: 'simple', title: 'Pha loãng đơn', sub: 'C₁V₁ = C₂V₂' },
+          { id: 'serial', title: 'Pha loãng bậc thang', sub: 'Dãy ống 1:10, 1:2...' },
+          { id: 'reverse', title: 'Pha loãng ngược', sub: 'Tính C₂ sau khi thêm nước' },
+          { id: 'solid', title: 'Pha từ chất rắn', sub: 'Tính gam cần cân' },
+        ].map(t => (
+          <button
+            key={t.id}
+            onClick={() => setMode(t.id)}
+            className={`p-3.5 rounded-2xl border-2 text-left transition ${
+              mode === t.id ? 'border-emerald-600 bg-emerald-50/70 shadow-sm' : 'border-slate-200 bg-white hover:border-emerald-300'
+            }`}
+          >
+            <strong className={`text-xs block ${mode === t.id ? 'text-emerald-900' : 'text-slate-800'}`}>{t.title}</strong>
+            <span className="text-[11px] text-slate-500">{t.sub}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* Không gian 2 cột: Nhập thông số (Trái) + Kết quả & Sơ đồ ống nghiệm (Phải) */}
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
+        {/* Cột trái (3/5): Thông số đầu vào */}
+        <div className="lg:col-span-3 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4 text-xs">
+          {mode === 'simple' && (
+            <>
+              <h3 className="font-bold text-sm text-slate-900 border-b border-slate-100 pb-2">Thông số pha loãng từ dung dịch gốc</h3>
+              <div className="space-y-3">
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Nồng độ dung dịch gốc ($C_1$)</label>
+                  <div className="flex items-center gap-2">
+                    <input type="number" step="any" value={c1Val} onChange={e => setC1Val(e.target.value)} className="flex-1 min-w-0 p-2.5 border rounded-xl text-sm font-bold" />
+                    <select value={c1Unit} onChange={e => setC1Unit(e.target.value)} className="shrink-0 p-2.5 border rounded-xl bg-slate-50 font-bold">
+                      {allConcUnits.map(u => <option key={u.id} value={u.id}>{u.label}</option>)}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Nồng độ mong muốn ($C_2$)</label>
+                  <div className="flex items-center gap-2">
+                    <input type="number" step="any" value={c2Val} onChange={e => setC2Val(e.target.value)} className="flex-1 min-w-0 p-2.5 border rounded-xl text-sm font-bold" />
+                    <select value={c2Unit} onChange={e => setC2Unit(e.target.value)} className="shrink-0 p-2.5 border rounded-xl bg-slate-50 font-bold">
+                      {allConcUnits.map(u => <option key={u.id} value={u.id}>{u.label}</option>)}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Thể tích cuối cùng cần pha ($V_2$)</label>
+                  <div className="flex items-center gap-2">
+                    <input type="number" step="any" value={v2Val} onChange={e => setV2Val(e.target.value)} className="flex-1 min-w-0 p-2.5 border rounded-xl text-sm font-bold" />
+                    <select value={v2Unit} onChange={e => setV2Unit(e.target.value)} className="shrink-0 p-2.5 border rounded-xl bg-slate-50 font-bold">
+                      {volUnits.map(u => <option key={u.id} value={u.id}>{u.label}</option>)}
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {mode === 'serial' && (
+            <>
+              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                <h3 className="font-bold text-sm text-slate-900">Thiết lập dãy pha loãng bậc thang</h3>
+                <label className="flex items-center gap-1.5 font-semibold text-emerald-700 cursor-pointer">
+                  <input type="checkbox" checked={customStepMode} onChange={e => setCustomStepMode(e.target.checked)} className="accent-emerald-600" />
+                  Tùy chỉnh từng ống
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Nồng độ ống ban đầu (Stock)</label>
+                  <div className="flex items-center gap-1.5">
+                    <input type="number" step="any" value={serialStartVal} onChange={e => setSerialStartVal(e.target.value)} className="flex-1 min-w-0 p-2 border rounded-xl text-sm font-bold" />
+                    <select value={serialStartUnit} onChange={e => setSerialStartUnit(e.target.value)} className="shrink-0 p-2 border rounded-xl bg-slate-50 font-bold">
+                      {allConcUnits.map(u => <option key={u.id} value={u.id}>{u.label}</option>)}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Thể tích hút chuyển mỗi bước</label>
+                  <div className="flex items-center gap-1.5">
+                    <input type="number" step="any" value={transferVol} onChange={e => setTransferVol(e.target.value)} className="flex-1 min-w-0 p-2 border rounded-xl text-sm font-bold" />
+                    <select value={transferUnit} onChange={e => setTransferUnit(e.target.value)} className="shrink-0 p-2 border rounded-xl bg-slate-50 font-bold">
+                      {volUnits.map(u => <option key={u.id} value={u.id}>{u.label}</option>)}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Số bước pha loãng (1–10 ống)</label>
+                  <input type="number" min="1" max="10" value={serialSteps} onChange={e => handleStepsCountChange(e.target.value)} className="w-full p-2 border rounded-xl text-sm font-bold" />
+                </div>
+
+                {!customStepMode && (
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Hệ số pha loãng mỗi bước (1 : n)</label>
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-bold">1 :</span>
+                      <input type="number" min="2" step="any" value={serialFactor} onChange={e => setSerialFactor(e.target.value)} className="flex-1 min-w-0 p-2 border rounded-xl text-sm font-bold" />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {customStepMode && (
+                <div className="space-y-1.5 pt-2 max-h-44 overflow-y-auto pr-1">
+                  {serialTubes.map((t, idx) => (
+                    <div key={t.step} className="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50 border">
+                      <span className="font-bold text-slate-700">Ống #{t.step}:</span>
+                      <div className="flex items-center gap-1">
+                        <span>1 :</span>
+                        <input
+                          type="number"
+                          min="1.1"
+                          step="any"
+                          value={stepFactors[idx] || 10}
+                          onChange={e => {
+                            const next = [...stepFactors];
+                            next[idx] = e.target.value;
+                            setStepFactors(next);
+                          }}
+                          className="w-20 p-1 border rounded bg-white text-center font-bold"
+                        />
+                      </div>
+                      <span className="text-slate-500">Dung môi: <strong>{fmt(t.diluentVol)} {transferUnit}</strong></span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+
+          {mode === 'reverse' && (
+            <>
+              <h3 className="font-bold text-sm text-slate-900 border-b border-slate-100 pb-2">Tính nồng độ sau khi trộn dung dịch gốc và dung môi</h3>
+              <div className="space-y-3">
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Nồng độ dung dịch gốc ban đầu ($C_1$)</label>
+                  <div className="flex items-center gap-2">
+                    <input type="number" step="any" value={revC1Val} onChange={e => setRevC1Val(e.target.value)} className="flex-1 min-w-0 p-2.5 border rounded-xl text-sm font-bold" />
+                    <select value={revC1Unit} onChange={e => setRevC1Unit(e.target.value)} className="shrink-0 p-2.5 border rounded-xl bg-slate-50 font-bold">
+                      {allConcUnits.map(u => <option key={u.id} value={u.id}>{u.label}</option>)}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Thể tích dung dịch gốc đã lấy ($V_1$)</label>
+                  <div className="flex items-center gap-2">
+                    <input type="number" step="any" value={revStockVol} onChange={e => setRevStockVol(e.target.value)} className="flex-1 min-w-0 p-2.5 border rounded-xl text-sm font-bold" />
+                    <select value={revStockUnit} onChange={e => setRevStockUnit(e.target.value)} className="shrink-0 p-2.5 border rounded-xl bg-slate-50 font-bold">
+                      {volUnits.map(u => <option key={u.id} value={u.id}>{u.label}</option>)}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Thể tích dung môi thêm vào ($V_{\text{dung môi}}$)</label>
+                  <div className="flex items-center gap-2">
+                    <input type="number" step="any" value={revSolventVol} onChange={e => setRevSolventVol(e.target.value)} className="flex-1 min-w-0 p-2.5 border rounded-xl text-sm font-bold" />
+                    <select value={revSolventUnit} onChange={e => setRevSolventUnit(e.target.value)} className="shrink-0 p-2.5 border rounded-xl bg-slate-50 font-bold">
+                      {volUnits.map(u => <option key={u.id} value={u.id}>{u.label}</option>)}
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {mode === 'solid' && (
+            <>
+              <h3 className="font-bold text-sm text-slate-900 border-b border-slate-100 pb-2">Pha dung dịch từ hóa chất dạng bột / tinh thể</h3>
+              <div className="space-y-3">
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Khối lượng mol phân tử — MW (g/mol)</label>
+                  <input type="number" step="any" value={solidMw} onChange={e => setSolidMw(e.target.value)} className="w-full p-2.5 border rounded-xl text-sm font-mono font-bold" />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Nồng độ mục tiêu</label>
+                  <div className="flex items-center gap-2">
+                    <input type="number" step="any" value={solidTargetVal} onChange={e => setSolidTargetVal(e.target.value)} className="flex-1 min-w-0 p-2.5 border rounded-xl text-sm font-bold" />
+                    <select value={solidTargetUnit} onChange={e => setSolidTargetUnit(e.target.value)} className="shrink-0 p-2.5 border rounded-xl bg-slate-50 font-bold">
+                      {unitGroups.molar.map(u => <option key={u.id} value={u.id}>{u.label}</option>)}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Thể tích dung dịch cuối cùng</label>
+                  <div className="flex items-center gap-2">
+                    <input type="number" step="any" value={solidVolVal} onChange={e => setSolidVolVal(e.target.value)} className="flex-1 min-w-0 p-2.5 border rounded-xl text-sm font-bold" />
+                    <select value={solidVolUnit} onChange={e => setSolidVolUnit(e.target.value)} className="shrink-0 p-2.5 border rounded-xl bg-slate-50 font-bold">
+                      {volUnits.map(u => <option key={u.id} value={u.id}>{u.label}</option>)}
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Cột phải (2/5): Bảng kết quả & Minh họa ống nghiệm */}
+        <div className="lg:col-span-2 space-y-4">
+          <div className="bg-gradient-to-br from-emerald-600 to-teal-700 text-white p-5 rounded-2xl shadow-sm space-y-3">
+            <span className="text-xs uppercase tracking-wider font-bold opacity-85">Hướng dẫn thao tác pha chế</span>
+
+            {mode === 'simple' && (
+              isInvalidSimple ? (
+                <div className="p-3 rounded-xl bg-rose-500/90 text-xs font-bold">
+                  ⚠ Nồng độ đích ($C_2$) đang lớn hơn nồng độ gốc ($C_1$). Không thể pha loãng!
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  <div className="p-3 rounded-xl bg-white/15">
+                    <span className="text-[11px] opacity-85 block">1. Hút dung dịch gốc ($V_1$):</span>
+                    <strong className="text-2xl font-mono font-extrabold">{formatSmartVol(v1InMl)}</strong>
+                  </div>
+                  <div className="p-3 rounded-xl bg-white/15">
+                    <span className="text-[11px] opacity-85 block">2. Bổ sung dung môi ($V_{\text{dung môi}}$):</span>
+                    <strong className="text-2xl font-mono font-extrabold">{formatSmartVol(solventInMl)}</strong>
+                  </div>
+                </div>
+              )
+            )}
+
+            {mode === 'serial' && (
+              <div className="space-y-2.5">
+                <div className="p-3 rounded-xl bg-white/15">
+                  <span className="text-[11px] opacity-85 block">Nồng độ ống cuối cùng (Ống #{serialSteps}):</span>
+                  <strong className="text-2xl font-mono font-extrabold">{fmt(finalSerialConc)} {serialStartUnit}</strong>
+                </div>
+                <div className="p-3 rounded-xl bg-white/15 text-xs space-y-1">
+                  <div className="flex justify-between">
+                    <span className="opacity-85">Mỗi bước hút chuyển:</span>
+                    <strong>{transferVol} {transferUnit}</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="opacity-85">Tổng dung môi cần dùng:</span>
+                    <strong>{fmt(totalDiluentNeeded)} {transferUnit}</strong>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {mode === 'reverse' && (
+              <div className="space-y-2.5">
+                <div className="p-3 rounded-xl bg-white/15">
+                  <span className="text-[11px] opacity-85 block">Nồng độ sau khi pha loãng ($C_2$):</span>
+                  <strong className="text-2xl font-mono font-extrabold">{fmt(revFinalC2)} {revC1Unit}</strong>
+                </div>
+                <div className="p-3 rounded-xl bg-white/15 text-xs flex justify-between">
+                  <span className="opacity-85">Tổng thể tích thu được ($V_2$):</span>
+                  <strong>{formatSmartVol(revTotalMl)}</strong>
+                </div>
+              </div>
+            )}
+
+            {mode === 'solid' && (
+              <div className="space-y-2.5">
+                <div className="p-3 rounded-xl bg-white/15">
+                  <span className="text-[11px] opacity-85 block">Khối lượng chất rắn cần cân:</span>
+                  <strong className="text-2xl font-mono font-extrabold">{fmt(solidMassGrams)} g</strong>
+                  <span className="text-xs opacity-80 block mt-0.5">({fmt(solidMassGrams * 1000)} mg)</span>
+                </div>
+                <p className="text-[11px] opacity-90">
+                  Hòa tan vào khoảng 70% dung môi, chỉnh pH (nếu cần) rồi định mức đủ tới {solidVolVal} {solidVolUnit}.
+                </p>
+              </div>
+            )}
+
+            <button
+              onClick={saveCalculation}
+              className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5"
+            >
+              <Plus size={14} /> Lưu công thức lên Cloud
+            </button>
+          </div>
+
+          {/* Minh họa trực quan dãy ống nghiệm khi chọn Serial Dilution */}
+          {mode === 'serial' && (
+            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
+                Sơ đồ dãy ống nghiệm bậc thang
+              </span>
+              <div className="flex gap-2 overflow-x-auto pb-2 pt-1">
+                {serialTubes.map(t => {
+                  const opacity = Math.max(0.15, 1 - t.step * 0.14);
+                  return (
+                    <div key={t.step} className="min-w-[82px] p-2 rounded-xl border border-slate-200 bg-slate-50/70 text-center shrink-0">
+                      <div className="w-6 h-12 mx-auto rounded-b-full border-2 border-slate-400 overflow-hidden flex flex-col justify-end bg-white">
+                        <div className="w-full h-3/4 bg-emerald-500" style={{ opacity }} />
+                      </div>
+                      <strong className="text-[11px] text-slate-900 block mt-1.5">1:{t.cumFactor}</strong>
+                      <span className="text-[10px] font-mono text-emerald-700 font-bold block">{fmt(t.conc)} {serialStartUnit}</span>
+                      <span className="text-[9px] text-slate-400 block">+{fmt(t.diluentVol)} {transferUnit}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Lịch sử công thức pha loãng đã lưu */}
+      {savedDilutions.length > 0 && (
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <h3 className="font-bold text-sm text-slate-900 mb-3">Công thức pha loãng đã lưu ({savedDilutions.length})</h3>
+          <div className="space-y-2">
+            {savedDilutions.map(item => (
+              <div key={item.id} className="flex items-center justify-between p-3 rounded-xl border bg-slate-50 text-xs">
+                <span className="font-semibold text-slate-800">{item.summary}</span>
+                <button onClick={() => deleteDoc(doc(db, 'dilution_logs', item.id))} className="text-slate-400 hover:text-rose-600">
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

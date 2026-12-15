@@ -175,7 +175,7 @@ export default function App() {
         {activeTab === 'plate' && <PlateLabellingTool />}
         {activeTab === 'curve' && <CalibrationCurveTool />}
         {activeTab === 'gel' && <GelLadderTool />}
-        {activeTab === 'buffer' && <BufferRecipeTool />}
+        {activeTab === 'buffer' && <BufferRecipeWorkspace user={user} />}
         {activeTab === 'blood' && <BloodCellWorkspace user={user} />}
         {activeTab === 'culture' && <CellCultureWorkspace user={user} />}
         {activeTab === 'neubauer' && <NeubauerWorkspace user={user} />}
@@ -714,89 +714,606 @@ function GelLadderTool() {
   );
 }
 
-/* ==================== 5. PHA ĐỆM & MÔI TRƯỜNG ==================== */
-function BufferRecipeTool() {
-  const recipes = [
-    {
-      id: 'tae50',
-      name: 'Đệm TAE 50X (Stock)',
-      desc: 'Đệm chạy điện di DNA (pha loãng 1X trước khi dùng)',
+/* ==================== TRẠM PHA CHẾ DUNG DỊCH ĐỆM & MÔI TRƯỜNG (MEDIUM / BUFFER STUDIO) ==================== */
+function BufferRecipeWorkspace({ user }) {
+  const recipePresets = {
+    dmem: {
+      title: 'DMEM hoàn chỉnh + 10% FBS',
+      solvent: 'DMEM nền (Basal Medium)',
+      finalVol: 500,
+      finalUnit: 'mL',
+      notes: 'Lọc vô trùng qua màng 0.22 µm sau khi phối trộn, bảo quản 4°C.',
       items: [
-        { name: 'Tris base', amountPerLiter: 242, unit: 'g' },
-        { name: 'Acetic acid băng (Glacial)', amountPerLiter: 57.1, unit: 'mL' },
-        { name: 'EDTA 0.5M (pH 8.0)', amountPerLiter: 100, unit: 'mL' },
+        { id: 1, name: 'FBS (Huyết thanh thai bò)', mode: 'stock', desiredVal: 10, desiredUnit: '%', stockVal: 100, stockUnit: '%', mw: 0, checked: false },
+        { id: 2, name: 'L-Glutamine (200 mM)', mode: 'stock', desiredVal: 2, desiredUnit: 'mM', stockVal: 200, stockUnit: 'mM', mw: 146.14, checked: false },
+        { id: 3, name: 'Penicillin-Streptomycin (100X)', mode: 'stock', desiredVal: 1, desiredUnit: 'X', stockVal: 100, stockUnit: 'X', mw: 0, checked: false },
       ]
     },
-    {
-      id: 'pbs10',
-      name: 'Đệm PBS 10X (pH 7.4)',
-      desc: 'Đệm rửa tế bào, mô và pha loãng mẫu sinh học',
+    pbs: {
+      title: '1X PBS Buffer (pH 7.4)',
+      solvent: 'Nước cất 2 lần (ddH₂O)',
+      finalVol: 1000,
+      finalUnit: 'mL',
+      notes: 'Hòa tan trong 800 mL ddH₂O, chỉnh pH tới 7.4 bằng HCl/NaOH rồi định mức đủ 1000 mL.',
       items: [
-        { name: 'NaCl', amountPerLiter: 80, unit: 'g' },
-        { name: 'KCl', amountPerLiter: 2, unit: 'g' },
-        { name: 'Na₂HPO₄', amountPerLiter: 14.4, unit: 'g' },
-        { name: 'KH₂PO₄', amountPerLiter: 2.4, unit: 'g' },
+        { id: 1, name: 'NaCl', mode: 'solid', desiredVal: 137, desiredUnit: 'mM', stockVal: 0, stockUnit: 'M', mw: 58.44, checked: false },
+        { id: 2, name: 'KCl', mode: 'solid', desiredVal: 2.7, desiredUnit: 'mM', stockVal: 0, stockUnit: 'M', mw: 74.55, checked: false },
+        { id: 3, name: 'Na₂HPO₄ (khan)', mode: 'solid', desiredVal: 10, desiredUnit: 'mM', stockVal: 0, stockUnit: 'M', mw: 141.96, checked: false },
+        { id: 4, name: 'KH₂PO₄', mode: 'solid', desiredVal: 1.8, desiredUnit: 'mM', stockVal: 0, stockUnit: 'M', mw: 136.09, checked: false },
       ]
     },
-    {
-      id: 'lb',
-      name: 'Môi trường LB (Luria-Bertani)',
-      desc: 'Nuôi cấy vi khuẩn E. coli (thêm 15g Agar/L nếu đổ đĩa thạch)',
+    tae: {
+      title: 'Đệm điện di 50X TAE Stock',
+      solvent: 'Nước cất (ddH₂O)',
+      finalVol: 500,
+      finalUnit: 'mL',
+      notes: 'Pha loãng 1:50 xuống 1X TAE khi chạy điện di gel Agarose.',
       items: [
-        { name: 'Tryptone', amountPerLiter: 10, unit: 'g' },
-        { name: 'Yeast Extract', amountPerLiter: 5, unit: 'g' },
-        { name: 'NaCl', amountPerLiter: 10, unit: 'g' },
+        { id: 1, name: 'Tris base', mode: 'solid', desiredVal: 2, desiredUnit: 'M', stockVal: 0, stockUnit: 'M', mw: 121.14, checked: false },
+        { id: 2, name: 'Axit axetic băng (Glacial Acetic Acid)', mode: 'stock', desiredVal: 5.71, desiredUnit: '%', stockVal: 100, stockUnit: '%', mw: 60.05, checked: false },
+        { id: 3, name: 'EDTA 0.5M (pH 8.0)', mode: 'stock', desiredVal: 50, desiredUnit: 'mM', stockVal: 500, stockUnit: 'mM', mw: 372.24, checked: false },
+      ]
+    },
+    lb: {
+      title: 'Môi trường lỏng LB Broth (Luria-Bertani)',
+      solvent: 'Nước cất (ddH₂O)',
+      finalVol: 500,
+      finalUnit: 'mL',
+      notes: 'Hấp khử trùng Autoclave ở 121°C trong 15–20 phút, để nguội dưới 55°C trước khi thêm kháng sinh.',
+      items: [
+        { id: 1, name: 'Tryptone', mode: 'solid', desiredVal: 10, desiredUnit: 'g/L', stockVal: 0, stockUnit: 'g/L', mw: 0, checked: false },
+        { id: 2, name: 'Yeast Extract (Cao nấm men)', mode: 'solid', desiredVal: 5, desiredUnit: 'g/L', stockVal: 0, stockUnit: 'g/L', mw: 0, checked: false },
+        { id: 3, name: 'NaCl', mode: 'solid', desiredVal: 10, desiredUnit: 'g/L', stockVal: 0, stockUnit: 'g/L', mw: 58.44, checked: false },
       ]
     }
+  };
+
+  const concUnits = [
+    { id: 'M', label: 'M', kind: 'molar', scale: 1 },
+    { id: 'mM', label: 'mM', kind: 'molar', scale: 1e-3 },
+    { id: 'uM', label: 'µM', kind: 'molar', scale: 1e-6 },
+    { id: 'nM', label: 'nM', kind: 'molar', scale: 1e-9 },
+    { id: 'g/L', label: 'g/L', kind: 'mass', scale: 1 },
+    { id: 'mg/mL', label: 'mg/mL', kind: 'mass', scale: 1 },
+    { id: 'ug/mL', label: 'µg/mL', kind: 'mass', scale: 1e-3 },
+    { id: '%', label: '%', kind: 'ratio', scale: 1 },
+    { id: 'X', label: 'X', kind: 'ratio', scale: 1 },
   ];
 
-  const [selectedId, setSelectedId] = useState('tae50');
-  const [targetMl, setTargetMl] = useState('500');
+  const [recipeTitle, setRecipeTitle] = useState(recipePresets.dmem.title);
+  const [solventName, setSolventName] = useState(recipePresets.dmem.solvent);
+  const [finalVol, setFinalVol] = useState(recipePresets.dmem.finalVol);
+  const [finalUnit, setFinalUnit] = useState(recipePresets.dmem.finalUnit); // 'L' | 'mL' | 'uL'
+  const [notes, setNotes] = useState(recipePresets.dmem.notes);
+  const [items, setItems] = useState(recipePresets.dmem.items);
+  const [decimals, setDecimals] = useState(2);
 
-  const current = recipes.find(r => r.id === selectedId);
-  const factor = (parseFloat(targetMl) || 0) / 1000;
+  // Nhập công thức bằng AI
+  const [showAiBox, setShowAiBox] = useState(false);
+  const [rawRecipeText, setRawRecipeText] = useState('');
+  const [isParsingAi, setIsParsingAi] = useState(false);
+  const [savedRecipes, setSavedRecipes] = useState([]);
+
+  useEffect(() => {
+    if (!user) { setSavedRecipes([]); return; }
+    const q = query(collection(db, 'buffer_recipes'), where('uid', '==', user.uid));
+    return onSnapshot(q, snap => {
+      setSavedRecipes(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    });
+  }, [user]);
+
+  const loadPreset = (key) => {
+    const p = recipePresets[key];
+    if (!p) return;
+    setRecipeTitle(p.title);
+    setSolventName(p.solvent);
+    setFinalVol(p.finalVol);
+    setFinalUnit(p.finalUnit);
+    setNotes(p.notes);
+    setItems(p.items.map(it => ({ ...it, checked: false })));
+  };
+
+  // Quy đổi thể tích cuối cùng sang mL
+  const finalVolMl = finalUnit === 'L' ? (parseFloat(finalVol) || 0) * 1000
+    : finalUnit === 'uL' ? (parseFloat(finalVol) || 0) * 1e-3
+    : (parseFloat(finalVol) || 0);
+
+  const fmt = (n) => {
+    if (!isFinite(n) || n <= 0) return '0';
+    if (n < 0.01) return Number(n.toFixed(4)).toString();
+    return Number(n.toFixed(decimals)).toString();
+  };
+
+  // Tính toán lượng cần lấy cho từng thành phần
+  const calculatedItems = items.map(it => {
+    const dVal = parseFloat(it.desiredVal) || 0;
+    const sVal = parseFloat(it.stockVal) || 0;
+    const mwNum = parseFloat(it.mw) || 0;
+    const dUnitObj = concUnits.find(u => u.id === it.desiredUnit) || concUnits[0];
+    const sUnitObj = concUnits.find(u => u.id === it.stockUnit) || concUnits[0];
+
+    if (it.mode === 'fixed') {
+      const volMl = it.desiredUnit === 'uL' ? dVal * 1e-3 : dVal;
+      return {
+        ...it,
+        volMl,
+        displayAmount: volMl < 1 ? `${fmt(volMl * 1000)} µL` : `${fmt(volMl)} mL`
+      };
+    }
+
+    if (it.mode === 'stock') {
+      // C1 * V1 = C2 * V2
+      const c2Base = dVal * dUnitObj.scale;
+      const c1Base = sVal * sUnitObj.scale;
+      const volMl = c1Base > 0 ? (c2Base * finalVolMl) / c1Base : 0;
+      return {
+        ...it,
+        volMl,
+        displayAmount: volMl < 1 && volMl > 0 ? `${fmt(volMl * 1000)} µL` : `${fmt(volMl)} mL`
+      };
+    }
+
+    // Mode 'solid' (cân chất rắn): volMl = 0 (không chiếm đáng kể thể tích lỏng khi định mức)
+    let massGrams = 0;
+    const liters = finalVolMl / 1000;
+    if (dUnitObj.kind === 'molar') {
+      massGrams = dVal * dUnitObj.scale * mwNum * liters;
+    } else if (dUnitObj.kind === 'mass') {
+      massGrams = dVal * dUnitObj.scale * liters;
+    } else if (it.desiredUnit === '%') {
+      // % w/v = g / 100 mL
+      massGrams = (dVal / 100) * finalVolMl;
+    }
+
+    return {
+      ...it,
+      volMl: 0,
+      displayAmount: massGrams < 1 && massGrams > 0 ? `${fmt(massGrams * 1000)} mg` : `${fmt(massGrams)} g`
+    };
+  });
+
+  const totalLiquidAdditivesMl = calculatedItems.reduce((sum, it) => sum + it.volMl, 0);
+  const topUpSolventMl = Math.max(0, finalVolMl - totalLiquidAdditivesMl);
+  const isOverflow = totalLiquidAdditivesMl > finalVolMl && finalVolMl > 0;
+
+  const addComponent = (modeType) => {
+    setItems([
+      ...items,
+      {
+        id: Date.now(),
+        name: modeType === 'solid' ? 'Hóa chất mới' : 'Dung dịch bổ sung',
+        mode: modeType,
+        desiredVal: modeType === 'solid' ? 10 : 1,
+        desiredUnit: modeType === 'solid' ? 'mM' : 'X',
+        stockVal: 10,
+        stockUnit: 'X',
+        mw: 100,
+        checked: false
+      }
+    ]);
+  };
+
+  const updateItem = (id, patch) => {
+    setItems(items.map(it => it.id === id ? { ...it, ...patch } : it));
+  };
+
+  const parseRecipeWithAi = async () => {
+    if (!rawRecipeText.trim()) return;
+    const activeKey = (import.meta.env.VITE_GEMINI_API_KEY || localStorage.getItem('zolab_gemini_key') || '').trim();
+    if (!activeKey) return alert('Vui lòng cài đặt Gemini API Key ở mục Đếm khuẩn lạc hoặc biến môi trường trước.');
+
+    setIsParsingAi(true);
+    try {
+      const prompt = `Trích xuất công thức pha chế dung dịch/môi trường sau thành JSON thuần (không markdown):
+"${rawRecipeText}"
+Trả về object dạng:
+{
+  "title": "Tên dung dịch",
+  "solvent": "Tên dung môi chính (VD: Nước cất ddH2O)",
+  "finalVol": 500,
+  "items": [
+    {"name": "Tên chất", "mode": "solid hoặc stock", "desiredVal": 10, "desiredUnit": "mM hoặc % hoặc g/L hoặc X", "stockVal": 100, "stockUnit": "mM hoặc % hoặc X", "mw": 58.44}
+  ]
+}`;
+
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${activeKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.1 }
+          })
+        }
+      );
+
+      const data = await res.json();
+      if (data.error) throw new Error(data.error.message);
+      const raw = data.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+      const parsed = JSON.parse(raw.replace(/```json|```/g, '').trim());
+
+      if (parsed.title) setRecipeTitle(parsed.title);
+      if (parsed.solvent) setSolventName(parsed.solvent);
+      if (parsed.finalVol) { setFinalVol(parsed.finalVol); setFinalUnit('mL'); }
+      if (Array.isArray(parsed.items)) {
+        setItems(parsed.items.map((it, i) => ({
+          id: Date.now() + i,
+          name: it.name || 'Thành phần',
+          mode: it.mode === 'solid' ? 'solid' : 'stock',
+          desiredVal: Number(it.desiredVal) || 1,
+          desiredUnit: it.desiredUnit || 'mM',
+          stockVal: Number(it.stockVal) || 10,
+          stockUnit: it.stockUnit || 'mM',
+          mw: Number(it.mw) || 0,
+          checked: false
+        })));
+      }
+      setShowAiBox(false);
+      setRawRecipeText('');
+    } catch (err) {
+      alert('Lỗi phân tích công thức: ' + err.message);
+    } finally {
+      setIsParsingAi(false);
+    }
+  };
+
+  const saveRecipeToCloud = async () => {
+    if (!user) return alert('Hãy đăng nhập Google ở thanh bên trái để lưu công thức lên Cloud!');
+    const summaryList = calculatedItems.map(it => `${it.name}: ${it.displayAmount}`).join(' + ');
+    await addDoc(collection(db, 'buffer_recipes'), {
+      uid: user.uid,
+      title: recipeTitle,
+      finalVol: `${finalVol} ${finalUnit}`,
+      details: `${summaryList} + ${solventName}: ${topUpSolventMl < 1 ? fmt(topUpSolventMl * 1000) + ' µL' : fmt(topUpSolventMl) + ' mL'}`,
+      createdAt: serverTimestamp()
+    });
+    alert(`Đã lưu công thức "${recipeTitle}" lên Cloud!`);
+  };
 
   return (
-    <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm max-w-2xl">
-      <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
-        <Beaker className="text-green-600" /> Công thức pha đệm & môi trường vi sinh
-      </h2>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
+    <div className="space-y-5 max-w-5xl">
+      {/* Header & Công thức mẫu */}
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div>
-          <label className="block text-xs font-semibold text-slate-600 mb-1">Chọn công thức chuẩn</label>
-          <select value={selectedId} onChange={e => setSelectedId(e.target.value)} className="w-full p-2.5 border rounded-xl text-sm bg-white font-semibold">
-            {recipes.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
-          </select>
+          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+            <FlaskConical className="text-emerald-600" /> Trạm pha chế Dung dịch Đệm & Môi trường
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">Phối trộn linh hoạt hóa chất rắn và dung dịch stock, tự động tính lượng dung môi định mức.</p>
         </div>
-        <div>
-          <label className="block text-xs font-semibold text-slate-600 mb-1">Thể tích cần pha (mL)</label>
-          <input type="number" value={targetMl} onChange={e => setTargetMl(e.target.value)} className="w-full p-2.5 border rounded-xl text-sm font-semibold" />
+
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <button
+            onClick={() => setShowAiBox(!showAiBox)}
+            className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm transition"
+          >
+            ✨ Nhập công thức bằng AI
+          </button>
+          {[
+            { k: 'dmem', label: 'DMEM + 10% FBS' },
+            { k: 'pbs', label: '1X PBS' },
+            { k: 'tae', label: '50X TAE' },
+            { k: 'lb', label: 'LB Broth' },
+          ].map(p => (
+            <button
+              key={p.k}
+              onClick={() => loadPreset(p.k)}
+              className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-emerald-50 hover:text-emerald-800 font-semibold text-slate-700 transition"
+            >
+              {p.label}
+            </button>
+          ))}
         </div>
       </div>
 
-      <p className="text-xs text-slate-500 mb-3">{current.desc}</p>
+      {/* Hộp nhập công thức từ văn bản bằng AI */}
+      {showAiBox && (
+        <div className="bg-white p-5 rounded-2xl border-2 border-emerald-200 shadow-sm space-y-3">
+          <div className="flex justify-between items-center">
+            <span className="text-xs font-bold text-emerald-900">Dán đoạn công thức pha đệm/môi trường từ tài liệu hoặc giáo trình:</span>
+            <button onClick={() => setShowAiBox(false)} className="text-xs text-slate-400">Đóng</button>
+          </div>
+          <textarea
+            rows="3"
+            value={rawRecipeText}
+            onChange={e => setRawRecipeText(e.target.value)}
+            placeholder="Ví dụ: Pha 500 mL môi trường DMEM bổ sung 5% FBS, 2 mM L-glutamine (từ stock 200 mM) và 1X Pen/Strep (từ stock 100X)..."
+            className="w-full p-3 border rounded-xl text-xs"
+          />
+          <button
+            onClick={parseRecipeWithAi}
+            disabled={isParsingAi}
+            className="px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold"
+          >
+            {isParsingAi ? 'AI đang bóc tách công thức...' : 'Tự động điền bảng pha chế'}
+          </button>
+        </div>
+      )}
 
-      <div className="border rounded-xl overflow-hidden">
-        <table className="w-full text-sm text-left">
-          <thead className="bg-slate-100 text-xs text-slate-600">
-            <tr>
-              <th className="p-2.5">Thành phần hóa chất</th>
-              <th className="p-2.5 bg-green-50 text-green-800">Lượng cần cho {targetMl} mL</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {current.items.map((item, idx) => (
-              <tr key={idx}>
-                <td className="p-2.5 font-medium">{item.name}</td>
-                <td className="p-2.5 font-bold text-green-700 bg-green-50/40">
-                  {(item.amountPerLiter * factor).toFixed(2)} {item.unit}
-                </td>
-              </tr>
+      {/* Không gian 2 cột: Bảng tổng hợp & Bình pha (Trái/Trên) + Danh sách thành phần chi tiết */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        {/* Cột trái (2/3): Thiết lập thể tích đích & Danh sách thành phần */}
+        <div className="lg:col-span-2 space-y-4">
+          {/* Card thông tin chung */}
+          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="sm:col-span-2">
+                <label className="block font-semibold text-slate-600 mb-1">Tên dung dịch / Môi trường</label>
+                <input
+                  value={recipeTitle}
+                  onChange={e => setRecipeTitle(e.target.value)}
+                  className="w-full p-2.5 border rounded-xl text-sm font-bold text-slate-900"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-600 mb-1">Thể tích cuối cùng ($V_{\text{cuối}}$)</label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="number"
+                    step="any"
+                    value={finalVol}
+                    onChange={e => setFinalVol(e.target.value)}
+                    className="flex-1 min-w-0 p-2.5 border rounded-xl text-sm font-bold text-center"
+                  />
+                  <select
+                    value={finalUnit}
+                    onChange={e => setFinalUnit(e.target.value)}
+                    className="shrink-0 p-2.5 border rounded-xl bg-slate-50 font-bold"
+                  >
+                    <option value="L">L</option>
+                    <option value="mL">mL</option>
+                    <option value="uL">µL</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-semibold text-slate-600 mb-1">Dung môi nền định mức (Solvent)</label>
+                <input
+                  value={solventName}
+                  onChange={e => setSolventName(e.target.value)}
+                  className="w-full p-2 border rounded-xl bg-slate-50 font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-600 mb-1">Ghi chú khử trùng / Chỉnh pH</label>
+                <input
+                  value={notes}
+                  onChange={e => setNotes(e.target.value)}
+                  className="w-full p-2 border rounded-xl text-slate-600"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Danh sách từng thành phần */}
+          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-bold text-sm text-slate-900">Thành phần phối trộn ({items.length})</h3>
+              <div className="flex gap-1.5 text-xs">
+                <button
+                  onClick={() => addComponent('stock')}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 font-bold"
+                >
+                  + Dung dịch Stock
+                </button>
+                <button
+                  onClick={() => addComponent('solid')}
+                  className="px-3 py-1.5 rounded-xl bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 font-bold"
+                >
+                  + Hóa chất rắn
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-2.5">
+              {calculatedItems.map((it, idx) => (
+                <div
+                  key={it.id}
+                  className={`p-3.5 rounded-2xl border transition space-y-2.5 text-xs ${
+                    it.mode === 'solid' ? 'bg-sky-50/40 border-sky-200' : 'bg-emerald-50/40 border-emerald-200'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 flex-1 min-w-[180px]">
+                      <span className="w-5 h-5 rounded-md bg-slate-900 text-white font-bold text-[10px] flex items-center justify-center shrink-0">
+                        {idx + 1}
+                      </span>
+                      <input
+                        value={it.name}
+                        onChange={e => updateItem(it.id, { name: e.target.value })}
+                        className="flex-1 min-w-0 p-1.5 border rounded-lg bg-white font-bold text-slate-900"
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={it.mode}
+                        onChange={e => updateItem(it.id, { mode: e.target.value })}
+                        className="p-1.5 border rounded-lg bg-white font-bold text-slate-700"
+                      >
+                        <option value="stock">Từ Stock lỏng</option>
+                        <option value="solid">Cân chất rắn</option>
+                        <option value="fixed">Lượng cố định</option>
+                      </select>
+
+                      <span className="px-2.5 py-1 rounded-lg bg-white border font-mono font-extrabold text-sm text-emerald-700">
+                        {it.displayAmount}
+                      </span>
+
+                      <button onClick={() => setItems(items.filter(x => x.id !== it.id))} className="text-slate-400 hover:text-rose-600">
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Hàng thông số chi tiết tùy theo mode */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                    <div>
+                      <span className="text-[11px] text-slate-500 block mb-1">
+                        {it.mode === 'fixed' ? 'Thể tích bổ sung trực tiếp:' : 'Nồng độ mong muốn:'}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="number"
+                          step="any"
+                          value={it.desiredVal}
+                          onChange={e => updateItem(it.id, { desiredVal: e.target.value })}
+                          className="flex-1 min-w-0 p-1.5 border rounded-lg bg-white font-bold"
+                        />
+                        {it.mode === 'fixed' ? (
+                          <select
+                            value={it.desiredUnit}
+                            onChange={e => updateItem(it.id, { desiredUnit: e.target.value })}
+                            className="shrink-0 p-1.5 border rounded-lg bg-white font-bold"
+                          >
+                            <option value="mL">mL</option>
+                            <option value="uL">µL</option>
+                          </select>
+                        ) : (
+                          <select
+                            value={it.desiredUnit}
+                            onChange={e => updateItem(it.id, { desiredUnit: e.target.value })}
+                            className="shrink-0 p-1.5 border rounded-lg bg-white font-bold"
+                          >
+                            {concUnits.map(u => <option key={u.id} value={u.id}>{u.label}</option>)}
+                          </select>
+                        )}
+                      </div>
+                    </div>
+
+                    {it.mode === 'stock' && (
+                      <div>
+                        <span className="text-[11px] text-slate-500 block mb-1">Nồng độ dung dịch gốc (Stock):</span>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            step="any"
+                            value={it.stockVal}
+                            onChange={e => updateItem(it.id, { stockVal: e.target.value })}
+                            className="flex-1 min-w-0 p-1.5 border rounded-lg bg-white font-bold"
+                          />
+                          <select
+                            value={it.stockUnit}
+                            onChange={e => updateItem(it.id, { stockUnit: e.target.value })}
+                            className="shrink-0 p-1.5 border rounded-lg bg-white font-bold"
+                          >
+                            {concUnits.map(u => <option key={u.id} value={u.id}>{u.label}</option>)}
+                          </select>
+                        </div>
+                      </div>
+                    )}
+
+                    {it.mode === 'solid' && (
+                      <div>
+                        <span className="text-[11px] text-slate-500 block mb-1">Khối lượng mol — MW (g/mol):</span>
+                        <input
+                          type="number"
+                          step="any"
+                          value={it.mw}
+                          onChange={e => updateItem(it.id, { mw: e.target.value })}
+                          placeholder="Bỏ qua nếu dùng g/L hoặc %"
+                          className="w-full p-1.5 border rounded-lg bg-white font-mono font-bold"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Cột phải (1/3): Bảng định mức & Bình pha chế trực quan */}
+        <div className="space-y-4">
+          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-sm text-slate-900">Bảng định mức pha chế</h3>
+              <select
+                value={decimals}
+                onChange={e => setDecimals(Number(e.target.value))}
+                className="text-[11px] font-bold bg-slate-100 px-2 py-1 rounded-lg"
+              >
+                <option value={1}>1 số lẻ</option>
+                <option value={2}>2 số lẻ</option>
+                <option value={3}>3 số lẻ</option>
+              </select>
+            </div>
+
+            {isOverflow && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
+                ⚠ Tổng thể tích các chất bổ sung ({fmt(totalLiquidAdditivesMl)} mL) vượt quá thể tích cuối ({finalVolMl} mL)!
+              </div>
+            )}
+
+            {/* Danh sách tích chọn từng chất khi thao tác */}
+            <div className="divide-y divide-slate-100 text-xs">
+              {calculatedItems.map(it => (
+                <label key={it.id} className="py-2.5 flex items-center justify-between gap-2 cursor-pointer select-none">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <input
+                      type="checkbox"
+                      checked={it.checked}
+                      onChange={e => updateItem(it.id, { checked: e.target.checked })}
+                      className="w-4 h-4 accent-emerald-600 rounded shrink-0"
+                    />
+                    <span className={`font-semibold truncate ${it.checked ? 'line-through text-slate-400' : 'text-slate-800'}`}>
+                      {it.name}
+                    </span>
+                  </div>
+                  <strong className="font-mono text-slate-900 shrink-0">{it.displayAmount}</strong>
+                </label>
+              ))}
+
+              {/* Dòng dung môi định mức tự động tính */}
+              <div className="py-2.5 flex items-center justify-between gap-2 bg-emerald-50/70 px-2 rounded-xl mt-1">
+                <div className="min-w-0">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 block">Dung môi định mức</span>
+                  <span className="font-semibold text-slate-800 truncate block">{solventName}</span>
+                </div>
+                <strong className="font-mono text-emerald-800 text-sm shrink-0">
+                  {topUpSolventMl < 1 && topUpSolventMl > 0 ? `${fmt(topUpSolventMl * 1000)} µL` : `${fmt(topUpSolventMl)} mL`}
+                </strong>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-700 text-white flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider opacity-90">Tổng thể tích cuối</span>
+              <strong className="text-xl font-mono font-extrabold">{finalVol} {finalUnit}</strong>
+            </div>
+
+            <button
+              onClick={saveRecipeToCloud}
+              className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5"
+            >
+              <Plus size={14} /> Lưu công thức lên Cloud
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Lịch sử công thức đã lưu */}
+      {savedRecipes.length > 0 && (
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <h3 className="font-bold text-sm text-slate-900 mb-3">Sổ tay công thức đệm & môi trường đã lưu ({savedRecipes.length})</h3>
+          <div className="space-y-2">
+            {savedRecipes.map(r => (
+              <div key={r.id} className="flex items-center justify-between p-3 rounded-xl border bg-slate-50 text-xs">
+                <div>
+                  <strong className="text-slate-900 mr-2">{r.title}</strong>
+                  <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold mr-2">{r.finalVol}</span>
+                  <span className="text-slate-600">{r.details}</span>
+                </div>
+                <button onClick={() => deleteDoc(doc(db, 'buffer_recipes', r.id))} className="text-slate-400 hover:text-rose-600">
+                  <Trash2 size={14} />
+                </button>
+              </div>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

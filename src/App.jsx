@@ -1665,11 +1665,11 @@ function NeubauerWorkspace({ user }) {
           {/* Card 2: Tham số pha loãng */}
           <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3 text-xs">
             <h3 className="font-bold text-slate-800 uppercase tracking-wider text-[11px]">2. Hệ số pha loãng & Thể tích</h3>
-            <div className="flex gap-2">
+            <div className="flex items-center gap-2">
               <select
                 value={dilutionType}
                 onChange={e => setDilutionType(e.target.value)}
-                className="p-2 border rounded-xl bg-slate-50 font-bold"
+                className="shrink-0 p-2 border rounded-xl bg-slate-50 font-bold"
               >
                 <option value="ratio">Tỷ lệ 1 : n</option>
                 <option value="exp">Lũy thừa 10⁻ⁿ</option>
@@ -1679,7 +1679,7 @@ function NeubauerWorkspace({ user }) {
                 step="0.1"
                 value={dilutionVal}
                 onChange={e => setDilutionVal(e.target.value)}
-                className="flex-1 p-2 border rounded-xl font-bold text-center text-sm"
+                className="flex-1 min-w-0 w-full p-2 border rounded-xl font-bold text-center text-sm"
                 placeholder="n"
               />
             </div>

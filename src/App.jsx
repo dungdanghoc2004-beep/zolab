@@ -186,7 +186,7 @@ export default function App() {
         {activeTab === 'periodic' && <PeriodicTableTool />}
         {activeTab === 'counter' && <MultiCounterWorkspace user={user} />}
         {activeTab === 'timer' && <MultiTimerWorkspace />}
-        {activeTab === 'calendar' && <LabCalendarTool user={user} />}
+        {activeTab === 'calendar' && <LabCalendarWorkspace user={user} />}
         {activeTab === 'protocols' && <ProtocolsWorkspace user={user} />}
         {activeTab === 'notes' && <LabNotesWorkspace user={user} />}
       </main>
@@ -2755,49 +2755,575 @@ function MultiTimerWorkspace() {
     </div>
   );
 }
-/* ==================== 16. LỊCH THÍ NGHIỆM (LAB CALENDAR) ==================== */
-function LabCalendarTool({ user }) {
+/* ==================== TRẠM ĐIỀU PHỐI & LẬP KẾ HOẠCH THÍ NGHIỆM (LAB SCHEDULER) ==================== */
+function LabCalendarWorkspace({ user }) {
+  const categories = {
+    experiment: {
+      label: 'Thí nghiệm đa pha',
+      badge: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+      card: 'bg-emerald-50/90 border-emerald-300 text-emerald-950',
+      dot: 'bg-emerald-500'
+    },
+    booking: {
+      label: 'Đặt lịch thiết bị',
+      badge: 'bg-sky-100 text-sky-800 border-sky-200',
+      card: 'bg-sky-50/90 border-sky-300 text-sky-950',
+      dot: 'bg-sky-500'
+    },
+    prep: {
+      label: 'Chuẩn bị mẫu / Đệm',
+      badge: 'bg-amber-100 text-amber-800 border-amber-200',
+      card: 'bg-amber-50/90 border-amber-300 text-amber-950',
+      dot: 'bg-amber-500'
+    },
+    event: {
+      label: 'Họp nhóm / Seminar',
+      badge: 'bg-indigo-100 text-indigo-800 border-indigo-200',
+      card: 'bg-indigo-50/90 border-indigo-300 text-indigo-950',
+      dot: 'bg-indigo-500'
+    }
+  };
+
+  const [viewMode, setViewMode] = useState('week'); // 'week' | 'month' | 'table' | 'flow'
+  const [anchorDate, setAnchorDate] = useState(() => new Date());
   const [events, setEvents] = useState([]);
-  const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
-  const [task, setTask] = useState('');
+  const [showComposer, setShowComposer] = useState(false);
+
+  // Form tạo lịch trình mới
+  const [category, setCategory] = useState('experiment');
+  const [title, setTitle] = useState('');
+  const [notes, setNotes] = useState('');
+  const [startDate, setStartDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [startTime, setStartTime] = useState('08:30');
+  const [endTime, setEndTime] = useState('10:30');
+  const [repeatRule, setRepeatRule] = useState('none'); // 'none' | 'daily' | 'weekly'
+  const [phases, setPhases] = useState([
+    { id: 1, name: 'Chuẩn bị & Nạp mẫu (Setup)', hours: 1, kind: 'hands-on' },
+    { id: 2, name: 'Ủ nhiệt / Nuôi cấy (Incubation)', hours: 4, kind: 'incubation' },
+    { id: 3, name: 'Đọc & Phân tích kết quả (Analysis)', hours: 1, kind: 'hands-on' },
+  ]);
 
   useEffect(() => {
     if (!user) { setEvents([]); return; }
-    const q = query(collection(db, 'calendar'), where('uid', '==', user.uid));
-    return onSnapshot(q, snap => setEvents(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
+    const q = query(collection(db, 'lab_events_v2'), where('uid', '==', user.uid));
+    return onSnapshot(q, snap => {
+      setEvents(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    });
   }, [user]);
 
-  const addEvent = async (e) => {
-    e.preventDefault();
-    if (!user) return alert("Hãy đăng nhập Google ở thanh bên trái để lưu lịch thí nghiệm lên Cloud.");
-    if (!task.trim()) return;
-    await addDoc(collection(db, 'calendar'), { uid: user.uid, date, task, createdAt: serverTimestamp() });
-    setTask('');
+  const toIsoDate = (d) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
   };
 
+  const todayStr = toIsoDate(new Date());
+
+  // Tính 7 ngày trong tuần hiện tại (Thứ 2 -> Chủ nhật)
+  const getWeekDays = (baseDate) => {
+    const d = new Date(baseDate);
+    const day = d.getDay();
+    const diffToMon = d.getDate() - day + (day === 0 ? -6 : 1);
+    const monday = new Date(d.setDate(diffToMon));
+    return Array.from({ length: 7 }).map((_, i) => {
+      const item = new Date(monday);
+      item.setDate(monday.getDate() + i);
+      return item;
+    });
+  };
+
+  // Tính lưới các ngày trong tháng
+  const getMonthCells = (baseDate) => {
+    const year = baseDate.getFullYear();
+    const month = baseDate.getMonth();
+    const firstDay = new Date(year, month, 1);
+    const startOffset = (firstDay.getDay() + 6) % 7; // Thứ 2 = 0
+    const startCell = new Date(year, month, 1 - startOffset);
+    return Array.from({ length: 35 }).map((_, i) => {
+      const d = new Date(startCell);
+      d.setDate(startCell.getDate() + i);
+      return d;
+    });
+  };
+
+  const weekDays = getWeekDays(anchorDate);
+  const monthCells = getMonthCells(anchorDate);
+  const dayNames = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'];
+
+  const shiftRange = (dir) => {
+    const next = new Date(anchorDate);
+    if (viewMode === 'month') {
+      next.setMonth(next.getMonth() + dir);
+    } else {
+      next.setDate(next.getDate() + dir * 7);
+    }
+    setAnchorDate(next);
+  };
+
+  const totalPhaseHours = phases.reduce((s, p) => s + (parseFloat(p.hours) || 0), 0);
+
+  const openQuickCreate = (dateStr) => {
+    setStartDate(dateStr);
+    setShowComposer(true);
+  };
+
+  const handleSaveEvent = async (e) => {
+    e.preventDefault();
+    if (!user) return alert('Hãy đăng nhập Google ở thanh bên trái để lưu lịch thí nghiệm lên Cloud!');
+    if (!title.trim()) return alert('Vui lòng nhập tiêu đề công việc / thí nghiệm.');
+
+    await addDoc(collection(db, 'lab_events_v2'), {
+      uid: user.uid,
+      category,
+      title: title.trim(),
+      notes: notes.trim(),
+      startDate,
+      startTime,
+      endTime,
+      repeatRule,
+      phases: category === 'experiment' ? phases.filter(p => p.name.trim()) : [],
+      done: false,
+      createdAt: serverTimestamp()
+    });
+
+    setTitle('');
+    setNotes('');
+    setShowComposer(false);
+  };
+
+  const exportIcsFile = (ev) => {
+    const cleanDate = (ev.startDate || todayStr).replace(/-/g, '');
+    const startClean = (ev.startTime || '08:00').replace(':', '') + '00';
+    const endClean = (ev.endTime || '10:00').replace(':', '') + '00';
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//ZoLab//Lab Scheduler//VI',
+      'BEGIN:VEVENT',
+      `DTSTART:${cleanDate}T${startClean}`,
+      `DTEND:${cleanDate}T${endClean}`,
+      `SUMMARY:[ZoLab] ${ev.title}`,
+      `DESCRIPTION:${ev.notes || categories[ev.category]?.label || ''}`,
+      'END:VEVENT',
+      'END:VCALENDAR'
+    ].join('\r\n');
+
+    const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${ev.title.replace(/\s+/g, '_')}.ics`;
+    a.click();
+  };
+
+  const sortedEvents = [...events].sort((a, b) =>
+    `${a.startDate} ${a.startTime}`.localeCompare(`${b.startDate} ${b.startTime}`)
+  );
+
   return (
-    <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm max-w-2xl">
-      <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
-        <CalendarDays className="text-cyan-700" /> Lịch theo dõi thí nghiệm
-      </h2>
-      <form onSubmit={addEvent} className="flex flex-wrap gap-2 mb-5">
-        <input type="date" value={date} onChange={e => setDate(e.target.value)} className="p-2.5 border rounded-xl text-sm" />
-        <input value={task} onChange={e => setTask(e.target.value)} placeholder="Nội dung (VD: Thu mẫu ngày 7 - Trại ong)" className="flex-1 p-2.5 border rounded-xl text-sm" />
-        <button type="submit" className="px-4 py-2.5 bg-cyan-700 hover:bg-cyan-800 text-white rounded-xl text-sm font-semibold flex items-center gap-1">
-          <Plus size={16} /> Thêm lịch
+    <div className="space-y-5 max-w-5xl">
+      {/* Thanh điều hướng chính */}
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+            <CalendarDays className="text-emerald-600" /> Điều phối & Lịch trình thí nghiệm
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">Quản lý lịch chạy mẫu đa pha, đặt lịch thiết bị phòng lab và đồng bộ lịch cá nhân.</p>
+        </div>
+
+        <button
+          onClick={() => setShowComposer(!showComposer)}
+          className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-sm transition"
+        >
+          <Plus size={15} /> {showComposer ? 'Đóng biểu mẫu' : 'Lên lịch mới'}
         </button>
-      </form>
-      <div className="space-y-2">
-        {events.sort((a, b) => a.date.localeCompare(b.date)).map(ev => (
-          <div key={ev.id} className="flex items-center justify-between p-3 rounded-xl border bg-slate-50">
-            <div>
-              <span className="text-xs font-bold text-cyan-800 bg-cyan-100 px-2 py-0.5 rounded mr-2">{ev.date}</span>
-              <span className="text-sm font-medium text-slate-800">{ev.task}</span>
-            </div>
-            <button onClick={() => deleteDoc(doc(db, 'calendar', ev.id))} className="text-slate-400 hover:text-rose-500"><Trash2 size={14} /></button>
-          </div>
-        ))}
       </div>
+
+      {/* Khung tạo lịch trình / Thí nghiệm đa pha */}
+      {showComposer && (
+        <form onSubmit={handleSaveEvent} className="bg-white p-6 rounded-2xl border-2 border-emerald-200 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+            <div className="flex flex-wrap gap-1.5">
+              {Object.entries(categories).map(([key, val]) => (
+                <button
+                  type="button"
+                  key={key}
+                  onClick={() => setCategory(key)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                    category === key ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  {val.label}
+                </button>
+              ))}
+            </div>
+            <button type="button" onClick={() => setShowComposer(false)} className="text-xs text-slate-400 hover:text-slate-700">
+              Hủy bỏ
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Tên công việc / Thí nghiệm</label>
+                <input
+                  value={title}
+                  onChange={e => setTitle(e.target.value)}
+                  placeholder="VD: Chạy Real-time RT-PCR 24 mẫu hoặc Đặt máy ly tâm lạnh..."
+                  className="w-full p-2.5 border rounded-xl text-sm font-semibold"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Ghi chú địa điểm / Mã mẫu / Thiết bị</label>
+                <textarea
+                  rows="2"
+                  value={notes}
+                  onChange={e => setNotes(e.target.value)}
+                  placeholder="Phòng SHPT, chuẩn bị sẵn primer và master mix..."
+                  className="w-full p-2.5 border rounded-xl text-xs"
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 text-xs">
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Ngày bắt đầu</label>
+                  <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className="w-full p-2 border rounded-xl font-semibold" />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Giờ bắt đầu</label>
+                  <input type="time" value={startTime} onChange={e => setStartTime(e.target.value)} className="w-full p-2 border rounded-xl font-semibold" />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Giờ kết thúc</label>
+                  <input type="time" value={endTime} onChange={e => setEndTime(e.target.value)} className="w-full p-2 border rounded-xl font-semibold" />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between text-xs pt-1">
+                <span className="font-semibold text-slate-600">Lặp lại định kỳ:</span>
+                <select value={repeatRule} onChange={e => setRepeatRule(e.target.value)} className="p-2 border rounded-xl bg-slate-50 font-semibold">
+                  <option value="none">Không lặp lại</option>
+                  <option value="daily">Hàng ngày (theo dõi mẫu)</option>
+                  <option value="weekly">Hàng tuần</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Cột phải biểu mẫu: Chuỗi pha thao tác nếu chọn Thí nghiệm đa pha */}
+            <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3">
+              {category === 'experiment' ? (
+                <>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-800">Chuỗi các pha thực hiện (Phases)</span>
+                    <span className="text-[11px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-lg">
+                      Tổng: {totalPhaseHours} giờ
+                    </span>
+                  </div>
+
+                  <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                    {phases.map((p, idx) => (
+                      <div key={p.id} className="flex items-center gap-1.5 bg-white p-2 rounded-xl border border-slate-200 text-xs">
+                        <span className="w-5 h-5 rounded bg-emerald-600 text-white font-bold flex items-center justify-center shrink-0 text-[10px]">
+                          {idx + 1}
+                        </span>
+                        <input
+                          value={p.name}
+                          onChange={e => setPhases(phases.map(item => item.id === p.id ? { ...item, name: e.target.value } : item))}
+                          placeholder="Tên pha..."
+                          className="flex-1 min-w-0 p-1 outline-none font-medium"
+                        />
+                        <input
+                          type="number"
+                          step="0.5"
+                          min="0.5"
+                          value={p.hours}
+                          onChange={e => setPhases(phases.map(item => item.id === p.id ? { ...item, hours: e.target.value } : item))}
+                          className="w-12 p-1 border rounded text-center font-bold"
+                        />
+                        <span className="text-slate-400">giờ</span>
+                        <button type="button" onClick={() => setPhases(phases.filter(item => item.id !== p.id))} className="text-slate-400 hover:text-rose-500">
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPhases([...phases, { id: Date.now(), name: 'Thao tác tay (Hands-on)', hours: 1, kind: 'hands-on' }])}
+                      className="flex-1 py-1.5 border border-dashed border-slate-300 hover:border-emerald-400 rounded-xl text-xs font-semibold text-slate-600"
+                    >
+                      + Thao tác tay
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPhases([...phases, { id: Date.now(), name: 'Ủ / Chờ phản ứng (Incubation)', hours: 2, kind: 'incubation' }])}
+                      className="flex-1 py-1.5 border border-dashed border-slate-300 hover:border-amber-400 rounded-xl text-xs font-semibold text-slate-600"
+                    >
+                      + Thời gian ủ
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="h-full flex flex-col items-center justify-center text-center p-4 text-xs text-slate-500 space-y-2">
+                  <span className={`px-3 py-1 rounded-full font-bold border ${categories[category].badge}`}>
+                    {categories[category].label}
+                  </span>
+                  <p>Sự kiện sẽ hiển thị nổi bật trên lịch tuần, lịch tháng và cho phép tải file lịch <strong>.ICS</strong> đồng bộ sang điện thoại.</p>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex justify-end pt-2 border-t border-slate-100">
+            <button type="submit" className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm">
+              + Lưu vào lịch thí nghiệm
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Thanh công cụ chuyển chế độ xem & Điều hướng ngày */}
+      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="flex items-center gap-2">
+          <button onClick={() => shiftRange(-1)} className="px-2.5 py-1.5 rounded-lg border bg-slate-50 hover:bg-slate-100 font-bold">
+            ←
+          </button>
+          <button onClick={() => setAnchorDate(new Date())} className="px-3 py-1.5 rounded-lg border bg-white hover:bg-slate-50 font-bold text-slate-700">
+            Hôm nay
+          </button>
+          <button onClick={() => shiftRange(1)} className="px-2.5 py-1.5 rounded-lg border bg-slate-50 hover:bg-slate-100 font-bold">
+            →
+          </button>
+          <span className="font-extrabold text-sm text-slate-900 ml-1">
+            Tháng {anchorDate.getMonth() + 1} / {anchorDate.getFullYear()}
+          </span>
+        </div>
+
+        <div className="flex bg-slate-100 p-1 rounded-xl font-bold">
+          {[
+            { id: 'week', label: 'Tuần' },
+            { id: 'month', label: 'Tháng' },
+            { id: 'table', label: 'Bảng danh sách' },
+            { id: 'flow', label: 'Dòng chảy pha' },
+          ].map(tab => (
+            <button
+              key={tab.id}
+              onClick={() => setViewMode(tab.id)}
+              className={`px-3 py-1.5 rounded-lg transition ${
+                viewMode === tab.id ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* CHẾ ĐỘ 1: LỊCH TUẦN (WEEK VIEW) */}
+      {viewMode === 'week' && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2.5">
+          {weekDays.map((d, idx) => {
+            const dStr = toIsoDate(d);
+            const isToday = dStr === todayStr;
+            const dayEvents = sortedEvents.filter(ev => ev.startDate === dStr);
+            return (
+              <div
+                key={dStr}
+                className={`bg-white rounded-2xl border p-3 min-h-[260px] flex flex-col justify-between transition ${
+                  isToday ? 'border-emerald-500 ring-2 ring-emerald-500/20' : 'border-slate-200'
+                }`}
+              >
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                    <div>
+                      <span className={`text-[11px] font-bold block ${isToday ? 'text-emerald-700' : 'text-slate-400'}`}>
+                        {dayNames[idx]}
+                      </span>
+                      <span className={`text-base font-extrabold ${isToday ? 'text-emerald-700' : 'text-slate-900'}`}>
+                        {d.getDate()}/{d.getMonth() + 1}
+                      </span>
+                    </div>
+                    <button
+                      onClick={() => openQuickCreate(dStr)}
+                      title="Thêm nhanh vào ngày này"
+                      className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-emerald-100 text-slate-600 hover:text-emerald-700 font-bold flex items-center justify-center"
+                    >
+                      +
+                    </button>
+                  </div>
+
+                  {dayEvents.length === 0 ? (
+                    <p className="text-[11px] text-slate-300 text-center pt-6">Trống lịch</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {dayEvents.map(ev => {
+                        const cat = categories[ev.category] || categories.event;
+                        return (
+                          <div key={ev.id} className={`p-2.5 rounded-xl border text-xs space-y-1 ${cat.card}`}>
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="font-mono text-[10px] font-bold opacity-80">{ev.startTime}</span>
+                              <button onClick={() => deleteDoc(doc(db, 'lab_events_v2', ev.id))} className="opacity-50 hover:opacity-100">
+                                <Trash2 size={11} />
+                              </button>
+                            </div>
+                            <p className="font-bold leading-snug">{ev.title}</p>
+                            {ev.phases && ev.phases.length > 0 && (
+                              <span className="text-[10px] font-semibold opacity-75 block">
+                                {ev.phases.length} pha • {ev.phases.reduce((s, p) => s + (parseFloat(p.hours) || 0), 0)}h
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* CHẾ ĐỘ 2: LỊCH THÁNG (MONTH VIEW) */}
+      {viewMode === 'month' && (
+        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-bold text-slate-400 pb-2">
+            {dayNames.map(n => <div key={n}>{n}</div>)}
+          </div>
+          <div className="grid grid-cols-7 gap-1.5">
+            {monthCells.map(cell => {
+              const cStr = toIsoDate(cell);
+              const inMonth = cell.getMonth() === anchorDate.getMonth();
+              const isToday = cStr === todayStr;
+              const cellEvents = sortedEvents.filter(ev => ev.startDate === cStr);
+              return (
+                <div
+                  key={cStr}
+                  onClick={() => openQuickCreate(cStr)}
+                  className={`min-h-[88px] p-1.5 rounded-xl border cursor-pointer transition ${
+                    isToday ? 'border-emerald-500 bg-emerald-50/30' : inMonth ? 'border-slate-200 bg-white hover:border-emerald-300' : 'border-slate-100 bg-slate-50/50 text-slate-400'
+                  }`}
+                >
+                  <div className="flex justify-between items-center mb-1">
+                    <span className={`text-xs font-bold px-1.5 rounded ${isToday ? 'bg-emerald-600 text-white' : ''}`}>
+                      {cell.getDate()}
+                    </span>
+                  </div>
+                  <div className="space-y-1">
+                    {cellEvents.slice(0, 2).map(ev => {
+                      const cat = categories[ev.category] || categories.event;
+                      return (
+                        <div key={ev.id} className={`text-[10px] font-semibold px-1.5 py-0.5 rounded truncate border ${cat.card}`}>
+                          {ev.title}
+                        </div>
+                      );
+                    })}
+                    {cellEvents.length > 2 && (
+                      <span className="text-[10px] text-emerald-700 font-bold block pl-1">+{cellEvents.length - 2} lịch khác</span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* CHẾ ĐỘ 3: BẢNG DANH SÁCH (TABLE VIEW) */}
+      {viewMode === 'table' && (
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
+          {sortedEvents.length === 0 ? (
+            <p className="text-center text-xs text-slate-400 py-8">Chưa có kế hoạch thí nghiệm nào được tạo.</p>
+          ) : (
+            <table className="w-full text-xs text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-100 text-slate-600">
+                  <th className="p-2.5 rounded-tl-lg">Ngày & Giờ</th>
+                  <th className="p-2.5">Phân loại</th>
+                  <th className="p-2.5">Nội dung công việc</th>
+                  <th className="p-2.5">Ghi chú</th>
+                  <th className="p-2.5 text-right rounded-tr-lg">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {sortedEvents.map(ev => {
+                  const cat = categories[ev.category] || categories.event;
+                  return (
+                    <tr key={ev.id} className="hover:bg-slate-50/70">
+                      <td className="p-2.5 font-mono font-bold text-slate-800 whitespace-nowrap">
+                        {ev.startDate} • {ev.startTime}
+                      </td>
+                      <td className="p-2.5">
+                        <span className={`px-2 py-0.5 rounded-md border text-[11px] font-bold ${cat.badge}`}>
+                          {cat.label}
+                        </span>
+                      </td>
+                      <td className="p-2.5 font-bold text-slate-900">{ev.title}</td>
+                      <td className="p-2.5 text-slate-500 max-w-xs truncate">{ev.notes || '—'}</td>
+                      <td className="p-2.5 text-right whitespace-nowrap space-x-2">
+                        <button onClick={() => exportIcsFile(ev)} className="px-2 py-1 rounded bg-emerald-50 text-emerald-700 font-semibold hover:bg-emerald-100">
+                          Tải .ICS
+                        </button>
+                        <button onClick={() => deleteDoc(doc(db, 'lab_events_v2', ev.id))} className="text-slate-400 hover:text-rose-600">
+                          <Trash2 size={14} className="inline" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+
+      {/* CHẾ ĐỘ 4: DÒNG CHẢY THÍ NGHIỆM ĐA PHA (FLOW VIEW) */}
+      {viewMode === 'flow' && (
+        <div className="space-y-3">
+          {sortedEvents.filter(ev => ev.phases && ev.phases.length > 0).length === 0 ? (
+            <div className="bg-white p-10 rounded-2xl border border-slate-200 text-center space-y-2">
+              <p className="text-sm font-bold text-slate-800">Chưa có thí nghiệm đa pha nào</p>
+              <p className="text-xs text-slate-500">Bấm "Lên lịch mới" và chọn thẻ "Thí nghiệm đa pha" để lập sơ đồ các bước Setup – Ủ mẫu – Phân tích.</p>
+            </div>
+          ) : (
+            sortedEvents.filter(ev => ev.phases && ev.phases.length > 0).map(ev => {
+              const totalH = ev.phases.reduce((s, p) => s + (parseFloat(p.hours) || 0), 0);
+              return (
+                <div key={ev.id} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="text-xs font-mono font-bold text-emerald-700">{ev.startDate} • Bắt đầu {ev.startTime}</span>
+                      <h3 className="text-base font-bold text-slate-900">{ev.title}</h3>
+                    </div>
+                    <span className="px-3 py-1 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
+                      Tổng thời lượng: {totalH} giờ
+                    </span>
+                  </div>
+
+                  {/* Thanh tiến trình các pha nối tiếp */}
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {ev.phases.map((p, idx) => (
+                      <React.Fragment key={idx}>
+                        <div className={`px-3.5 py-2.5 rounded-xl border text-xs ${
+                          p.kind === 'incubation' ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                        }`}>
+                          <span className="font-bold block">{p.name}</span>
+                          <span className="text-[11px] opacity-80">{p.hours} giờ ({p.kind === 'incubation' ? 'Thời gian ủ/chờ' : 'Thao tác tay'})</span>
+                        </div>
+                        {idx < ev.phases.length - 1 && <span className="text-slate-400 font-bold">→</span>}
+                      </React.Fragment>
+                    ))}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
     </div>
   );
 }

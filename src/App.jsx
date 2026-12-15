@@ -57,12 +57,10 @@ export default function App() {
       {/* Sidebar bên trái */}
       <aside className="w-full md:w-64 bg-white border-b md:border-r border-slate-200 flex flex-col justify-between shrink-0">
         <div>
-          <div className="p-5 flex items-center gap-3 border-b border-slate-100">
+         <div className="p-5 flex items-center gap-3 border-b border-slate-100">
             <img src="/Zolab.png" alt="ZoLab Logo" className="w-9 h-9 rounded-xl object-cover shadow-sm" />
-            <div>
-              <h1 className="font-bold text-lg tracking-tight text-slate-900">ZoLab</h1>
-              <p className="text-xs text-slate-400">Trợ lý phòng thí nghiệm</p>
-            </div>
+            <h1 className="font-extrabold text-xl tracking-tight text-slate-900">ZoLab</h1>
+          </div>
           </div>
 
           <nav className="p-3 flex md:flex-col gap-1 overflow-x-auto max-h-[calc(100vh-160px)]">

@@ -181,7 +181,7 @@ export default function App() {
         {activeTab === 'buffer' && <BufferRecipeTool />}
         {activeTab === 'blood' && <BloodCellWorkspace user={user} />}
         {activeTab === 'culture' && <CellCultureTool />}
-        {activeTab === 'neubauer' && <NeubauerTool />}
+        {activeTab === 'neubauer' && <NeubauerWorkspace user={user} />}
         {activeTab === 'colony' && <ColonyWorkspace user={user} />}
         {activeTab === 'measurer' && <ImageMeasurerTool />}
         {activeTab === 'molarity' && <MolarityTool />}
@@ -1351,77 +1351,440 @@ function CellCultureTool() {
   );
 }
 
-/* ==================== 8. BUỒNG ĐẾM NEUBAUER ==================== */
-function NeubauerTool() {
-  const [squares, setSquares] = useState([0, 0, 0, 0, 0]);
-  const [dilution, setDilution] = useState(1);
-  const [squareType, setSquareType] = useState('1e4');
+/* ==================== TRẠM BUỒNG ĐẾM NEUBAUER IMPROVED (HAEMOCYTOMETER STUDIO) ==================== */
+function NeubauerWorkspace({ user }) {
+  const [chamberMode, setChamberMode] = useState('large'); // 'large' (4 ô góc WBC/tế bào lớn) | 'center' (5 ô giữa RBC/bào tử)
+  const [viabilityMode, setViabilityMode] = useState(false); // Chế độ Sống / Chết (Trypan Blue)
+  const [dilutionType, setDilutionType] = useState('ratio'); // 'ratio' (1:n) | 'exp' (10^-n)
+  const [dilutionVal, setDilutionVal] = useState('1'); // n trong 1:n hoặc -n trong 10^n
+  const [sampleTotalMl, setSampleTotalMl] = useState('1'); // Tổng thể tích mẫu ban đầu (mL)
+  const [unit, setUnit] = useState('mL'); // 'mL' | 'uL' | 'L'
+  const [sampleName, setSampleName] = useState('Mẫu buồng đếm #01');
 
-  const increment = (idx) => {
-    const next = [...squares];
-    next[idx] += 1;
-    setSquares(next);
-  };
+  // Dữ liệu đếm cho 4 ô lớn (C1..C4) và 5 ô trung bình vùng giữa (M1..M5)
+  const [largeCounts, setLargeCounts] = useState([
+    { id: 'C1', label: 'Ô góc trên trái (C1)', key: '1', live: 0, dead: 0 },
+    { id: 'C2', label: 'Ô góc trên phải (C2)', key: '2', live: 0, dead: 0 },
+    { id: 'C3', label: 'Ô góc dưới trái (C3)', key: '3', live: 0, dead: 0 },
+    { id: 'C4', label: 'Ô góc dưới phải (C4)', key: '4', live: 0, dead: 0 },
+  ]);
+
+  const [centerCounts, setCenterCounts] = useState([
+    { id: 'Ô 1', label: 'Góc trên trái (1)', key: '1', live: 0, dead: 0 },
+    { id: 'Ô 5', label: 'Góc trên phải (5)', key: '2', live: 0, dead: 0 },
+    { id: 'Ô 13', label: 'Ô trung tâm (13)', key: '3', live: 0, dead: 0 },
+    { id: 'Ô 21', label: 'Góc dưới trái (21)', key: '4', live: 0, dead: 0 },
+    { id: 'Ô 25', label: 'Góc dưới phải (25)', key: '5', live: 0, dead: 0 },
+  ]);
+
+  const [history, setHistory] = useState([]);
+  const [savedCounts, setSavedCounts] = useState([]);
 
   useEffect(() => {
+    if (!user) { setSavedCounts([]); return; }
+    const q = query(collection(db, 'neubauer_counts'), where('uid', '==', user.uid));
+    return onSnapshot(q, snap => {
+      setSavedCounts(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    });
+  }, [user]);
+
+  const activeList = chamberMode === 'large' ? largeCounts : centerCounts;
+  const setActiveList = chamberMode === 'large' ? setLargeCounts : setCenterCounts;
+
+  const incrementSquare = (index, type = 'live') => {
+    if (index < 0 || index >= activeList.length) return;
+    setActiveList(prev => prev.map((sq, i) => i === index ? { ...sq, [type]: sq[type] + 1 } : sq));
+    setHistory(prev => [...prev, { chamberMode, index, type }]);
+  };
+
+  const setSquareDirect = (index, type, val) => {
+    const num = Math.max(0, parseInt(val) || 0);
+    setActiveList(prev => prev.map((sq, i) => i === index ? { ...sq, [type]: num } : sq));
+  };
+
+  const undoLast = () => {
+    if (history.length === 0) return;
+    const last = history[history.length - 1];
+    setHistory(history.slice(0, -1));
+    const setter = last.chamberMode === 'large' ? setLargeCounts : setCenterCounts;
+    setter(prev => prev.map((sq, i) => i === last.index ? { ...sq, [last.type]: Math.max(0, sq[last.type] - 1) } : sq));
+  };
+
+  const resetAll = () => {
+    setLargeCounts(largeCounts.map(s => ({ ...s, live: 0, dead: 0 })));
+    setCenterCounts(centerCounts.map(s => ({ ...s, live: 0, dead: 0 })));
+    setHistory([]);
+  };
+
+  // Bắt phím số 1 - 5 khi đang soi kính hiển vi
+  useEffect(() => {
     const handleKey = (e) => {
-      if (['1', '2', '3', '4', '5'].includes(e.key)) {
-        increment(parseInt(e.key) - 1);
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+      const idx = parseInt(e.key) - 1;
+      if (idx >= 0 && idx < activeList.length) {
+        incrementSquare(idx, 'live');
       }
+      if (e.key === 'Backspace' || e.key === 'z') undoLast();
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
   });
 
-  const totalCells = squares.reduce((a, b) => a + b, 0);
-  const avgPerSquare = totalCells / squares.length;
-  const density = squareType === '1e4'
-    ? avgPerSquare * (parseFloat(dilution) || 1) * 10000
-    : totalCells * (parseFloat(dilution) || 1) * 50000;
+  // Tính toán mật độ & độ sống
+  const totalLive = activeList.reduce((sum, s) => sum + s.live, 0);
+  const totalDead = viabilityMode ? activeList.reduce((sum, s) => sum + s.dead, 0) : 0;
+  const totalAll = totalLive + totalDead;
+  const viabilityPct = totalAll > 0 ? ((totalLive / totalAll) * 100).toFixed(1) : '0.0';
+  const avgPerSquare = activeList.length > 0 ? (totalAll / activeList.length) : 0;
+
+  // Hệ số pha loãng thực tế
+  const parsedDil = parseFloat(dilutionVal);
+  const dilutionFactor = dilutionType === 'ratio'
+    ? (isFinite(parsedDil) && parsedDil > 0 ? parsedDil : 1)
+    : (isFinite(parsedDil) ? Math.pow(10, Math.abs(parsedDil)) : 1);
+
+  // Mật độ chuẩn tính trên mL:
+  // - 4 ô lớn (1x1x0.1 mm = 0.1 mm3 = 10^-4 mL/ô): Trung bình 1 ô * 10^4 * Hệ số pha loãng
+  // - 5 ô trung bình vùng giữa (tổng 5 ô = 0.02 mm3 = 2*10^-5 mL): Tổng 5 ô * 5*10^4 * Hệ số pha loãng
+  const concPerMl = chamberMode === 'large'
+    ? avgPerSquare * 10000 * dilutionFactor
+    : totalAll * 50000 * dilutionFactor;
+
+  const liveConcPerMl = chamberMode === 'large'
+    ? (totalLive / activeList.length) * 10000 * dilutionFactor
+    : totalLive * 50000 * dilutionFactor;
+
+  const unitMultiplier = unit === 'mL' ? 1 : unit === 'uL' ? 1e-3 : 1000;
+  const displayConc = concPerMl * unitMultiplier;
+  const totalInSample = concPerMl * (parseFloat(sampleTotalMl) || 0);
+
+  const saveNeubauerResult = async () => {
+    if (!user) return alert('Hãy đăng nhập Google ở thanh bên trái để lưu kết quả buồng đếm lên Cloud!');
+    await addDoc(collection(db, 'neubauer_counts'), {
+      uid: user.uid,
+      sampleName,
+      mode: chamberMode === 'large' ? '4 ô lớn (WBC / Tế bào lớn)' : '5 ô giữa (RBC / Bào tử)',
+      totalCount: totalAll,
+      viability: viabilityMode ? `${viabilityPct}%` : 'Không đo',
+      concPerMl: concPerMl.toExponential(2),
+      createdAt: serverTimestamp()
+    });
+    alert(`Đã lưu kết quả "${sampleName}" lên Cloud!`);
+  };
+
+  // Vẽ 1 thẻ ô đếm trên sơ đồ buồng Neubauer
+  const renderSquareCard = (sq, idx, highlightColor) => (
+    <div
+      key={sq.id}
+      className={`rounded-2xl border-2 p-3 flex flex-col justify-between transition ${highlightColor}`}
+    >
+      <div className="flex items-center justify-between text-[11px] font-bold">
+        <span>{sq.id}</span>
+        <span className="px-1.5 py-0.5 rounded bg-slate-900 text-white font-mono text-[10px]">
+          Phím {sq.key}
+        </span>
+      </div>
+
+      {!viabilityMode ? (
+        <button
+          onClick={() => incrementSquare(idx, 'live')}
+          className="my-2 py-3 rounded-xl bg-white/90 hover:bg-white border border-slate-200/80 active:scale-95 transition flex flex-col items-center justify-center shadow-sm"
+        >
+          <span className="text-3xl font-extrabold text-slate-900">{sq.live}</span>
+          <span className="text-[10px] text-emerald-700 font-semibold mt-0.5">+1 Bấm đếm</span>
+        </button>
+      ) : (
+        <div className="grid grid-cols-2 gap-1.5 my-2">
+          <button
+            onClick={() => incrementSquare(idx, 'live')}
+            className="p-2 rounded-xl bg-emerald-100/80 hover:bg-emerald-200/80 border border-emerald-300 active:scale-95 transition text-center"
+          >
+            <span className="text-[10px] font-bold text-emerald-800 block">Sống</span>
+            <span className="text-xl font-extrabold text-emerald-950">{sq.live}</span>
+          </button>
+          <button
+            onClick={() => incrementSquare(idx, 'dead')}
+            className="p-2 rounded-xl bg-rose-100/80 hover:bg-rose-200/80 border border-rose-300 active:scale-95 transition text-center"
+          >
+            <span className="text-[10px] font-bold text-rose-800 block">Chết</span>
+            <span className="text-xl font-extrabold text-rose-950">{sq.dead}</span>
+          </button>
+        </div>
+      )}
+
+      {/* Ô nhập tay trực tiếp nếu đã đếm sẵn trên giấy */}
+      <div className="flex items-center justify-between gap-1 text-[10px] text-slate-500">
+        <span>Nhập tay:</span>
+        <input
+          type="number"
+          min="0"
+          value={sq.live}
+          onChange={e => setSquareDirect(idx, 'live', e.target.value)}
+          className="w-14 p-1 border rounded bg-white text-center font-bold text-slate-800"
+        />
+        {viabilityMode && (
+          <input
+            type="number"
+            min="0"
+            value={sq.dead}
+            onChange={e => setSquareDirect(idx, 'dead', e.target.value)}
+            className="w-14 p-1 border rounded bg-white text-center font-bold text-rose-700"
+          />
+        )}
+      </div>
+    </div>
+  );
 
   return (
-    <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm max-w-2xl">
-      <div className="flex justify-between items-center mb-4">
-        <h2 className="text-xl font-bold flex items-center gap-2"><Grid className="text-lime-600" /> Buồng đếm Neubauer Improved</h2>
-        <button onClick={() => setSquares([0, 0, 0, 0, 0])} className="px-3 py-1.5 text-xs bg-slate-100 hover:bg-slate-200 rounded-lg flex items-center gap-1">
-          <RotateCcw size={13} /> Đặt lại 0
-        </button>
-      </div>
-      <p className="text-xs text-slate-500 mb-4">Mẹo: Bấm trực tiếp vào từng ô bên dưới hoặc nhấn phím số <strong>1, 2, 3, 4, 5</strong> trên bàn phím để đếm nhanh.</p>
+    <div className="space-y-5 max-w-5xl">
+      {/* Header */}
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+            <Grid className="text-emerald-600" /> Trạm buồng đếm Neubauer Improved
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">Mô phỏng trực quan lưới buồng đếm 3×3 mm, hỗ trợ đếm phím tắt, đo tỷ lệ sống/chết và quy đổi mật độ.</p>
+        </div>
 
-      <div className="grid grid-cols-5 gap-3 mb-5">
-        {squares.map((count, i) => (
-          <button
-            key={i}
-            onClick={() => increment(i)}
-            className="p-4 rounded-2xl border-2 border-lime-200 bg-lime-50/50 hover:bg-lime-100 active:scale-95 transition flex flex-col items-center"
-          >
-            <span className="text-xs font-semibold text-lime-700">Ô số {i + 1}</span>
-            <span className="text-3xl font-extrabold text-slate-900 my-1">{count}</span>
-            <span className="text-[10px] text-slate-400">Phím [{i + 1}]</span>
+        <div className="flex items-center gap-2">
+          {history.length > 0 && (
+            <button onClick={undoLast} className="px-3 py-1.5 text-xs bg-slate-100 hover:bg-slate-200 rounded-xl font-semibold">
+              Hoàn tác (-1)
+            </button>
+          )}
+          <button onClick={resetAll} className="px-3 py-1.5 text-xs bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-xl flex items-center gap-1 font-semibold">
+            <RotateCcw size={13} /> Đặt lại 0
           </button>
-        ))}
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
-        <div>
-          <label className="block text-xs font-semibold text-slate-600 mb-1">Loại ô lưới đếm trên buồng Neubauer</label>
-          <select value={squareType} onChange={e => setSquareType(e.target.value)} className="w-full p-2.5 border rounded-xl text-sm bg-white">
-            <option value="1e4">Ô lớn 1×1 mm (4 góc + giữa) — Nhân 10⁴</option>
-            <option value="2.5e5">5 ô trung bình vùng giữa (bào tử/vi nấm) — Tổng × 5×10⁴</option>
-          </select>
-        </div>
-        <div>
-          <label className="block text-xs font-semibold text-slate-600 mb-1">Hệ số pha loãng (Dilution Factor)</label>
-          <input type="number" value={dilution} onChange={e => setDilution(e.target.value)} className="w-full p-2.5 border rounded-xl text-sm" />
         </div>
       </div>
 
-      <div className="p-4 bg-lime-50 border border-lime-200 rounded-xl">
-        <p className="text-xs text-lime-800">Tổng số đếm được: <strong>{totalCells}</strong> (TB: {avgPerSquare.toFixed(1)}/ô)</p>
-        <p className="text-xs text-lime-700 mt-1">Mật độ ước tính:</p>
-        <p className="text-2xl font-bold text-lime-950">{density.toExponential(2)} <span className="text-sm font-normal">tế bào (bào tử)/mL</span></p>
+      {/* Không gian 2 cột: Sơ đồ buồng đếm bên trái + Thiết lập & Kết quả bên phải */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        {/* Cột trái (2/3): Sơ đồ lưới buồng đếm trực quan */}
+        <div className="lg:col-span-2 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-slate-500">
+              {chamberMode === 'large'
+                ? 'Sơ đồ toàn buồng 3×3 mm — Bấm vào 4 ô lớn ở góc hoặc nhấn phím [1–4]:'
+                : 'Phóng to ô trung tâm (25 ô trung bình) — Bấm vào 5 ô chuẩn hoặc nhấn phím [1–5]:'}
+            </span>
+          </div>
+
+          {chamberMode === 'large' ? (
+            /* Lưới 3x3 mô phỏng buồng Neubauer với 4 ô lớn ở góc */
+            <div className="grid grid-cols-3 gap-2.5 p-3 bg-slate-100/80 rounded-2xl border-2 border-slate-300">
+              {/* Hàng 1: C1 - Lưới trên - C2 */}
+              {renderSquareCard(largeCounts[0], 0, 'bg-emerald-50/90 border-emerald-400')}
+              <div className="rounded-xl border border-dashed border-slate-300 bg-white/50 flex items-center justify-center text-[10px] text-slate-400 font-mono">
+                1 × 1 mm
+              </div>
+              {renderSquareCard(largeCounts[1], 1, 'bg-emerald-50/90 border-emerald-400')}
+
+              {/* Hàng 2: Lưới trái - Ô trung tâm 5x5 - Lưới phải */}
+              <div className="rounded-xl border border-dashed border-slate-300 bg-white/50 flex items-center justify-center text-[10px] text-slate-400 font-mono">
+                1 × 1 mm
+              </div>
+              <div
+                onClick={() => setChamberMode('center')}
+                title="Bấm để chuyển sang đếm 5 ô trung bình vùng giữa"
+                className="rounded-xl border-2 border-slate-300 bg-white hover:border-emerald-400 cursor-pointer p-2 flex flex-col items-center justify-center text-center transition"
+              >
+                <div className="grid grid-cols-5 gap-0.5 w-14 h-14 opacity-40">
+                  {Array.from({ length: 25 }).map((_, i) => <div key={i} className="border border-slate-400" />)}
+                </div>
+                <span className="text-[10px] font-bold text-slate-600 mt-1.5">Vùng giữa (RBC / Bào tử)</span>
+              </div>
+              <div className="rounded-xl border border-dashed border-slate-300 bg-white/50 flex items-center justify-center text-[10px] text-slate-400 font-mono">
+                1 × 1 mm
+              </div>
+
+              {/* Hàng 3: C3 - Lưới dưới - C4 */}
+              {renderSquareCard(largeCounts[2], 2, 'bg-emerald-50/90 border-emerald-400')}
+              <div className="rounded-xl border border-dashed border-slate-300 bg-white/50 flex items-center justify-center text-[10px] text-slate-400 font-mono">
+                1 × 1 mm
+              </div>
+              {renderSquareCard(largeCounts[3], 3, 'bg-emerald-50/90 border-emerald-400')}
+            </div>
+          ) : (
+            /* Lưới 5 ô trung bình vùng giữa (4 góc + 1 giữa) */
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 bg-slate-100/80 rounded-2xl border-2 border-slate-300">
+              {renderSquareCard(centerCounts[0], 0, 'bg-teal-50/90 border-teal-400')}
+              <div className="hidden sm:flex rounded-xl border border-dashed border-slate-300 bg-white/40 items-center justify-center text-[10px] text-slate-400">
+                Ô 2 – 4
+              </div>
+              {renderSquareCard(centerCounts[1], 1, 'bg-teal-50/90 border-teal-400')}
+
+              <div className="hidden sm:flex rounded-xl border border-dashed border-slate-300 bg-white/40 items-center justify-center text-[10px] text-slate-400">
+                Ô 6 – 12
+              </div>
+              {renderSquareCard(centerCounts[2], 2, 'bg-emerald-50 border-emerald-500 shadow-sm')}
+              <div className="hidden sm:flex rounded-xl border border-dashed border-slate-300 bg-white/40 items-center justify-center text-[10px] text-slate-400">
+                Ô 14 – 20
+              </div>
+
+              {renderSquareCard(centerCounts[3], 3, 'bg-teal-50/90 border-teal-400')}
+              <div className="hidden sm:flex rounded-xl border border-dashed border-slate-300 bg-white/40 items-center justify-center text-[10px] text-slate-400">
+                Ô 22 – 24
+              </div>
+              {renderSquareCard(centerCounts[4], 4, 'bg-teal-50/90 border-teal-400')}
+            </div>
+          )}
+        </div>
+
+        {/* Cột phải (1/3): Cấu hình buồng đếm, Pha loãng & Bảng kết quả */}
+        <div className="space-y-4">
+          {/* Card 1: Cấu hình chế độ đếm */}
+          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3 text-xs">
+            <h3 className="font-bold text-slate-800 uppercase tracking-wider text-[11px]">1. Thiết lập vùng đếm</h3>
+            <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl font-bold">
+              <button
+                onClick={() => setChamberMode('large')}
+                className={`py-2 px-2 rounded-lg transition text-center ${chamberMode === 'large' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}
+              >
+                4 ô lớn (WBC / TB lớn)
+              </button>
+              <button
+                onClick={() => setChamberMode('center')}
+                className={`py-2 px-2 rounded-lg transition text-center ${chamberMode === 'center' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}
+              >
+                5 ô giữa (RBC / Bào tử)
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between pt-1">
+              <span className="font-semibold text-slate-700">Đếm Sống / Chết (Trypan Blue)</span>
+              <button
+                onClick={() => setViabilityMode(!viabilityMode)}
+                className={`w-11 h-6 rounded-full transition p-0.5 ${viabilityMode ? 'bg-emerald-600' : 'bg-slate-300'}`}
+              >
+                <div className={`w-5 h-5 rounded-full bg-white shadow transition-transform ${viabilityMode ? 'translate-x-5' : ''}`} />
+              </button>
+            </div>
+          </div>
+
+          {/* Card 2: Tham số pha loãng */}
+          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3 text-xs">
+            <h3 className="font-bold text-slate-800 uppercase tracking-wider text-[11px]">2. Hệ số pha loãng & Thể tích</h3>
+            <div className="flex gap-2">
+              <select
+                value={dilutionType}
+                onChange={e => setDilutionType(e.target.value)}
+                className="p-2 border rounded-xl bg-slate-50 font-bold"
+              >
+                <option value="ratio">Tỷ lệ 1 : n</option>
+                <option value="exp">Lũy thừa 10⁻ⁿ</option>
+              </select>
+              <input
+                type="number"
+                step="0.1"
+                value={dilutionVal}
+                onChange={e => setDilutionVal(e.target.value)}
+                className="flex-1 p-2 border rounded-xl font-bold text-center text-sm"
+                placeholder="n"
+              />
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-slate-600 font-medium">Tổng thể tích mẫu (mL):</span>
+              <input
+                type="number"
+                step="0.1"
+                value={sampleTotalMl}
+                onChange={e => setSampleTotalMl(e.target.value)}
+                className="w-24 p-1.5 border rounded-xl font-bold text-center"
+              />
+            </div>
+          </div>
+
+          {/* Card 3: Kết quả mật độ */}
+          <div className="bg-gradient-to-br from-emerald-600 to-teal-700 text-white p-5 rounded-2xl shadow-sm space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] uppercase tracking-wider font-bold opacity-85">Mật độ ước tính</span>
+              <div className="flex bg-black/20 p-0.5 rounded-lg text-[10px] font-bold">
+                {['mL', 'uL', 'L'].map(u => (
+                  <button
+                    key={u}
+                    onClick={() => setUnit(u)}
+                    className={`px-2 py-0.5 rounded ${unit === u ? 'bg-white text-emerald-900' : 'text-white/80'}`}
+                  >
+                    /{u === 'uL' ? 'µL' : u}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="text-3xl font-extrabold font-mono">
+              {displayConc > 0 ? displayConc.toExponential(2) : '0.00'}
+              <span className="text-xs font-sans font-normal ml-1.5 opacity-90">
+                tế bào/{unit === 'uL' ? 'µL' : unit}
+              </span>
+            </div>
+
+            {viabilityMode && (
+              <div className="p-2.5 rounded-xl bg-white/15 text-xs space-y-1">
+                <div className="flex justify-between">
+                  <span>Tỷ lệ sống (Viability):</span>
+                  <strong>{viabilityPct}%</strong>
+                </div>
+                <div className="flex justify-between">
+                  <span>Mật độ tế bào sống:</span>
+                  <strong className="font-mono">{liveConcPerMl.toExponential(2)} /mL</strong>
+                </div>
+              </div>
+            )}
+
+            <div className="pt-2 border-t border-white/20 grid grid-cols-2 gap-2 text-[11px]">
+              <div>
+                <span className="opacity-75 block">Tổng đã đếm:</span>
+                <strong>{totalAll} (TB: {avgPerSquare.toFixed(1)}/ô)</strong>
+              </div>
+              <div>
+                <span className="opacity-75 block">Tổng trong {sampleTotalMl} mL:</span>
+                <strong className="font-mono">{totalInSample > 0 ? totalInSample.toExponential(2) : '0'}</strong>
+              </div>
+            </div>
+          </div>
+
+          {/* Lưu kết quả */}
+          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-2">
+            <input
+              value={sampleName}
+              onChange={e => setSampleName(e.target.value)}
+              placeholder="Tên mẫu / Ký hiệu..."
+              className="w-full p-2 border rounded-xl text-xs font-semibold"
+            />
+            <button
+              onClick={saveNeubauerResult}
+              disabled={totalAll === 0}
+              className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5"
+            >
+              <Plus size={14} /> Lưu kết quả lên Cloud
+            </button>
+          </div>
+        </div>
       </div>
+
+      {/* Lịch sử kết quả buồng đếm đã lưu */}
+      {savedCounts.length > 0 && (
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <h3 className="font-bold text-sm text-slate-900 mb-3">Lịch sử đếm buồng Neubauer ({savedCounts.length})</h3>
+          <div className="space-y-2">
+            {savedCounts.map(item => (
+              <div key={item.id} className="flex items-center justify-between p-3 rounded-xl border bg-slate-50 text-xs">
+                <div>
+                  <strong className="text-slate-900 mr-2">{item.sampleName}</strong>
+                  <span className="text-slate-500 mr-2">[{item.mode}]</span>
+                  <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono font-bold">
+                    {item.concPerMl} tế bào/mL
+                  </span>
+                </div>
+                <button onClick={() => deleteDoc(doc(db, 'neubauer_counts', item.id))} className="text-slate-400 hover:text-rose-600">
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

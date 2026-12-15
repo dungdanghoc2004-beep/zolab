@@ -61,7 +61,6 @@ export default function App() {
             <img src="/Zolab.png" alt="ZoLab Logo" className="w-9 h-9 rounded-xl object-cover shadow-sm" />
             <h1 className="font-extrabold text-xl tracking-tight text-slate-900">ZoLab</h1>
           </div>
-          </div>
 
           <nav className="p-3 flex md:flex-col gap-1 overflow-x-auto max-h-[calc(100vh-160px)]">
             {tools.map((t) => {

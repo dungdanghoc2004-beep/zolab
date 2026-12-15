@@ -181,7 +181,7 @@ export default function App() {
         {activeTab === 'neubauer' && <NeubauerWorkspace user={user} />}
         {activeTab === 'colony' && <ColonyWorkspace user={user} />}
         {activeTab === 'measurer' && <ImageMeasurerTool />}
-        {activeTab === 'molarity' && <MolarityTool />}
+        {activeTab === 'molarity' && <MolarityWorkspace user={user} />}
         {activeTab === 'dilution' && <DilutionTool />}
         {activeTab === 'periodic' && <PeriodicTableTool />}
         {activeTab === 'counter' && <MultiCounterWorkspace user={user} />}
@@ -2455,59 +2455,486 @@ function ImageMeasurerTool() {
   );
 }
 
-/* ==================== 11. TÍNH NỒNG ĐỘ MOL ==================== */
-function MolarityTool() {
-  const [mw, setMw] = useState('58.44');
-  const [conc, setConc] = useState('1');
-  const [concUnit, setConcUnit] = useState('1');
-  const [vol, setVol] = useState('100');
-  const [volUnit, setVolUnit] = useState('1e-3');
+/* ==================== TRẠM TÍNH NỒNG ĐỘ MOL & KHỐI LƯỢNG CÂN (MOLARITY STUDIO) ==================== */
+function MolarityWorkspace({ user }) {
+  const reagentLibrary = [
+    { name: 'NaCl (Natri clorua)', mw: 58.44, note: 'Đệm PBS, LB Broth' },
+    { name: 'Tris base', mw: 121.14, note: 'Đệm TAE, TBE, Tris-HCl' },
+    { name: 'EDTA disodium (Na₂EDTA·2H₂O)', mw: 372.24, note: 'Đệm TE, TAE, ức chế nuclease' },
+    { name: 'SDS (Sodium Dodecyl Sulfate)', mw: 288.38, note: 'Điện di SDS-PAGE, ly giải tế bào' },
+    { name: 'D-Glucose', mw: 180.16, note: 'Môi trường nuôi cấy vi sinh' },
+    { name: 'Sucrose', mw: 342.30, note: 'Đệm ly tâm gradient, bảo quản' },
+    { name: 'KCl (Kali clorua)', mw: 74.55, note: 'Đệm PCR, PBS' },
+    { name: 'MgCl₂·6H₂O', mw: 203.30, note: 'Cofactor cho Taq Polymerase' },
+    { name: 'CaCl₂·2H₂O', mw: 147.01, note: 'Tạo tế bào khả biến (Competent cells)' },
+    { name: 'NaOH (Natri hidroxit)', mw: 40.00, note: 'Chỉnh pH dung dịch' },
+    { name: 'IPTG', mw: 238.30, note: 'Cảm ứng biểu hiện protein tái tổ hợp' },
+    { name: 'Ampicillin sodium', mw: 371.39, note: 'Kháng sinh chọn lọc (Stock 100 mg/mL)' },
+    { name: 'Kanamycin sulfate', mw: 582.58, note: 'Kháng sinh chọn lọc (Stock 50 mg/mL)' },
+    { name: 'Glycine', mw: 75.07, note: 'Đệm chạy điện di protein' },
+  ];
 
-  const massGrams = (parseFloat(mw) || 0) * ((parseFloat(conc) || 0) * parseFloat(concUnit)) * ((parseFloat(vol) || 0) * parseFloat(volUnit));
+  const [calcMode, setCalcMode] = useState('mass'); // 'mass' | 'molarity' | 'conc'
+  const [chemName, setChemName] = useState('NaCl (Natri clorua)');
+  const [mw, setMw] = useState('58.44');
+  const [showLibrary, setShowLibrary] = useState(false);
+  const [libSearch, setLibSearch] = useState('');
+  const [decimals, setDecimals] = useState(3);
+
+  // Inputs cho Mode 1: Tính Khối lượng (m = M * MW * V)
+  const [molarityVal, setMolarityVal] = useState('500');
+  const [molarityUnit, setMolarityUnit] = useState('mM'); // 'M' | 'mM' | 'uM' | 'nM'
+  const [volVal, setVolVal] = useState('250');
+  const [volUnit, setVolUnit] = useState('mL'); // 'L' | 'mL' | 'uL'
+
+  // Inputs cho Mode 2: Tính Nồng độ Mol từ số mol (M = n / V)
+  const [molesVal, setMolesVal] = useState('0.05');
+  const [molesUnit, setMolesUnit] = useState('mol'); // 'mol' | 'mmol' | 'umol'
+
+  // Inputs cho Mode 3: Quy đổi Nồng độ khối lượng sang Mol (M = c / MW)
+  const [concVal, setConcVal] = useState('10');
+  const [concUnit, setConcUnit] = useState('mg/mL'); // 'g/L' | 'mg/mL' | 'ug/mL' | 'ng/uL'
+
+  const [savedCalcs, setSavedCalcs] = useState([]);
+
+  useEffect(() => {
+    if (!user) { setSavedCalcs([]); return; }
+    const q = query(collection(db, 'molarity_logs'), where('uid', '==', user.uid));
+    return onSnapshot(q, snap => {
+      setSavedCalcs(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    });
+  }, [user]);
+
+  const molScale = { M: 1, mM: 1e-3, uM: 1e-6, nM: 1e-9 };
+  const volScale = { L: 1, mL: 1e-3, uL: 1e-6 };
+  const moleAmountScale = { mol: 1, mmol: 1e-3, umol: 1e-6 };
+  const concScaleToGL = { 'g/L': 1, 'mg/mL': 1, 'ug/mL': 1e-3, 'ng/uL': 1e-3 };
+
+  const formatNum = (num) => {
+    if (!isFinite(num) || num <= 0) return '—';
+    if (decimals === 'sci') return num.toExponential(2);
+    if (num < 0.0001) return num.toExponential(2);
+    return Number(num.toFixed(decimals)).toString();
+  };
+
+  // Tính toán kết quả theo từng chế độ
+  const mwNum = parseFloat(mw) || 0;
+  const vInLiters = (parseFloat(volVal) || 0) * (volScale[volUnit] || 1);
+
+  // Mode 1: Khối lượng tính bằng gram
+  const mInMolar = (parseFloat(molarityVal) || 0) * (molScale[molarityUnit] || 1);
+  const massInGrams = mInMolar * mwNum * vInLiters;
+
+  // Mode 2: Nồng độ Mol (M) từ số mol / thể tích
+  const nInMoles = (parseFloat(molesVal) || 0) * (moleAmountScale[molesUnit] || 1);
+  const molarFromMoles = vInLiters > 0 ? nInMoles / vInLiters : 0;
+
+  // Mode 3: Nồng độ Mol (M) từ nồng độ khối lượng (g/L) / MW
+  const cInGL = (parseFloat(concVal) || 0) * (concScaleToGL[concUnit] || 1);
+  const molarFromConc = mwNum > 0 ? cInGL / mwNum : 0;
+
+  const pickReagent = (item) => {
+    setChemName(item.name);
+    setMw(String(item.mw));
+    setShowLibrary(false);
+  };
+
+  const getSummaryString = () => {
+    if (calcMode === 'mass') {
+      return `Cân ${formatNum(massInGrams)} g (${formatNum(massInGrams * 1000)} mg) ${chemName} cho ${volVal} ${volUnit} dung dịch ${molarityVal} ${molarityUnit}`;
+    }
+    if (calcMode === 'molarity') {
+      return `${molesVal} ${molesUnit} trong ${volVal} ${volUnit} → ${formatNum(molarFromMoles)} M (${formatNum(molarFromMoles * 1000)} mM)`;
+    }
+    return `${concVal} ${concUnit} ${chemName} (MW ${mw}) → ${formatNum(molarFromConc * 1000)} mM (${formatNum(molarFromConc * 1e6)} µM)`;
+  };
+
+  const handleSaveCalc = async () => {
+    if (!user) return alert('Hãy đăng nhập Google ở thanh bên trái để lưu công thức pha chế lên Cloud!');
+    await addDoc(collection(db, 'molarity_logs'), {
+      uid: user.uid,
+      summary: getSummaryString(),
+      createdAt: serverTimestamp()
+    });
+    alert('Đã lưu công thức tính lên Cloud!');
+  };
+
+  const filteredReagents = reagentLibrary.filter(r =>
+    r.name.toLowerCase().includes(libSearch.toLowerCase()) ||
+    r.note.toLowerCase().includes(libSearch.toLowerCase())
+  );
 
   return (
-    <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm max-w-xl">
-      <h2 className="text-xl font-bold mb-4 flex items-center gap-2"><FlaskConical className="text-orange-500" /> Tính khối lượng pha dung dịch (Molarity)</h2>
-      <div className="space-y-4">
+    <div className="space-y-5 max-w-5xl">
+      {/* Header */}
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div>
-          <label className="block text-xs font-semibold text-slate-600 mb-1">Khối lượng phân tử - MW (g/mol)</label>
-          <input type="number" value={mw} onChange={e => setMw(e.target.value)} className="w-full p-2.5 border rounded-xl text-sm" placeholder="VD: 58.44 (NaCl)" />
+          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+            <Scale className="text-emerald-600" /> Trạm tính Nồng độ Mol & Khối lượng pha chế
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">Tính nhanh lượng hóa chất cần cân, quy đổi nồng độ mol và tra cứu khối lượng phân tử chuẩn.</p>
         </div>
-        <div className="grid grid-cols-3 gap-2">
-          <div className="col-span-2">
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Nồng độ mong muốn</label>
-            <input type="number" value={conc} onChange={e => setConc(e.target.value)} className="w-full p-2.5 border rounded-xl text-sm" />
+
+        <button
+          onClick={() => setShowLibrary(!showLibrary)}
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition ${
+            showLibrary ? 'bg-slate-900 text-white border-slate-900' : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+          }`}
+        >
+          {showLibrary ? 'Đóng thư viện hóa chất' : '📚 Thư viện MW hóa chất'}
+        </button>
+      </div>
+
+      {/* Ngăn kéo Thư viện hóa chất */}
+      {showLibrary && (
+        <div className="bg-white p-5 rounded-2xl border-2 border-emerald-200 shadow-sm space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-slate-900">Chọn hóa chất để điền nhanh khối lượng mol (MW):</h3>
+            <input
+              value={libSearch}
+              onChange={e => setLibSearch(e.target.value)}
+              placeholder="Tìm NaCl, Tris, EDTA, IPTG..."
+              className="p-2 border rounded-xl text-xs w-full sm:w-64"
+            />
           </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Đơn vị</label>
-            <select value={concUnit} onChange={e => setConcUnit(e.target.value)} className="w-full p-2.5 border rounded-xl text-sm bg-white">
-              <option value="1">M (mol/L)</option>
-              <option value="1e-3">mM</option>
-              <option value="1e-6">µM</option>
-            </select>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-56 overflow-y-auto pr-1">
+            {filteredReagents.map(r => (
+              <button
+                key={r.name}
+                onClick={() => pickReagent(r)}
+                className="p-2.5 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/60 text-left transition flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <strong className="text-xs text-slate-900 block truncate">{r.name}</strong>
+                  <span className="text-[10px] text-slate-500 block truncate">{r.note}</span>
+                </div>
+                <span className="text-xs font-mono font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded shrink-0">
+                  {r.mw}
+                </span>
+              </button>
+            ))}
           </div>
         </div>
-        <div className="grid grid-cols-3 gap-2">
-          <div className="col-span-2">
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Thể tích cần pha</label>
-            <input type="number" value={vol} onChange={e => setVol(e.target.value)} className="w-full p-2.5 border rounded-xl text-sm" />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Đơn vị</label>
-            <select value={volUnit} onChange={e => setVolUnit(e.target.value)} className="w-full p-2.5 border rounded-xl text-sm bg-white">
-              <option value="1">Lít (L)</option>
-              <option value="1e-3">mL</option>
-              <option value="1e-6">µL</option>
-            </select>
-          </div>
+      )}
+
+      {/* 3 Thẻ chọn công thức tính */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {[
+          { id: 'mass', title: '1. Tính Khối lượng cân (m)', formula: 'm = M × MW × V', desc: 'Cần cân bao nhiêu gram / mg hóa chất?' },
+          { id: 'molarity', title: '2. Tính Nồng độ Mol (M)', formula: 'M = n / V', desc: 'Tính nồng độ từ số mol và thể tích' },
+          { id: 'conc', title: '3. Quy đổi g/L sang Mol', formula: 'M = c / MW', desc: 'Đổi mg/mL hoặc µg/mL sang mM / µM' },
+        ].map(tab => (
+          <button
+            key={tab.id}
+            onClick={() => setCalcMode(tab.id)}
+            className={`p-4 rounded-2xl border-2 text-left transition ${
+              calcMode === tab.id
+                ? 'border-emerald-600 bg-emerald-50/70 shadow-sm'
+                : 'border-slate-200 bg-white hover:border-emerald-300'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className={`text-xs font-extrabold ${calcMode === tab.id ? 'text-emerald-800' : 'text-slate-800'}`}>
+                {tab.title}
+              </span>
+              <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700">
+                {tab.formula}
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-500 mt-1.5">{tab.desc}</p>
+          </button>
+        ))}
+      </div>
+
+      {/* Không gian 2 cột: Nhập thông số (Trái) + Kết quả & Quy đổi đơn vị (Phải) */}
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
+        {/* Cột trái (3/5): Biểu mẫu nhập thông số */}
+        <div className="lg:col-span-3 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+          {calcMode === 'mass' && (
+            <>
+              <h3 className="font-bold text-sm text-slate-900 border-b border-slate-100 pb-2">
+                Thông số pha chế dung dịch
+              </h3>
+
+              <div className="space-y-3 text-xs">
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Nồng độ Mol mong muốn ($M$)</label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      step="any"
+                      value={molarityVal}
+                      onChange={e => setMolarityVal(e.target.value)}
+                      className="flex-1 min-w-0 p-2.5 border rounded-xl text-sm font-bold"
+                    />
+                    <select
+                      value={molarityUnit}
+                      onChange={e => setMolarityUnit(e.target.value)}
+                      className="shrink-0 p-2.5 border rounded-xl bg-slate-50 font-bold"
+                    >
+                      <option value="M">M (mol/L)</option>
+                      <option value="mM">mM</option>
+                      <option value="uM">µM</option>
+                      <option value="nM">nM</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex justify-between items-center mb-1">
+                    <label className="font-semibold text-slate-600">Khối lượng mol phân tử — MW (g/mol)</label>
+                    <button type="button" onClick={() => setShowLibrary(true)} className="text-emerald-700 font-bold hover:underline">
+                      Chọn từ thư viện →
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      step="any"
+                      value={mw}
+                      onChange={e => setMw(e.target.value)}
+                      className="flex-1 min-w-0 p-2.5 border rounded-xl text-sm font-mono font-bold"
+                    />
+                    <span className="shrink-0 px-3 py-2.5 rounded-xl bg-slate-100 text-slate-600 font-bold">g/mol</span>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Thể tích dung dịch cần pha ($V$)</label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      step="any"
+                      value={volVal}
+                      onChange={e => setVolVal(e.target.value)}
+                      className="flex-1 min-w-0 p-2.5 border rounded-xl text-sm font-bold"
+                    />
+                    <select
+                      value={volUnit}
+                      onChange={e => setVolUnit(e.target.value)}
+                      className="shrink-0 p-2.5 border rounded-xl bg-slate-50 font-bold"
+                    >
+                      <option value="L">Lít (L)</option>
+                      <option value="mL">mL</option>
+                      <option value="uL">µL</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {calcMode === 'molarity' && (
+            <>
+              <h3 className="font-bold text-sm text-slate-900 border-b border-slate-100 pb-2">
+                Tính nồng độ Mol từ số mol chất tan
+              </h3>
+              <div className="space-y-3 text-xs">
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Số mol chất tan ($n$)</label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      step="any"
+                      value={molesVal}
+                      onChange={e => setMolesVal(e.target.value)}
+                      className="flex-1 min-w-0 p-2.5 border rounded-xl text-sm font-bold"
+                    />
+                    <select
+                      value={molesUnit}
+                      onChange={e => setMolesUnit(e.target.value)}
+                      className="shrink-0 p-2.5 border rounded-xl bg-slate-50 font-bold"
+                    >
+                      <option value="mol">mol</option>
+                      <option value="mmol">mmol</option>
+                      <option value="umol">µmol</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Thể tích dung dịch ($V$)</label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      step="any"
+                      value={volVal}
+                      onChange={e => setVolVal(e.target.value)}
+                      className="flex-1 min-w-0 p-2.5 border rounded-xl text-sm font-bold"
+                    />
+                    <select
+                      value={volUnit}
+                      onChange={e => setVolUnit(e.target.value)}
+                      className="shrink-0 p-2.5 border rounded-xl bg-slate-50 font-bold"
+                    >
+                      <option value="L">Lít (L)</option>
+                      <option value="mL">mL</option>
+                      <option value="uL">µL</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {calcMode === 'conc' && (
+            <>
+              <h3 className="font-bold text-sm text-slate-900 border-b border-slate-100 pb-2">
+                Quy đổi Nồng độ khối lượng sang Nồng độ Mol
+              </h3>
+              <div className="space-y-3 text-xs">
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Nồng độ khối lượng ($c$)</label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      step="any"
+                      value={concVal}
+                      onChange={e => setConcVal(e.target.value)}
+                      className="flex-1 min-w-0 p-2.5 border rounded-xl text-sm font-bold"
+                    />
+                    <select
+                      value={concUnit}
+                      onChange={e => setConcUnit(e.target.value)}
+                      className="shrink-0 p-2.5 border rounded-xl bg-slate-50 font-bold"
+                    >
+                      <option value="g/L">g/L</option>
+                      <option value="mg/mL">mg/mL</option>
+                      <option value="ug/mL">µg/mL</option>
+                      <option value="ng/uL">ng/µL</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex justify-between items-center mb-1">
+                    <label className="font-semibold text-slate-600">Khối lượng mol phân tử — MW (g/mol)</label>
+                    <button type="button" onClick={() => setShowLibrary(true)} className="text-emerald-700 font-bold hover:underline">
+                      Chọn từ thư viện →
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      step="any"
+                      value={mw}
+                      onChange={e => setMw(e.target.value)}
+                      className="flex-1 min-w-0 p-2.5 border rounded-xl text-sm font-mono font-bold"
+                    />
+                    <span className="shrink-0 px-3 py-2.5 rounded-xl bg-slate-100 text-slate-600 font-bold">g/mol</span>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
         </div>
-        <div className="p-4 bg-orange-50 border border-orange-200 rounded-xl mt-4">
-          <p className="text-xs text-orange-700 font-medium">Khối lượng chất rắn cần cân:</p>
-          <p className="text-2xl font-bold text-orange-900 mt-1">
-            {massGrams >= 1 ? `${massGrams.toFixed(4)} g` : `${(massGrams * 1000).toFixed(3)} mg`}
-          </p>
+
+        {/* Cột phải (2/5): Bảng kết quả hiển thị đa đơn vị */}
+        <div className="lg:col-span-2 bg-gradient-to-br from-emerald-600 to-teal-700 text-white p-6 rounded-2xl shadow-sm flex flex-col justify-between space-y-4">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs uppercase tracking-wider font-bold opacity-85">Kết quả tính toán</span>
+              <select
+                value={decimals}
+                onChange={e => setDecimals(e.target.value === 'sci' ? 'sci' : Number(e.target.value))}
+                className="bg-black/20 text-white text-[11px] font-bold px-2 py-1 rounded-lg outline-none"
+              >
+                <option value={2} className="text-slate-900">Làm tròn 2 số</option>
+                <option value={3} className="text-slate-900">Làm tròn 3 số</option>
+                <option value={4} className="text-slate-900">Làm tròn 4 số</option>
+                <option value="sci" className="text-slate-900">Số mũ khoa học</option>
+              </select>
+            </div>
+
+            {calcMode === 'mass' && (
+              <div className="space-y-2 pt-1">
+                <div>
+                  <span className="text-xs opacity-80 block">Khối lượng cần cân (gram):</span>
+                  <div className="text-4xl font-extrabold font-mono mt-0.5">
+                    {formatNum(massInGrams)} <span className="text-base font-sans font-normal">g</span>
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-white/15 text-xs space-y-1 font-mono">
+                  <div className="flex justify-between">
+                    <span className="font-sans opacity-85">Quy đổi miligram:</span>
+                    <strong>{formatNum(massInGrams * 1000)} mg</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="font-sans opacity-85">Quy đổi microgram:</span>
+                    <strong>{formatNum(massInGrams * 1e6)} µg</strong>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {calcMode === 'molarity' && (
+              <div className="space-y-2 pt-1">
+                <div>
+                  <span className="text-xs opacity-80 block">Nồng độ Mol dung dịch:</span>
+                  <div className="text-4xl font-extrabold font-mono mt-0.5">
+                    {formatNum(molarFromMoles)} <span className="text-base font-sans font-normal">M</span>
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-white/15 text-xs space-y-1 font-mono">
+                  <div className="flex justify-between">
+                    <span className="font-sans opacity-85">Millimolar (mM):</span>
+                    <strong>{formatNum(molarFromMoles * 1000)} mM</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="font-sans opacity-85">Micromolar (µM):</span>
+                    <strong>{formatNum(molarFromMoles * 1e6)} µM</strong>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {calcMode === 'conc' && (
+              <div className="space-y-2 pt-1">
+                <div>
+                  <span className="text-xs opacity-80 block">Nồng độ Mol tương đương:</span>
+                  <div className="text-4xl font-extrabold font-mono mt-0.5">
+                    {formatNum(molarFromConc * 1000)} <span className="text-base font-sans font-normal">mM</span>
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-white/15 text-xs space-y-1 font-mono">
+                  <div className="flex justify-between">
+                    <span className="font-sans opacity-85">Molar (M):</span>
+                    <strong>{formatNum(molarFromConc)} M</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="font-sans opacity-85">Micromolar (µM):</span>
+                    <strong>{formatNum(molarFromConc * 1e6)} µM</strong>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <button
+            onClick={handleSaveCalc}
+            className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition"
+          >
+            <Plus size={14} /> Lưu công thức này lên Cloud
+          </button>
         </div>
       </div>
+
+      {/* Lịch sử công thức đã lưu */}
+      {savedCalcs.length > 0 && (
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <h3 className="font-bold text-sm text-slate-900 mb-3">Công thức pha chế đã lưu ({savedCalcs.length})</h3>
+          <div className="space-y-2">
+            {savedCalcs.map(item => (
+              <div key={item.id} className="flex items-center justify-between p-3 rounded-xl border bg-slate-50 text-xs">
+                <span className="font-semibold text-slate-800">{item.summary}</span>
+                <button onClick={() => deleteDoc(doc(db, 'molarity_logs', item.id))} className="text-slate-400 hover:text-rose-600">
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

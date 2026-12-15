@@ -185,7 +185,7 @@ export default function App() {
         {activeTab === 'dilution' && <DilutionTool />}
         {activeTab === 'periodic' && <PeriodicTableTool />}
         {activeTab === 'counter' && <MultiCounterWorkspace user={user} />}
-        {activeTab === 'timer' && <MultiTimerTool />}
+        {activeTab === 'timer' && <MultiTimerWorkspace />}
         {activeTab === 'calendar' && <LabCalendarTool user={user} />}
         {activeTab === 'protocols' && <ProtocolsWorkspace user={user} />}
         {activeTab === 'notes' && <LabNotesWorkspace user={user} />}
@@ -2278,84 +2278,483 @@ function TallyCounterTool() {
   );
 }
 
-/* ==================== 15. MULTI-TIMER ĐA NHIỆM ==================== */
-function MultiTimerTool() {
-  const [timers, setTimers] = useState([
-    { id: 1, label: 'Ủ enzyme / Kháng thể', duration: 900, remaining: 900, running: false },
-    { id: 2, label: 'Chạy điện di gel Agarose', duration: 1800, remaining: 1800, running: false },
-  ]);
+/* ==================== TRẠM QUẢN LÝ THỜI GIAN THÍ NGHIỆM (MULTI-TIMER STUDIO) ==================== */
+function MultiTimerWorkspace() {
+  const [subTab, setSubTab] = useState('timers'); // 'timers' | 'stopwatch' | 'alarms'
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [remindInterval, setRemindInterval] = useState(0); // 0 = Tắt, hoặc số phút (5, 10, 15, 30)
+  const [showSettings, setShowSettings] = useState(false);
+
+  // 1. STATE ĐẾM NGƯỢC ĐA LUỒNG (MULTI-TIMERS)
+  const colorBadges = [
+    { name: 'Xanh ngọc', border: 'border-emerald-300 bg-emerald-50/70', bar: 'bg-emerald-500', dot: 'bg-emerald-500' },
+    { name: 'Xanh dương', border: 'border-sky-300 bg-sky-50/70', bar: 'bg-sky-500', dot: 'bg-sky-500' },
+    { name: 'Hổ phách', border: 'border-amber-300 bg-amber-50/70', bar: 'bg-amber-500', dot: 'bg-amber-500' },
+    { name: 'Hồng đỏ', border: 'border-rose-300 bg-rose-50/70', bar: 'bg-rose-500', dot: 'bg-rose-500' },
+    { name: 'Tím than', border: 'border-indigo-300 bg-indigo-50/70', bar: 'bg-indigo-500', dot: 'bg-indigo-500' },
+  ];
+
   const [newLabel, setNewLabel] = useState('');
-  const [newMins, setNewMins] = useState('5');
+  const [hrs, setHrs] = useState(0);
+  const [mins, setMins] = useState(5);
+  const [secs, setSecs] = useState(0);
+  const [colorIdx, setColorIdx] = useState(0);
+  const [timers, setTimers] = useState([
+    { id: 1, label: 'Ủ mẫu enzyme (37°C)', totalSec: 900, leftSec: 900, running: false, colorIdx: 0 },
+    { id: 2, label: 'Ly tâm tách pha', totalSec: 300, leftSec: 300, running: false, colorIdx: 1 },
+  ]);
 
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setTimers(prev => prev.map(t => {
-        if (!t.running) return t;
-        if (t.remaining <= 1) {
-          try { new Audio('https://actions.google.com/sounds/v1/alarms/beep_short.ogg').play(); } catch (e) {}
-          return { ...t, remaining: 0, running: false };
-        }
-        return { ...t, remaining: t.remaining - 1 };
-      }));
-    }, 1000);
-    return () => clearInterval(interval);
-  }, []);
+  // 2. STATE BẤM GIỜ & GHI MỐC (STOPWATCH)
+  const [swRunning, setSwRunning] = useState(false);
+  const [swMs, setSwMs] = useState(0);
+  const [laps, setLaps] = useState([]);
 
-  const addTimer = (e) => {
-    e.preventDefault();
-    const secs = Math.max(1, Math.round((parseFloat(newMins) || 1) * 60));
-    setTimers([...timers, { id: Date.now(), label: newLabel || 'Bước thí nghiệm', duration: secs, remaining: secs, running: false }]);
-    setNewLabel('');
+  // 3. STATE BÁO THỨC THEO GIỜ THỰC (ALARMS)
+  const [alarmTime, setAlarmTime] = useState('08:00');
+  const [alarmNote, setAlarmNote] = useState('');
+  const [alarms, setAlarms] = useState([]);
+
+  const playAlert = (msg) => {
+    if (soundEnabled) {
+      try { new Audio('https://actions.google.com/sounds/v1/alarms/beep_short.ogg').play(); } catch (e) {}
+    }
+    if ('Notification' in window && Notification.permission === 'granted') {
+      new Notification('ZoLab Timer', { body: msg });
+    }
   };
 
-  const formatTime = (s) => {
-    const mins = Math.floor(s / 60);
-    const secs = s % 60;
-    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  // Vòng lặp cập nhật đồng hồ đếm ngược mỗi giây
+  useEffect(() => {
+    const iv = setInterval(() => {
+      setTimers(prev => prev.map(t => {
+        if (!t.running) return t;
+        if (t.leftSec <= 1) {
+          playAlert(`Đã hết giờ: ${t.label}`);
+          return { ...t, leftSec: 0, running: false };
+        }
+        const nextLeft = t.leftSec - 1;
+        const elapsed = t.totalSec - nextLeft;
+        if (remindInterval > 0 && elapsed > 0 && elapsed % (remindInterval * 60) === 0) {
+          playAlert(`Nhắc nhở (${t.label}): Còn ${Math.ceil(nextLeft / 60)} phút`);
+        }
+        return { ...t, leftSec: nextLeft };
+      }));
+    }, 1000);
+    return () => clearInterval(iv);
+  }, [soundEnabled, remindInterval]);
+
+  // Vòng lặp bấm giờ (Stopwatch)
+  useEffect(() => {
+    if (!swRunning) return;
+    const start = Date.now() - swMs;
+    const iv = setInterval(() => setSwMs(Date.now() - start), 30);
+    return () => clearInterval(iv);
+  }, [swRunning]);
+
+  // Kiểm tra báo thức theo giờ thực mỗi 5 giây
+  useEffect(() => {
+    const iv = setInterval(() => {
+      const now = new Date();
+      const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      setAlarms(prev => prev.map(a => {
+        if (a.active && !a.triggered && a.time === hhmm && now.getSeconds() < 6) {
+          playAlert(`Báo thức ${a.time}: ${a.note || 'Đến giờ thao tác thí nghiệm'}`);
+          return { ...a, triggered: true, active: false };
+        }
+        return a;
+      }));
+    }, 5000);
+    return () => clearInterval(iv);
+  }, [soundEnabled]);
+
+  const formatHMS = (s) => {
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const sec = s % 60;
+    return h > 0
+      ? `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`
+      : `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+  };
+
+  const formatStopwatch = (ms) => {
+    const totalSec = Math.floor(ms / 1000);
+    const m = Math.floor(totalSec / 60);
+    const s = totalSec % 60;
+    const centi = Math.floor((ms % 1000) / 10);
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(centi).padStart(2, '0')}`;
+  };
+
+  const applyQuickPreset = (totalSeconds) => {
+    setHrs(Math.floor(totalSeconds / 3600));
+    setMins(Math.floor((totalSeconds % 3600) / 60));
+    setSecs(totalSeconds % 60);
+  };
+
+  const handleAddTimer = (e) => {
+    e.preventDefault();
+    const total = (Number(hrs) || 0) * 3600 + (Number(mins) || 0) * 60 + (Number(secs) || 0);
+    if (total <= 0) return;
+    setTimers([
+      {
+        id: Date.now(),
+        label: newLabel.trim() || `Bộ đếm #${timers.length + 1}`,
+        totalSec: total,
+        leftSec: total,
+        running: true,
+        colorIdx
+      },
+      ...timers
+    ]);
+    setNewLabel('');
+    setColorIdx((colorIdx + 1) % colorBadges.length);
+  };
+
+  const recordLap = () => {
+    const prevTotal = laps.length > 0 ? laps[0].totalMs : 0;
+    setLaps([{ id: Date.now(), index: laps.length + 1, totalMs: swMs, splitMs: swMs - prevTotal }, ...laps]);
+  };
+
+  const handleAddAlarm = (e) => {
+    e.preventDefault();
+    if (!alarmTime) return;
+    setAlarms([...alarms, { id: Date.now(), time: alarmTime, note: alarmNote.trim() || 'Kiểm tra mẫu thí nghiệm', active: true, triggered: false }]);
+    setAlarmNote('');
+  };
+
+  const requestNotifPermission = () => {
+    if ('Notification' in window) {
+      Notification.requestPermission().then(res => {
+        if (res === 'granted') alert('Đã bật thông báo trình duyệt thành công!');
+      });
+    }
   };
 
   return (
-    <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm max-w-2xl">
-      <h2 className="text-xl font-bold mb-4 flex items-center gap-2"><Timer className="text-amber-500" /> Bộ đếm thời gian đa nhiệm (Multi-Timer)</h2>
-      <form onSubmit={addTimer} className="flex flex-wrap gap-2 mb-6">
-        <input value={newLabel} onChange={e => setNewLabel(e.target.value)} placeholder="Tên bước (VD: Ly tâm 10.000 rpm)" className="flex-1 p-2.5 border rounded-xl text-sm" />
-        <input type="number" step="0.5" value={newMins} onChange={e => setNewMins(e.target.value)} className="w-24 p-2.5 border rounded-xl text-sm" placeholder="Phút" />
-        <button type="submit" className="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-sm font-semibold flex items-center gap-1">
-          <Plus size={16} /> Thêm
-        </button>
-      </form>
+    <div className="space-y-5 max-w-5xl">
+      {/* Thanh điều hướng chế độ & Cài đặt */}
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+            <Timer className="text-emerald-600" /> Trạm quản lý thời gian thí nghiệm
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">Chạy song song nhiều đồng hồ ủ mẫu, bấm giờ đo tốc độ phản ứng và hẹn giờ báo thức.</p>
+        </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {timers.map(t => (
-          <div key={t.id} className={`p-4 rounded-2xl border ${t.remaining === 0 ? 'bg-rose-50 border-rose-300' : 'bg-slate-50 border-slate-200'}`}>
-            <div className="flex justify-between items-start">
-              <h3 className="font-semibold text-sm text-slate-800">{t.label}</h3>
-              <button onClick={() => setTimers(timers.filter(item => item.id !== t.id))} className="text-slate-400 hover:text-rose-500"><Trash2 size={14} /></button>
-            </div>
-            <p className={`text-3xl font-mono font-bold my-3 ${t.remaining === 0 ? 'text-rose-600 animate-pulse' : 'text-slate-900'}`}>
-              {formatTime(t.remaining)}
-            </p>
-            <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex bg-slate-100 p-1 rounded-xl text-xs font-bold">
+            <button
+              onClick={() => setSubTab('timers')}
+              className={`px-3 py-1.5 rounded-lg transition ${subTab === 'timers' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}
+            >
+              Đếm ngược ({timers.length})
+            </button>
+            <button
+              onClick={() => setSubTab('stopwatch')}
+              className={`px-3 py-1.5 rounded-lg transition ${subTab === 'stopwatch' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}
+            >
+              Bấm giờ (Stopwatch)
+            </button>
+            <button
+              onClick={() => setSubTab('alarms')}
+              className={`px-3 py-1.5 rounded-lg transition ${subTab === 'alarms' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}
+            >
+              Báo thức ({alarms.filter(a => a.active).length})
+            </button>
+          </div>
+
+          <button
+            onClick={() => setShowSettings(!showSettings)}
+            className={`px-3 py-2 rounded-xl text-xs font-semibold border transition ${
+              showSettings ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+            }`}
+          >
+            Cài đặt chuông
+          </button>
+        </div>
+      </div>
+
+      {/* Bảng cài đặt âm thanh & nhắc nhở định kỳ */}
+      {showSettings && (
+        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-4 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-slate-600">Nhắc định kỳ khi đang đếm:</span>
+            {[0, 5, 10, 15, 30].map(m => (
               <button
-                onClick={() => setTimers(timers.map(item => item.id === t.id ? { ...item, running: !item.running } : item))}
-                className={`flex-1 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 text-white ${t.running ? 'bg-amber-600' : 'bg-emerald-600'}`}
+                key={m}
+                onClick={() => setRemindInterval(m)}
+                className={`px-2.5 py-1 rounded-lg border font-bold ${
+                  remindInterval === m ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-50 text-slate-700'
+                }`}
               >
-                {t.running ? <><Pause size={13} /> Tạm dừng</> : <><Play size={13} /> Chạy</>}
+                {m === 0 ? 'Tắt' : `${m} phút`}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-3">
+            <label className="flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
+              <input type="checkbox" checked={soundEnabled} onChange={e => setSoundEnabled(e.target.checked)} className="accent-emerald-600 w-4 h-4" />
+              Âm báo khi hết giờ
+            </label>
+            <button onClick={requestNotifPermission} className="px-3 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg font-bold">
+              Bật thông báo nền
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 1: ĐẾM NGƯỢC ĐA LUỒNG */}
+      {subTab === 'timers' && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          {/* Cột trái (1/3): Tạo bộ đếm mới */}
+          <form onSubmit={handleAddTimer} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4 h-fit">
+            <h3 className="font-bold text-sm text-slate-900">+ Tạo bộ đếm thời gian mới</h3>
+
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">Giờ</label>
+                <input type="number" min="0" max="23" value={hrs} onChange={e => setHrs(e.target.value)} className="w-full p-2.5 border rounded-xl font-mono text-xl font-bold text-center bg-slate-50" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">Phút</label>
+                <input type="number" min="0" max="59" value={mins} onChange={e => setMins(e.target.value)} className="w-full p-2.5 border rounded-xl font-mono text-xl font-bold text-center bg-slate-50" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">Giây</label>
+                <input type="number" min="0" max="59" value={secs} onChange={e => setSecs(e.target.value)} className="w-full p-2.5 border rounded-xl font-mono text-xl font-bold text-center bg-slate-50" />
+              </div>
+            </div>
+
+            {/* Các mốc thời gian chọn nhanh */}
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { label: '30 giây', s: 30 },
+                { label: '1 phút', s: 60 },
+                { label: '2 phút', s: 120 },
+                { label: '5 phút', s: 300 },
+                { label: '10 phút', s: 600 },
+                { label: '15 phút', s: 900 },
+                { label: '30 phút', s: 1800 },
+                { label: '1 giờ', s: 3600 },
+              ].map(p => (
+                <button
+                  type="button"
+                  key={p.s}
+                  onClick={() => applyQuickPreset(p.s)}
+                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-emerald-100 hover:text-emerald-800 text-xs font-semibold text-slate-600 transition"
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="space-y-2">
+              <input
+                value={newLabel}
+                onChange={e => setNewLabel(e.target.value)}
+                placeholder="Tên bước (VD: Ủ nhiệt 56°C, Rửa cột...)"
+                className="w-full p-2.5 border rounded-xl text-xs font-medium"
+              />
+              <div className="flex items-center justify-between pt-1">
+                <span className="text-xs text-slate-500 font-medium">Màu thẻ:</span>
+                <div className="flex gap-1.5">
+                  {colorBadges.map((cb, idx) => (
+                    <button
+                      type="button"
+                      key={idx}
+                      onClick={() => setColorIdx(idx)}
+                      className={`w-5 h-5 rounded-full ${cb.dot} ${colorIdx === idx ? 'ring-2 ring-offset-2 ring-slate-900' : 'opacity-50'}`}
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <button type="submit" className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition">
+              <Play size={14} /> Bắt đầu đếm ngay
+            </button>
+          </form>
+
+          {/* Cột phải (2/3): Danh sách đồng hồ đang chạy */}
+          <div className="lg:col-span-2 space-y-3">
+            {timers.length === 0 ? (
+              <div className="bg-white p-10 rounded-2xl border border-slate-200 text-center text-slate-400 text-sm">
+                Chưa có bộ đếm nào. Hãy chọn thời gian ở khung bên trái để bắt đầu.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                {timers.map(t => {
+                  const theme = colorBadges[t.colorIdx % colorBadges.length];
+                  const pct = t.totalSec > 0 ? Math.round((t.leftSec / t.totalSec) * 100) : 0;
+                  const isFinished = t.leftSec === 0;
+                  return (
+                    <div
+                      key={t.id}
+                      className={`p-5 rounded-2xl border-2 transition-all flex flex-col justify-between gap-3 ${
+                        isFinished ? 'border-rose-500 bg-rose-50 animate-pulse' : theme.border
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-sm text-slate-900 truncate">{t.label}</span>
+                        <button onClick={() => setTimers(timers.filter(item => item.id !== t.id))} className="text-slate-400 hover:text-rose-600">
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+
+                      <div className={`text-4xl font-mono font-extrabold tracking-tight ${isFinished ? 'text-rose-600' : 'text-slate-900'}`}>
+                        {formatHMS(t.leftSec)}
+                      </div>
+
+                      <div className="w-full h-1.5 bg-white/80 rounded-full overflow-hidden">
+                        <div className={`h-full transition-all duration-500 ${isFinished ? 'bg-rose-500' : theme.bar}`} style={{ width: `${pct}%` }} />
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            onClick={() => setTimers(timers.map(item => item.id === t.id ? { ...item, running: !item.running } : item))}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 ${
+                              t.running ? 'bg-amber-500 text-white' : 'bg-slate-900 text-white'
+                            }`}
+                          >
+                            {t.running ? <><Pause size={12} /> Tạm dừng</> : <><Play size={12} /> Chạy tiếp</>}
+                          </button>
+                          <button
+                            onClick={() => setTimers(timers.map(item => item.id === t.id ? { ...item, leftSec: item.totalSec, running: false } : item))}
+                            className="p-1.5 bg-white border border-slate-200 hover:bg-slate-100 rounded-xl text-slate-600"
+                            title="Đặt lại từ đầu"
+                          >
+                            <RotateCcw size={14} />
+                          </button>
+                        </div>
+
+                        <button
+                          onClick={() => setTimers(timers.map(item => item.id === t.id ? { ...item, totalSec: item.totalSec + 60, leftSec: item.leftSec + 60 } : item))}
+                          className="px-2.5 py-1.5 bg-white/90 hover:bg-white border border-slate-200 rounded-xl text-[11px] font-bold text-slate-700"
+                        >
+                          +1 phút
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: BẤM GIỜ THỂ THAO & GHI MỐC (STOPWATCH) */}
+      {subTab === 'stopwatch' && (
+        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm max-w-2xl mx-auto text-center space-y-5">
+          <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Đồng hồ bấm giờ phản ứng</span>
+            <div className="text-5xl sm:text-6xl font-mono font-extrabold text-slate-900 my-3">
+              {formatStopwatch(swMs)}
+            </div>
+            <div className="flex justify-center gap-3 pt-2">
+              <button
+                onClick={() => setSwRunning(!swRunning)}
+                className={`px-6 py-2.5 rounded-xl text-sm font-bold flex items-center gap-1.5 text-white shadow-sm ${
+                  swRunning ? 'bg-amber-500 hover:bg-amber-600' : 'bg-emerald-600 hover:bg-emerald-700'
+                }`}
+              >
+                {swRunning ? <><Pause size={16} /> Tạm dừng</> : <><Play size={16} /> Bắt đầu</>}
               </button>
               <button
-                onClick={() => setTimers(timers.map(item => item.id === t.id ? { ...item, remaining: item.duration, running: false } : item))}
-                className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs hover:bg-slate-100"
+                onClick={recordLap}
+                disabled={swMs === 0}
+                className="px-4 py-2.5 rounded-xl text-sm font-bold bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-800"
               >
-                <RotateCcw size={13} />
+                Ghi mốc (Lap)
+              </button>
+              <button
+                onClick={() => { setSwRunning(false); setSwMs(0); setLaps([]); }}
+                className="px-3.5 py-2.5 rounded-xl text-sm font-bold bg-rose-50 text-rose-600 hover:bg-rose-100"
+              >
+                <RotateCcw size={16} />
               </button>
             </div>
           </div>
-        ))}
-      </div>
+
+          {laps.length > 0 && (
+            <div className="text-left border rounded-xl overflow-hidden">
+              <table className="w-full text-xs">
+                <thead className="bg-slate-100 text-slate-600">
+                  <tr>
+                    <th className="p-2.5">Mốc số</th>
+                    <th className="p-2.5">Khoảng chênh (Split)</th>
+                    <th className="p-2.5 text-right">Tổng thời gian</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 font-mono">
+                  {laps.map(l => (
+                    <tr key={l.id}>
+                      <td className="p-2.5 font-sans font-bold text-slate-700">Mốc #{l.index}</td>
+                      <td className="p-2.5 text-emerald-700">+{formatStopwatch(l.splitMs)}</td>
+                      <td className="p-2.5 text-right font-bold text-slate-900">{formatStopwatch(l.totalMs)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 3: BÁO THỨC THEO GIỜ THỰC */}
+      {subTab === 'alarms' && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <form onSubmit={handleAddAlarm} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+            <h3 className="font-bold text-sm text-slate-900">Đặt lịch báo thức trong ngày</h3>
+            <input
+              type="time"
+              value={alarmTime}
+              onChange={e => setAlarmTime(e.target.value)}
+              className="w-full p-3 border rounded-xl text-3xl font-mono font-extrabold text-center bg-slate-50"
+            />
+            <input
+              value={alarmNote}
+              onChange={e => setAlarmNote(e.target.value)}
+              placeholder="Nội dung nhắc nhở (VD: Lấy đĩa thạch khỏi tủ ấm)..."
+              className="w-full p-2.5 border rounded-xl text-xs"
+            />
+            <button type="submit" className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold">
+              + Thêm báo thức ({alarmTime})
+            </button>
+          </form>
+
+          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+            <h3 className="font-bold text-sm text-slate-900">Danh sách báo thức ({alarms.length})</h3>
+            {alarms.length === 0 ? (
+              <p className="text-xs text-slate-400 py-8 text-center">Chưa có báo thức nào được đặt.</p>
+            ) : (
+              alarms.map(a => (
+                <div key={a.id} className="flex items-center justify-between p-3 rounded-xl border bg-slate-50">
+                  <div>
+                    <span className="text-xl font-mono font-extrabold text-slate-900 mr-2">{a.time}</span>
+                    <span className="text-xs text-slate-600">{a.note}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={a.active}
+                      onChange={e => setAlarms(alarms.map(item => item.id === a.id ? { ...item, active: e.target.checked, triggered: false } : item))}
+                      className="w-4 h-4 accent-emerald-600"
+                    />
+                    <button onClick={() => setAlarms(alarms.filter(item => item.id !== a.id))} className="text-slate-400 hover:text-rose-600">
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
-
 /* ==================== 16. LỊCH THÍ NGHIỆM (LAB CALENDAR) ==================== */
 function LabCalendarTool({ user }) {
   const [events, setEvents] = useState([]);

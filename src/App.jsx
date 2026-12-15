@@ -3815,7 +3815,7 @@ function DilutionWorkspace({ user }) {
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Thể tích dung môi thêm vào ($V_{\text{dung môi}}$)</label>
+                  <label className="block font-semibold text-slate-600 mb-1">Thể tích dung môi thêm vào (V dung môi)</label>
                   <div className="flex items-center gap-2">
                     <input type="number" step="any" value={revSolventVol} onChange={e => setRevSolventVol(e.target.value)} className="flex-1 min-w-0 p-2.5 border rounded-xl text-sm font-bold" />
                     <select value={revSolventUnit} onChange={e => setRevSolventUnit(e.target.value)} className="shrink-0 p-2.5 border rounded-xl bg-slate-50 font-bold">
@@ -3877,7 +3877,7 @@ function DilutionWorkspace({ user }) {
                     <strong className="text-2xl font-mono font-extrabold">{formatSmartVol(v1InMl)}</strong>
                   </div>
                   <div className="p-3 rounded-xl bg-white/15">
-                    <span className="text-[11px] opacity-85 block">2. Bổ sung dung môi ($V_{\text{dung môi}}$):</span>
+                    <span className="text-[11px] opacity-85 block">2. Bổ sung dung môi (V dung môi):</span>
                     <strong className="text-2xl font-mono font-extrabold">{formatSmartVol(solventInMl)}</strong>
                   </div>
                 </div>

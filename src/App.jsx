@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { auth, googleProvider, db } from './firebase';
 import { signInWithPopup, signOut, onAuthStateChanged } from 'firebase/auth';
-import { collection, addDoc, query, where, onSnapshot, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
+import { collection, addDoc, query, where, onSnapshot, deleteDoc, doc, setDoc, getDoc, serverTimestamp } from 'firebase/firestore';
 import {
   FlaskConical, Droplets, Dna, Grid, Camera, Timer,
   FileText, BookOpen, LogIn, LogOut, Plus, Trash2, Play, Pause,
@@ -9,6 +9,18 @@ import {
   LayoutGrid, TrendingUp, Layers, Beaker, HeartPulse, Sprout,
 Hash, Ruler, CalendarDays, Scale, Search, Settings, ChevronDown, ArrowLeftRight, Calculator
 } from 'lucide-react';
+
+
+function getActiveAiConfig() {
+  const userKey = (localStorage.getItem('zolab_gemini_key') || '').trim();
+  const envKey = (import.meta.env.VITE_GEMINI_API_KEY || '').trim();
+  const model = localStorage.getItem('zolab_gemini_model') || 'gemini-2.5-flash';
+  return {
+    apiKey: userKey || envKey,
+    isPersonalKey: Boolean(userKey),
+    model,
+  };
+}
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -58,6 +70,19 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
   };
 
   const handleLogout = () => signOut(auth);
+
+  useEffect(() => {
+    if (!user) return;
+    const ref = doc(db, 'user_ai_settings', user.uid);
+    getDoc(ref).then(snap => {
+      if (snap.exists()) {
+        const d = snap.data();
+        if (d.apiKey) localStorage.setItem('zolab_gemini_key', d.apiKey);
+        if (d.model) localStorage.setItem('zolab_gemini_model', d.model);
+      }
+    }).catch(() => {});
+  }, [user]);
+
 
   const tools = [
     { id: 'home', name: 'Trang chủ', desc: 'Tổng quan công cụ phòng Lab', icon: Home, color: 'bg-emerald-50 text-emerald-600 border-emerald-200' },
@@ -1306,7 +1331,7 @@ Trả về DUY NHẤT JSON hợp lệ (không markdown) dạng:
   }
 }`;
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${activeKey}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${getActiveAiConfig().model}:generateContent?key=${activeKey}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -2824,7 +2849,7 @@ Hãy liệt kê ngắn gọn bằng tiếng Việt:
 3. Nhận xét chất lượng bản gel (độ sắc nét, hiện tượng kéo vệt smear hoặc primer dimer nếu có).`;
 
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${activeKey}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${getActiveAiConfig().model}:generateContent?key=${activeKey}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -3591,7 +3616,7 @@ Trả về object dạng:
 }`;
 
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${activeKey}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${getActiveAiConfig().model}:generateContent?key=${activeKey}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -5332,7 +5357,7 @@ Trả về DUY NHẤT một mảng JSON hợp lệ (không giải thích thêm, 
 [{"x": 45.2, "y": 31.8}, {"x": 52.0, "y": 60.4}]`;
 
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey.trim()}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${getActiveAiConfig().model}:generateContent?key=${apiKey.trim()}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -8761,7 +8786,7 @@ Văn bản đầu vào:
 ${rawNotes}`;
 
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${activeKey}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${getActiveAiConfig().model}:generateContent?key=${activeKey}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -9644,26 +9669,94 @@ function MobileSettingsWorkspace({ user, handleLogin, handleLogout }) {
               />
             </label>
 
-            <div className="space-y-1.5">
-              <label className="font-bold text-slate-700 block">Gemini API Key cá nhân (Tùy chọn):</label>
+            <div className="space-y-3 pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <label className="font-bold text-slate-800 block">Trợ lý AI cá nhân (BYOK theo tài khoản Gmail)</label>
+                  <span className="text-[11px] text-slate-500">
+                    {user
+                      ? `Key được đồng bộ riêng cho ${user.email}`
+                      : 'Đăng nhập Google để tự động đồng bộ Key sang điện thoại'}
+                  </span>
+                </div>
+                <a
+                  href="https://aistudio.google.com/apikey"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 font-bold text-[11px]"
+                >
+                  + Lấy API Key miễn phí ↗
+                </a>
+              </div>
+
               <div className="flex gap-2">
                 <input
                   type="password"
                   value={apiKey}
                   onChange={e => setApiKey(e.target.value)}
-                  placeholder="AIzaSy..."
+                  placeholder="Dán mã API Key (AIzaSy...) của Gmail bạn..."
                   className="flex-1 p-2.5 border border-slate-200 rounded-xl font-mono bg-slate-50"
                 />
                 <button
                   type="button"
-                  onClick={() => {
-                    localStorage.setItem('zolab_gemini_key', apiKey.trim());
-                    notifySaved('Đã lưu Gemini API Key');
+                  onClick={async () => {
+                    const cleanKey = apiKey.trim();
+                    const curModel = localStorage.getItem('zolab_gemini_model') || 'gemini-2.5-flash';
+                    localStorage.setItem('zolab_gemini_key', cleanKey);
+                    if (user) {
+                      try {
+                        await setDoc(doc(db, 'user_ai_settings', user.uid), {
+                          apiKey: cleanKey,
+                          model: curModel,
+                          updatedAt: serverTimestamp(),
+                        }, { merge: true });
+                        notifySaved('Đã lưu & đồng bộ Key lên Cloud!');
+                      } catch (err) {
+                        notifySaved('Đã lưu Key trên thiết bị này');
+                      }
+                    } else {
+                      notifySaved('Đã lưu API Key trên thiết bị này');
+                    }
                   }}
                   className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shrink-0"
                 >
                   Lưu Key
                 </button>
+              </div>
+
+              {/* Chọn cấp độ Model tùy theo gói API của người dùng */}
+              <div className="space-y-1.5">
+                <span className="font-bold text-slate-700 block">Cấp độ mô hình AI (tùy hạn mức tài khoản của bạn):</span>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {[
+                    { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', tag: 'Khuyên dùng (Free)' },
+                    { id: 'gemini-3.5-flash-lite', name: 'Flash Lite', tag: 'Siêu nhanh / Tiết kiệm' },
+                    { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro', tag: 'Chuyên sâu (Gói Pro)' },
+                  ].map(m => {
+                    const selected = (localStorage.getItem('zolab_gemini_model') || 'gemini-2.5-flash') === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={async () => {
+                          localStorage.setItem('zolab_gemini_model', m.id);
+                          if (user) {
+                            await setDoc(doc(db, 'user_ai_settings', user.uid), { model: m.id }, { merge: true }).catch(() => {});
+                          }
+                          notifySaved(`Đã chọn mô hình ${m.name}`);
+                        }}
+                        className={`p-2.5 rounded-xl border text-left transition ${
+                          selected
+                            ? 'border-emerald-600 bg-emerald-50/80 text-emerald-950 font-bold'
+                            : 'border-slate-200 bg-slate-50/50 text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        <div className="text-xs font-extrabold">{m.name}</div>
+                        <div className="text-[10px] text-slate-500 mt-0.5">{m.tag}</div>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
 
@@ -9806,7 +9899,7 @@ Ghi chép nháp:
 ${rawText}`;
 
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${activeKey}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${getActiveAiConfig().model}:generateContent?key=${activeKey}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -10212,7 +10305,7 @@ Trả về DUY NHẤT một mảng JSON hợp lệ (không giải thích, không
 [{"x": 45.2, "y": 31.8}, {"x": 52.0, "y": 60.4}]`;
 
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${activeKey}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${getActiveAiConfig().model}:generateContent?key=${activeKey}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -10704,7 +10797,7 @@ Trả về DUY NHẤT mảng JSON hợp lệ (không markdown):
 [{"x": 34.5, "y": 48.2, "type": "NEU (Seg)"}, {"x": 61.0, "y": 22.4, "type": "LYM"}]`;
 
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${activeKey}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${getActiveAiConfig().model}:generateContent?key=${activeKey}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },

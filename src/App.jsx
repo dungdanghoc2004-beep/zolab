@@ -7,7 +7,7 @@ import {
   FileText, BookOpen, LogIn, LogOut, Plus, Trash2, Play, Pause,
   RotateCcw, Upload, Home, CheckCircle2, Microscope, AlertTriangle,
   LayoutGrid, TrendingUp, Layers, Beaker, HeartPulse, Sprout,
-Hash, Ruler, CalendarDays, Scale, Search, Settings
+Hash, Ruler, CalendarDays, Scale, Search, Settings, ChevronDown
 } from 'lucide-react';
 
  export default function App() {
@@ -15,6 +15,34 @@ Hash, Ruler, CalendarDays, Scale, Search, Settings
   const [activeTab, setActiveTab] = useState('home');
   const [mobileSearch, setMobileSearch] = useState('');
   const [showMobileAllTools, setShowMobileAllTools] = useState(false);
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [activeTab, setActiveTab] = useState('home');
+  const [mobileSearch, setMobileSearch] = useState('');
+  const [showMobileAllTools, setShowMobileAllTools] = useState(false);
+
+  const [openGroups, setOpenGroups] = useState({
+    mol: true,
+    cell: true,
+    chem: false,
+    manage: true,
+  });
+
+  const toggleSidebarGroup = (groupKey) => {
+    setOpenGroups(prev => ({ ...prev, [groupKey]: !prev[groupKey] }));
+  };
+
+  const toolGroups = [
+    { key: 'mol', label: 'Sinh học phân tử', ids: ['nanodrop', 'qpcr', 'plate', 'curve', 'gel'] },
+    { key: 'cell', label: 'Tế bào & Hình ảnh', ids: ['blood', 'culture', 'neubauer', 'colony', 'measurer'] },
+    { key: 'chem', label: 'Pha chế hóa chất', ids: ['buffer', 'molarity', 'dilution'] },
+    { key: 'manage', label: 'Đếm, Hẹn giờ & Sổ tay', ids: ['counter', 'timer', 'calendar', 'protocols', 'notes'] },
+  ];
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (currentUser) => setUser(currentUser));
+    return () => unsub();
+  }, []);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (currentUser) => setUser(currentUser));
@@ -168,23 +196,68 @@ Hash, Ruler, CalendarDays, Scale, Search, Settings
             <h1 className="font-extrabold text-xl tracking-tight text-slate-900 group-hover:text-emerald-700 transition-colors">ZoLab</h1>
           </button>
 
-          <nav className="p-3 flex flex-col gap-1 overflow-y-auto max-h-[calc(100vh-85px)]">
-            {tools.map((t) => {
-              const Icon = t.icon;
-              const isActive = activeTab === t.id;
+         <nav className="p-3 flex flex-col gap-1.5 overflow-y-auto max-h-[calc(100vh-82px)]">
+            {/* Nút Trang chủ cố định trên đầu */}
+            <button
+              onClick={() => setActiveTab('home')}
+              className={`flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition-all ${
+                activeTab === 'home'
+                  ? 'bg-emerald-50 text-emerald-700 font-semibold'
+                  : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              <Home size={17} className={activeTab === 'home' ? 'text-emerald-600' : 'text-slate-400'} />
+              <span>Trang chủ</span>
+            </button>
+
+            <div className="my-1 border-t border-slate-100" />
+
+            {/* 4 Nhóm công cụ thu gọn / mở rộng */}
+            {toolGroups.map(group => {
+              const groupTools = group.ids.map(id => tools.find(t => t.id === id)).filter(Boolean);
+              const hasActiveChild = group.ids.includes(activeTab);
+              const isExpanded = openGroups[group.key] || hasActiveChild;
+
               return (
-                <button
-                  key={t.id}
-                  onClick={() => setActiveTab(t.id)}
-                  className={`flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition-all ${
-                    isActive
-                      ? 'bg-emerald-50 text-emerald-700 font-semibold'
-                      : 'text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  <Icon size={17} className={isActive ? 'text-emerald-600' : 'text-slate-400'} />
-                  <span>{t.name}</span>
-                </button>
+                <div key={group.key} className="space-y-0.5">
+                  <button
+                    onClick={() => toggleSidebarGroup(group.key)}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer ${
+                      hasActiveChild
+                        ? 'text-emerald-800 bg-emerald-50/50'
+                        : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100/80'
+                    }`}
+                  >
+                    <span>{group.label}</span>
+                    <ChevronDown
+                      size={15}
+                      className={`transition-transform duration-200 ${isExpanded ? 'rotate-180 text-emerald-600' : 'text-slate-400'}`}
+                    />
+                  </button>
+
+                  {isExpanded && (
+                    <div className="pl-2 space-y-0.5 border-l-2 border-slate-100 ml-3 py-0.5">
+                      {groupTools.map(t => {
+                        const Icon = t.icon;
+                        const isActive = activeTab === t.id;
+                        return (
+                          <button
+                            key={t.id}
+                            onClick={() => setActiveTab(t.id)}
+                            className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-[13px] font-medium whitespace-nowrap transition-all ${
+                              isActive
+                                ? 'bg-emerald-50 text-emerald-700 font-semibold'
+                                : 'text-slate-600 hover:bg-slate-100'
+                            }`}
+                          >
+                            <Icon size={15} className={isActive ? 'text-emerald-600 shrink-0' : 'text-slate-400 shrink-0'} />
+                            <span className="truncate">{t.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               );
             })}
           </nav>

@@ -193,8 +193,6 @@ Hash, Ruler, CalendarDays, Scale, Search, Settings
 
       {/* NỘI DUNG CHÍNH */}
       <main className="flex-1 p-4 md:p-8 max-w-5xl mx-auto w-full">
-{/* NỘI DUNG CHÍNH */}
-      <main className="flex-1 p-4 md:p-8 max-w-5xl mx-auto w-full">
         {/* THANH TÀI KHOẢN & CÀI ĐẶT Ở GÓC TRÊN BÊN PHẢI (DESKTOP) */}
         <div className="hidden md:flex items-center justify-end gap-2.5 mb-6">
           {user ? (
@@ -238,7 +236,6 @@ Hash, Ruler, CalendarDays, Scale, Search, Settings
           )}
         </div>
 
-        {activeTab === 'home' && (
         {activeTab === 'home' && (
           <div className="space-y-5">
             {/* Thanh tìm kiếm & dải truy cập nhanh dành riêng cho Mobile */}

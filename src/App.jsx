@@ -168,7 +168,7 @@ Hash, Ruler, CalendarDays, Scale, Search, Settings
             <h1 className="font-extrabold text-xl tracking-tight text-slate-900 group-hover:text-emerald-700 transition-colors">ZoLab</h1>
           </button>
 
-          <nav className="p-3 flex flex-col gap-1 overflow-y-auto max-h-[calc(100vh-160px)]">
+          <nav className="p-3 flex flex-col gap-1 overflow-y-auto max-h-[calc(100vh-85px)]">
             {tools.map((t) => {
               const Icon = t.icon;
               const isActive = activeTab === t.id;
@@ -191,47 +191,58 @@ Hash, Ruler, CalendarDays, Scale, Search, Settings
         </div>
 
         {/* Khu vực tài khoản Google & Cài đặt */}
-        <div className="p-4 border-t border-slate-100 bg-slate-50/50 space-y-2">
-          {user ? (
-            <div className="flex items-center justify-between gap-2">
-              <button
-                onClick={() => setActiveTab('settings')}
-                title="Mở Tài khoản & Cài đặt"
-                className="flex items-center gap-2.5 overflow-hidden text-left hover:bg-slate-200/60 p-1.5 -ml-1.5 rounded-xl transition flex-1"
-              >
-                <img src={user.photoURL} alt="avatar" className="w-8 h-8 rounded-full border border-emerald-300 shrink-0" />
-                <div className="truncate">
-                  <p className="text-xs font-bold text-slate-800 truncate">{user.displayName}</p>
-                  <p className="text-[11px] text-emerald-600 flex items-center gap-1">
-                    <CheckCircle2 size={10} /> Tài khoản & Cài đặt
-                  </p>
-                </div>
-              </button>
-              <button onClick={handleLogout} title="Đăng xuất" className="p-2 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 shrink-0">
-                <LogOut size={16} />
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-1.5">
-              <button
-                onClick={handleLogin}
-                className="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-2 shadow-sm transition"
-              >
-                <LogIn size={15} /> Đăng nhập Google
-              </button>
-              <button
-                onClick={() => setActiveTab('settings')}
-                className="w-full py-2 px-3 bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition"
-              >
-                <Settings size={14} /> Cài đặt thiết bị & AI
-              </button>
-            </div>
           )}
         </div>
       </aside>
 
       {/* NỘI DUNG CHÍNH */}
       <main className="flex-1 p-4 md:p-8 max-w-5xl mx-auto w-full">
+{/* NỘI DUNG CHÍNH */}
+      <main className="flex-1 p-4 md:p-8 max-w-5xl mx-auto w-full">
+        {/* THANH TÀI KHOẢN & CÀI ĐẶT Ở GÓC TRÊN BÊN PHẢI (DESKTOP) */}
+        <div className="hidden md:flex items-center justify-end gap-2.5 mb-6">
+          {user ? (
+            <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-2xl p-1.5 pl-3 shadow-xs">
+              <button
+                onClick={() => setActiveTab('settings')}
+                title="Mở Tài khoản & Cài đặt"
+                className="flex items-center gap-2.5 text-left hover:opacity-85 transition cursor-pointer"
+              >
+                <div className="text-right">
+                  <p className="text-xs font-bold text-slate-900 leading-tight">{user.displayName}</p>
+                  <p className="text-[10px] text-emerald-600 font-semibold flex items-center justify-end gap-1">
+                    <CheckCircle2 size={10} /> Tài khoản & Cài đặt
+                  </p>
+                </div>
+                <img src={user.photoURL} alt="avatar" className="w-8 h-8 rounded-xl border border-emerald-300 object-cover" />
+              </button>
+              <button
+                onClick={handleLogout}
+                title="Đăng xuất"
+                className="p-2 text-slate-400 hover:text-rose-600 rounded-xl hover:bg-rose-50 transition"
+              >
+                <LogOut size={15} />
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setActiveTab('settings')}
+                className="px-3.5 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs transition"
+              >
+                <Settings size={14} /> Cài đặt
+              </button>
+              <button
+                onClick={handleLogin}
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition"
+              >
+                <LogIn size={14} /> Đăng nhập Google
+              </button>
+            </div>
+          )}
+        </div>
+
+        {activeTab === 'home' && (
         {activeTab === 'home' && (
           <div className="space-y-5">
             {/* Thanh tìm kiếm & dải truy cập nhanh dành riêng cho Mobile */}

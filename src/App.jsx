@@ -8855,7 +8855,7 @@ function MobileSettingsWorkspace({ user, handleLogin, handleLogout }) {
                 <strong className="text-sm text-slate-900 block truncate">{user.displayName}</strong>
                 <span className="text-xs text-slate-500 block truncate">{user.email}</span>
                 <span className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1 mt-0.5">
-                  <CheckCircle2 size={11} /> Đang đồng bộ giữa iPhone & MacBook
+                  <CheckCircle2 size={11} /> Đang đồng bộ giữa Điện thoại & Máy tính
                 </span>
               </div>
             </div>

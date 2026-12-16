@@ -183,7 +183,7 @@ export default function App() {
         {activeTab === 'culture' && <CellCultureWorkspace user={user} />}
         {activeTab === 'neubauer' && <NeubauerWorkspace user={user} />}
         {activeTab === 'colony' && <ColonyWorkspace user={user} />}
-        {activeTab === 'measurer' && <ImageMeasurerTool />}
+        {activeTab === 'measurer' && <ImageMeasurerWorkspace user={user} />}
         {activeTab === 'molarity' && <MolarityWorkspace user={user} />}
         {activeTab === 'dilution' && <DilutionWorkspace user={user} />}
         {activeTab === 'counter' && <MultiCounterWorkspace user={user} />}
@@ -4206,92 +4206,829 @@ Trả về DUY NHẤT một mảng JSON hợp lệ (không giải thích thêm, 
   );
 }
 
-/* ==================== 10. ĐO KÍCH THƯỚC TRÊN ẢNH (IMAGE MEASURER) ==================== */
-function ImageMeasurerTool() {
+/* ==================== TRẠM ĐO ĐẠC HÌNH THÁI & KÍCH THƯỚC MẪU VẬT (IMAGE MEASURER STUDIO) ==================== */
+function ImageMeasurerWorkspace({ user }) {
+  const unitFactorsToMm = {
+    um: 0.001,
+    mm: 1,
+    cm: 10,
+    m: 1000
+  };
+
+  const unitLabels = {
+    um: 'µm',
+    mm: 'mm',
+    cm: 'cm',
+    m: 'm'
+  };
+
+  // State ảnh & hiển thị
+  const [projectTitle, setProjectTitle] = useState('Đo kích thước mẫu #01');
   const [imageSrc, setImageSrc] = useState(null);
-  const [pts, setPts] = useState([]);
-  const [scaleMm, setScaleMm] = useState('90'); // Đường kính chuẩn đĩa Petri 90mm
-  const [pxPerMm, setPxPerMm] = useState(null);
+  const [naturalSize, setNaturalSize] = useState({ w: 0, h: 0 });
+  const [brightness, setBrightness] = useState(100);
+  const [contrast, setContrast] = useState(100);
+  const [rotation, setRotation] = useState(0);
+  const [showScaleBar, setShowScaleBar] = useState(true);
+
+  // State hiệu chuẩn tỷ lệ (Scale)
+  const [scaleMode, setScaleMode] = useState('line'); // 'line' | 'direct'
+  const [unit, setUnit] = useState('mm'); // 'um' | 'mm' | 'cm' | 'm'
+  const [refLine, setRefLine] = useState(null); // { x1, y1, x2, y2 } theo % (0..100)
+  const [refRealLen, setRefRealLen] = useState('50');
+  const [directUnitPerPx, setDirectUnitPerPx] = useState('0.05');
+
+  // State công cụ vẽ đo đạc
+  const [activeTool, setActiveTool] = useState('calibrate'); // 'calibrate' | 'line' | 'circle' | 'box' | 'polyline' | 'label'
+  const [shapes, setShapes] = useState([]); // Danh sách các đối tượng đã đo
+  const [draftShape, setDraftShape] = useState(null);
+  const [polyPoints, setPolyPoints] = useState([]); // Các điểm đang vẽ cho Polyline
+  const [labelText, setLabelText] = useState('Vòng vô khuẩn');
+  const [savedMeasurements, setSavedMeasurements] = useState([]);
+
   const imgRef = useRef(null);
+
+  useEffect(() => {
+    if (!user) { setSavedMeasurements([]); return; }
+    const q = query(collection(db, 'image_measurements'), where('uid', '==', user.uid));
+    return onSnapshot(q, snap => {
+      setSavedMeasurements(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    });
+  }, [user]);
 
   const handleUpload = (e) => {
     const file = e.target.files[0];
-    if (file) {
-      setImageSrc(URL.createObjectURL(file));
-      setPts([]);
-      setPxPerMm(null);
-    }
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    setImageSrc(url);
+    setShapes([]);
+    setRefLine(null);
+    setPolyPoints([]);
+    setActiveTool('calibrate');
   };
 
-  const handleClick = (e) => {
+  // Tạo ảnh mẫu cây mầm + thước kẻ 50 mm + đĩa kháng khuẩn để thử nghiệm ngay
+  const loadSampleImage = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 720;
+    canvas.height = 540;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 0, 720, 540);
+
+    // Đĩa Petri ở nửa trên bên trái
+    ctx.beginPath();
+    ctx.arc(210, 210, 145, 0, Math.PI * 2);
+    ctx.fillStyle = '#fef3c7';
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#94a3b8';
+    ctx.stroke();
+
+    // Vòng vô khuẩn + khoanh giấy kháng sinh
+    ctx.beginPath();
+    ctx.arc(210, 210, 62, 0, Math.PI * 2);
+    ctx.fillStyle = '#fffbeb';
+    ctx.fill();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.beginPath();
+    ctx.arc(210, 210, 14, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.strokeStyle = '#64748b';
+    ctx.stroke();
+
+    // Cây mầm bên phải
+    ctx.strokeStyle = '#16a34a';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(450, 140);
+    ctx.quadraticCurveTo(490, 210, 595, 255);
+    ctx.stroke();
+
+    ctx.fillStyle = '#22c55e';
+    ctx.beginPath();
+    ctx.ellipse(438, 130, 18, 10, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(445, 152, 16, 9, 0.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Thước kẻ chuẩn 100 mm ở phía dưới (từ x=160 đến x=560 -> 400 px = 100 mm)
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(140, 415, 440, 55);
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(140, 415, 440, 55);
+
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 12px sans-serif';
+    for (let mm = 0; mm <= 100; mm += 5) {
+      const x = 160 + mm * 4;
+      const isMajor = mm % 10 === 0;
+      ctx.beginPath();
+      ctx.moveTo(x, 415);
+      ctx.lineTo(x, isMajor ? 436 : 426);
+      ctx.stroke();
+      if (isMajor) {
+        ctx.fillText(String(mm), x - 7, 452);
+      }
+    }
+    ctx.fillText('mm', 562, 452);
+
+    const url = canvas.toDataURL('image/png');
+    setImageSrc(url);
+    setProjectTitle('Mẫu đo vòng vô khuẩn & chiều dài mầm (Demo)');
+    setRefLine({ x1: 22.22, y1: 78.5, x2: 77.78, y2: 78.5 });
+    setRefRealLen('100');
+    setUnit('mm');
+    setScaleMode('line');
+    setShapes([
+      { id: 1, type: 'circle', name: 'Vòng vô khuẩn #1', x1: 29.17, y1: 38.89, x2: 37.78, y2: 38.89 },
+    ]);
+    setActiveTool('line');
+  };
+
+  // Tính hệ số quy đổi: 1% chiều rộng ảnh và 1% chiều cao ảnh tương ứng bao nhiêu đơn vị thực tế
+  const imgW = naturalSize.w || 800;
+  const imgH = naturalSize.h || 600;
+
+  let unitsPerPx = 0;
+  if (scaleMode === 'direct') {
+    unitsPerPx = Math.max(0, parseFloat(directUnitPerPx) || 0);
+  } else if (refLine) {
+    const dxPx = ((refLine.x2 - refLine.x1) / 100) * imgW;
+    const dyPx = ((refLine.y2 - refLine.y1) / 100) * imgH;
+    const distPx = Math.hypot(dxPx, dyPx);
+    const realVal = parseFloat(refRealLen) || 0;
+    if (distPx > 0 && realVal > 0) {
+      unitsPerPx = realVal / distPx;
+    }
+  }
+
+  const isCalibrated = unitsPerPx > 0;
+
+  const getPctCoords = (e) => {
     const rect = imgRef.current.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    if (pts.length >= 2) {
-      setPts([{ x, y }]);
-    } else {
-      setPts([...pts, { x, y }]);
+    const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+    const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
+    return { x, y };
+  };
+
+  const handlePointerDown = (e) => {
+    if (!imgRef.current) return;
+    const pt = getPctCoords(e);
+
+    if (activeTool === 'label') {
+      if (!labelText.trim()) return;
+      setShapes([
+        ...shapes,
+        { id: Date.now(), type: 'label', name: labelText.trim(), x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y }
+      ]);
+      return;
     }
+
+    if (activeTool === 'polyline') {
+      setPolyPoints(prev => [...prev, pt]);
+      return;
+    }
+
+    setDraftShape({
+      type: activeTool,
+      x1: pt.x,
+      y1: pt.y,
+      x2: pt.x,
+      y2: pt.y
+    });
   };
 
-  const distPx = pts.length === 2
-    ? Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)
-    : 0;
-
-  const calibrate = () => {
-    const mm = parseFloat(scaleMm);
-    if (distPx > 0 && mm > 0) setPxPerMm(distPx / mm);
+  const handlePointerMove = (e) => {
+    if (!draftShape || !imgRef.current) return;
+    const pt = getPctCoords(e);
+    setDraftShape(prev => ({ ...prev, x2: pt.x, y2: pt.y }));
   };
 
-  const measuredMm = pxPerMm && distPx > 0 ? distPx / pxPerMm : null;
+  const handlePointerUp = () => {
+    if (!draftShape) return;
+    const moved = Math.hypot(draftShape.x2 - draftShape.x1, draftShape.y2 - draftShape.y1);
+    if (moved > 0.5) {
+      if (draftShape.type === 'calibrate') {
+        setRefLine({ x1: draftShape.x1, y1: draftShape.y1, x2: draftShape.x2, y2: draftShape.y2 });
+        setScaleMode('line');
+      } else {
+        const typeNames = { line: 'Đo đoạn thẳng', circle: 'Đo hình tròn', box: 'Đo khung diện tích' };
+        setShapes(prev => [
+          ...prev,
+          {
+            id: Date.now(),
+            type: draftShape.type,
+            name: `${typeNames[draftShape.type] || 'Mẫu đo'} #${prev.length + 1}`,
+            x1: draftShape.x1,
+            y1: draftShape.y1,
+            x2: draftShape.x2,
+            y2: draftShape.y2
+          }
+        ]);
+      }
+    }
+    setDraftShape(null);
+  };
+
+  const finishPolyline = () => {
+    if (polyPoints.length < 2) {
+      setPolyPoints([]);
+      return;
+    }
+    setShapes(prev => [
+      ...prev,
+      {
+        id: Date.now(),
+        type: 'polyline',
+        name: `Đường gấp khúc #${prev.length + 1}`,
+        points: polyPoints
+      }
+    ]);
+    setPolyPoints([]);
+  };
+
+  // Tính toán thông số thực tế cho từng đối tượng đã đo
+  const evaluateShape = (sh) => {
+    const uLabel = unitLabels[unit] || unit;
+    if (sh.type === 'label') {
+      return { primary: sh.name, secondary: 'Ghi chú trực tiếp' };
+    }
+    if (sh.type === 'polyline' && Array.isArray(sh.points)) {
+      let totalPx = 0;
+      for (let i = 1; i < sh.points.length; i++) {
+        const dx = ((sh.points[i].x - sh.points[i - 1].x) / 100) * imgW;
+        const dy = ((sh.points[i].y - sh.points[i - 1].y) / 100) * imgH;
+        totalPx += Math.hypot(dx, dy);
+      }
+      if (!isCalibrated) return { primary: `${Math.round(totalPx)} px`, secondary: 'Chưa hiệu chuẩn thước' };
+      const len = totalPx * unitsPerPx;
+      return { primary: `${len.toFixed(2)} ${uLabel}`, secondary: `${sh.points.length} điểm nối` };
+    }
+
+    const dxPx = ((sh.x2 - sh.x1) / 100) * imgW;
+    const dyPx = ((sh.y2 - sh.y1) / 100) * imgH;
+    const distPx = Math.hypot(dxPx, dyPx);
+
+    if (sh.type === 'line') {
+      if (!isCalibrated) return { primary: `${Math.round(distPx)} px`, secondary: 'Chưa hiệu chuẩn thước' };
+      const len = distPx * unitsPerPx;
+      return { primary: `${len.toFixed(2)} ${uLabel}`, secondary: `${Math.round(distPx)} px` };
+    }
+
+    if (sh.type === 'circle') {
+      // Kéo từ tâm ra viền => bán kính r = distPx
+      if (!isCalibrated) return { primary: `ĐK: ${Math.round(distPx * 2)} px`, secondary: 'Chưa hiệu chuẩn' };
+      const r = distPx * unitsPerPx;
+      const d = r * 2;
+      const area = Math.PI * r * r;
+      return {
+        primary: `ĐK: ${d.toFixed(2)} ${uLabel}`,
+        secondary: `Diện tích: ${area.toFixed(2)} ${uLabel}²`
+      };
+    }
+
+    if (sh.type === 'box') {
+      const wPx = Math.abs(dxPx);
+      const hPx = Math.abs(dyPx);
+      if (!isCalibrated) return { primary: `${Math.round(wPx)} × ${Math.round(hPx)} px`, secondary: 'Chưa hiệu chuẩn' };
+      const wReal = wPx * unitsPerPx;
+      const hReal = hPx * unitsPerPx;
+      const area = wReal * hReal;
+      return {
+        primary: `${wReal.toFixed(2)} × ${hReal.toFixed(2)} ${uLabel}`,
+        secondary: `Diện tích: ${area.toFixed(2)} ${uLabel}²`
+      };
+    }
+
+    return { primary: '—', secondary: '' };
+  };
+
+  // Xuất ảnh kèm kết quả đo ra file PNG
+  const exportMeasuredPng = () => {
+    if (!imgRef.current) return;
+    const img = imgRef.current;
+    const canvas = document.createElement('canvas');
+    const w = img.naturalWidth || 800;
+    const h = img.naturalHeight || 600;
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+
+    ctx.filter = `brightness(${brightness}%) contrast(${contrast}%)`;
+    ctx.drawImage(img, 0, 0, w, h);
+    ctx.filter = 'none';
+
+    ctx.lineWidth = Math.max(2, Math.round(w / 280));
+    ctx.font = `bold ${Math.max(13, Math.round(w / 42))}px sans-serif`;
+
+    shapes.forEach(sh => {
+      const res = evaluateShape(sh);
+      const x1 = (sh.x1 / 100) * w;
+      const y1 = (sh.y1 / 100) * h;
+      const x2 = (sh.x2 / 100) * w;
+      const y2 = (sh.y2 / 100) * h;
+
+      ctx.strokeStyle = '#10b981';
+      ctx.fillStyle = '#10b981';
+
+      if (sh.type === 'line') {
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        ctx.fillText(`${sh.name}: ${res.primary}`, (x1 + x2) / 2, (y1 + y2) / 2 - 8);
+      } else if (sh.type === 'circle') {
+        const r = Math.hypot(x2 - x1, y2 - y1);
+        ctx.beginPath();
+        ctx.arc(x1, y1, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillText(`${sh.name} (${res.primary})`, x1 - r, y1 - r - 6);
+      } else if (sh.type === 'box') {
+        ctx.strokeRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
+        ctx.fillText(`${sh.name}: ${res.primary}`, Math.min(x1, x2), Math.min(y1, y2) - 6);
+      } else if (sh.type === 'polyline' && sh.points) {
+        ctx.beginPath();
+        sh.points.forEach((p, idx) => {
+          const px = (p.x / 100) * w;
+          const py = (p.y / 100) * h;
+          if (idx === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+        const last = sh.points[sh.points.length - 1];
+        ctx.fillText(`${sh.name}: ${res.primary}`, (last.x / 100) * w + 6, (last.y / 100) * h);
+      } else if (sh.type === 'label') {
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillText(`← ${sh.name}`, x1, y1);
+      }
+    });
+
+    // Vẽ Scale Bar ở góc dưới phải nếu được bật
+    if (showScaleBar && isCalibrated) {
+      const targetBarUnits = Number((w * unitsPerPx * 0.18).toPrecision(1)) || 10;
+      const barPx = targetBarUnits / unitsPerPx;
+      const pad = Math.max(20, Math.round(w * 0.03));
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
+      ctx.fillRect(w - barPx - pad - 12, h - pad - 28, barPx + 24, 34);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(w - barPx - pad, h - pad - 8, barPx, 4);
+      ctx.fillText(`${targetBarUnits} ${unitLabels[unit]}`, w - barPx - pad, h - pad - 13);
+    }
+
+    const link = document.createElement('a');
+    link.download = `${projectTitle.replace(/\s+/g, '_')}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  };
+
+  const exportCsv = () => {
+    const header = 'Ten doi tuong,Loai do,Ket qua chinh,Thong tin bo sung\n';
+    const rows = shapes.map(sh => {
+      const res = evaluateShape(sh);
+      return `"${sh.name}","${sh.type}","${res.primary}","${res.secondary}"`;
+    }).join('\n');
+    const blob = new Blob(['\uFEFF' + header + rows], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${projectTitle.replace(/\s+/g, '_')}.csv`;
+    a.click();
+  };
+
+  const saveToCloud = async () => {
+    if (!user) return alert('Hãy đăng nhập Google ở thanh bên trái để lưu kết quả đo lên Cloud!');
+    const summary = shapes.map(sh => `${sh.name}: ${evaluateShape(sh).primary}`).join(' | ');
+    await addDoc(collection(db, 'image_measurements'), {
+      uid: user.uid,
+      title: projectTitle,
+      summary: summary || 'Đã lưu phiên đo kích thước',
+      createdAt: serverTimestamp()
+    });
+    alert(`Đã lưu kết quả "${projectTitle}" lên Cloud!`);
+  };
 
   return (
-    <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm max-w-3xl">
-      <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
-        <h2 className="text-xl font-bold flex items-center gap-2">
-          <Ruler className="text-emerald-700" /> Đo kích thước / vòng kháng khuẩn trên ảnh
-        </h2>
-        {measuredMm !== null && (
-          <span className="px-3 py-1.5 bg-emerald-100 text-emerald-900 rounded-xl text-sm font-bold">
-            Kết quả: {measuredMm.toFixed(2)} mm
-          </span>
-        )}
+    <div className="space-y-5 max-w-5xl">
+      {/* Header */}
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+            <Ruler className="text-emerald-600" /> Trạm đo kích thước & Hình thái mẫu vật
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">Hiệu chuẩn thước tỷ lệ (µm, mm, cm) và đo chiều dài, đường kính, diện tích trực tiếp trên ảnh.</p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <button
+            onClick={loadSampleImage}
+            className="px-3.5 py-2 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 font-bold transition"
+          >
+            + Nạp ảnh mẫu thử nghiệm
+          </button>
+          {imageSrc && (
+            <label className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 cursor-pointer font-semibold text-slate-700">
+              Đổi ảnh khác
+              <input type="file" accept="image/*" onChange={handleUpload} className="hidden" />
+            </label>
+          )}
+        </div>
       </div>
 
       {!imageSrc ? (
-        <label className="border-2 border-dashed border-slate-300 rounded-2xl p-10 flex flex-col items-center justify-center cursor-pointer hover:bg-slate-50 transition">
-          <Upload size={32} className="text-slate-400 mb-2" />
-          <span className="text-sm font-semibold text-slate-700">Tải ảnh đĩa thạch / bản gel / mẫu vật lên để đo</span>
+        <label className="bg-white border-2 border-dashed border-slate-300 hover:border-emerald-400 rounded-2xl p-12 flex flex-col items-center justify-center text-center cursor-pointer transition shadow-sm">
+          <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center justify-center mb-3">
+            <Upload size={26} />
+          </div>
+          <h3 className="font-bold text-slate-900 text-base">Tải ảnh mẫu vật, đĩa thạch hoặc ảnh kính hiển vi lên để đo</h3>
+          <p className="text-xs text-slate-500 mt-1 max-w-md">
+            Hỗ trợ đo vòng kháng khuẩn, chiều dài rễ/thân mầm, kích thước tế bào, bào tử và băng điện di.
+          </p>
           <input type="file" accept="image/*" onChange={handleUpload} className="hidden" />
         </label>
       ) : (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs">
-            <span>1. Chấm 2 điểm lên vật chuẩn (VD đường kính đĩa Petri):</span>
-            <input type="number" value={scaleMm} onChange={e => setScaleMm(e.target.value)} className="w-16 p-1 border rounded bg-white font-bold text-center" />
-            <span>mm</span>
-            <button onClick={calibrate} disabled={distPx === 0} className="px-3 py-1.5 bg-emerald-600 disabled:opacity-40 text-white rounded-lg font-semibold">
-              2. Đặt làm thước chuẩn
-            </button>
-            {pxPerMm && <span className="text-emerald-700 font-semibold ml-auto">✓ Đã hiệu chuẩn</span>}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Cột trái (7/12): Bảng vẽ tương tác & Chỉnh ảnh */}
+          <div className="lg:col-span-7 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <input
+                value={projectTitle}
+                onChange={e => setProjectTitle(e.target.value)}
+                className="font-bold text-sm text-slate-900 outline-none border-b border-transparent focus:border-emerald-500 flex-1 min-w-[160px]"
+              />
+              <div className="flex items-center gap-1.5 text-xs">
+                <button onClick={exportMeasuredPng} className="px-3 py-1.5 rounded-xl bg-slate-900 text-white font-bold">
+                  Xuất ảnh .PNG
+                </button>
+                {shapes.length > 0 && (
+                  <button onClick={() => setShapes([])} className="px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-600 font-semibold">
+                    Xóa nét đo
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Thanh công cụ chọn chế độ vẽ */}
+            <div className="flex flex-wrap items-center gap-1.5 p-2 bg-slate-50 rounded-xl border border-slate-200 text-xs">
+              {[
+                { id: 'calibrate', label: '1. Kéo thước chuẩn' },
+                { id: 'line', label: 'Đo đoạn thẳng' },
+                { id: 'circle', label: 'Đo đường kính / Tròn' },
+                { id: 'box', label: 'Đo khung diện tích' },
+                { id: 'polyline', label: 'Đường gấp khúc' },
+                { id: 'label', label: 'Gắn nhãn' },
+              ].map(t => (
+                <button
+                  key={t.id}
+                  onClick={() => { setActiveTool(t.id); setPolyPoints([]); }}
+                  className={`px-2.5 py-1.5 rounded-lg font-bold transition ${
+                    activeTool === t.id
+                      ? t.id === 'calibrate'
+                        ? 'bg-sky-600 text-white shadow-sm'
+                        : 'bg-emerald-600 text-white shadow-sm'
+                      : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            {activeTool === 'polyline' && (
+              <div className="flex items-center justify-between p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs">
+                <span className="text-emerald-900 font-medium">
+                  Bấm từng điểm dọc theo đường cong cần đo ({polyPoints.length} điểm đã chấm).
+                </span>
+                <button onClick={finishPolyline} className="px-3 py-1 bg-emerald-600 text-white rounded-lg font-bold">
+                  ✓ Hoàn tất đường đo
+                </button>
+              </div>
+            )}
+
+            {activeTool === 'label' && (
+              <div className="flex items-center gap-2 text-xs">
+                <span className="font-semibold text-slate-600">Nội dung nhãn:</span>
+                <input
+                  value={labelText}
+                  onChange={e => setLabelText(e.target.value)}
+                  className="flex-1 p-1.5 border rounded-lg font-semibold"
+                />
+              </div>
+            )}
+
+            {/* Vùng ảnh & Lớp SVG vẽ vector */}
+            <div className="bg-slate-950 rounded-2xl p-3 flex justify-center overflow-hidden">
+              <div
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUp}
+                className="relative inline-block cursor-crosshair select-none touch-none"
+              >
+                <img
+                  ref={imgRef}
+                  src={imageSrc}
+                  alt="Measurement specimen"
+                  onLoad={e => setNaturalSize({ w: e.target.naturalWidth, h: e.target.naturalHeight })}
+                  style={{
+                    filter: `brightness(${brightness}%) contrast(${contrast}%)`,
+                    transform: `rotate(${rotation}deg)`
+                  }}
+                  className="max-h-[430px] w-auto rounded-lg block pointer-events-none"
+                />
+
+                {/* Lớp SVG hiển thị thước chuẩn + tất cả hình đã đo */}
+                <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full pointer-events-none">
+                  {/* Đường thước chuẩn (Màu xanh dương) */}
+                  {refLine && (
+                    <g>
+                      <line x1={refLine.x1} y1={refLine.y1} x2={refLine.x2} y2={refLine.y2} stroke="#0284c7" strokeWidth="0.7" />
+                      <circle cx={refLine.x1} cy={refLine.y1} r="1.1" fill="#38bdf8" stroke="#0f172a" strokeWidth="0.3" />
+                      <circle cx={refLine.x2} cy={refLine.y2} r="1.1" fill="#38bdf8" stroke="#0f172a" strokeWidth="0.3" />
+                    </g>
+                  )}
+
+                  {/* Các đối tượng đã đo xong (Màu xanh ngọc Emerald) */}
+                  {shapes.map(sh => {
+                    if (sh.type === 'line') {
+                      return (
+                        <g key={sh.id}>
+                          <line x1={sh.x1} y1={sh.y1} x2={sh.x2} y2={sh.y2} stroke="#10b981" strokeWidth="0.65" />
+                          <circle cx={sh.x1} cy={sh.y1} r="0.9" fill="#10b981" />
+                          <circle cx={sh.x2} cy={sh.y2} r="0.9" fill="#10b981" />
+                        </g>
+                      );
+                    }
+                    if (sh.type === 'circle') {
+                      const r = Math.hypot(sh.x2 - sh.x1, sh.y2 - sh.y1);
+                      return (
+                        <g key={sh.id}>
+                          <circle cx={sh.x1} cy={sh.y1} r={r} fill="rgba(16, 185, 129, 0.12)" stroke="#10b981" strokeWidth="0.6" />
+                          <line x1={sh.x1} y1={sh.y1} x2={sh.x2} y2={sh.y2} stroke="#10b981" strokeWidth="0.4" strokeDasharray="1 1" />
+                        </g>
+                      );
+                    }
+                    if (sh.type === 'box') {
+                      return (
+                        <rect
+                          key={sh.id}
+                          x={Math.min(sh.x1, sh.x2)}
+                          y={Math.min(sh.y1, sh.y2)}
+                          width={Math.abs(sh.x2 - sh.x1)}
+                          height={Math.abs(sh.y2 - sh.y1)}
+                          fill="rgba(16, 185, 129, 0.12)"
+                          stroke="#10b981"
+                          strokeWidth="0.6"
+                        />
+                      );
+                    }
+                    if (sh.type === 'polyline' && sh.points) {
+                      const ptsStr = sh.points.map(p => `${p.x},${p.y}`).join(' ');
+                      return <polyline key={sh.id} fill="none" stroke="#10b981" strokeWidth="0.65" points={ptsStr} />;
+                    }
+                    return null;
+                  })}
+
+                  {/* Đường gấp khúc đang chấm dở */}
+                  {polyPoints.length > 0 && (
+                    <polyline
+                      fill="none"
+                      stroke="#f59e0b"
+                      strokeWidth="0.6"
+                      strokeDasharray="1 1"
+                      points={polyPoints.map(p => `${p.x},${p.y}`).join(' ')}
+                    />
+                  )}
+
+                  {/* Nét đang kéo chuột */}
+                  {draftShape && (
+                    <>
+                      {(draftShape.type === 'line' || draftShape.type === 'calibrate') && (
+                        <line
+                          x1={draftShape.x1}
+                          y1={draftShape.y1}
+                          x2={draftShape.x2}
+                          y2={draftShape.y2}
+                          stroke={draftShape.type === 'calibrate' ? '#38bdf8' : '#34d399'}
+                          strokeWidth="0.65"
+                          strokeDasharray="1 1"
+                        />
+                      )}
+                      {draftShape.type === 'circle' && (
+                        <circle
+                          cx={draftShape.x1}
+                          cy={draftShape.y1}
+                          r={Math.hypot(draftShape.x2 - draftShape.x1, draftShape.y2 - draftShape.y1)}
+                          fill="rgba(52, 211, 153, 0.15)"
+                          stroke="#34d399"
+                          strokeWidth="0.6"
+                        />
+                      )}
+                      {draftShape.type === 'box' && (
+                        <rect
+                          x={Math.min(draftShape.x1, draftShape.x2)}
+                          y={Math.min(draftShape.y1, draftShape.y2)}
+                          width={Math.abs(draftShape.x2 - draftShape.x1)}
+                          height={Math.abs(draftShape.y2 - draftShape.y1)}
+                          fill="rgba(52, 211, 153, 0.15)"
+                          stroke="#34d399"
+                          strokeWidth="0.6"
+                        />
+                      )}
+                    </>
+                  )}
+                </svg>
+
+                {/* Nhãn chữ nổi trên ảnh */}
+                {shapes.filter(s => s.type === 'label').map(lbl => (
+                  <span
+                    key={lbl.id}
+                    style={{ left: `${lbl.x1}%`, top: `${lbl.y1}%` }}
+                    className="absolute -translate-y-1/2 px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-extrabold shadow pointer-events-none"
+                  >
+                    ← {lbl.name}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {/* Thanh chỉnh sáng / tương phản / xoay ảnh */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-2.5 bg-slate-50 rounded-xl border border-slate-200 text-[11px]">
+              <div>
+                <span className="font-semibold text-slate-600 block">Độ sáng: {brightness}%</span>
+                <input type="range" min="50" max="180" value={brightness} onChange={e => setBrightness(Number(e.target.value))} className="w-full accent-emerald-600" />
+              </div>
+              <div>
+                <span className="font-semibold text-slate-600 block">Tương phản: {contrast}%</span>
+                <input type="range" min="50" max="200" value={contrast} onChange={e => setContrast(Number(e.target.value))} className="w-full accent-emerald-600" />
+              </div>
+              <button
+                onClick={() => setRotation((rotation + 90) % 360)}
+                className="px-2 py-1.5 rounded-lg border bg-white hover:bg-slate-100 font-bold text-slate-700"
+              >
+                ↻ Xoay 90° ({rotation}°)
+              </button>
+              <label className="flex items-center justify-center gap-1.5 font-bold text-slate-700 cursor-pointer bg-white border rounded-lg px-2">
+                <input type="checkbox" checked={showScaleBar} onChange={e => setShowScaleBar(e.target.checked)} className="accent-emerald-600" />
+                Hiện Scale Bar
+              </label>
+            </div>
           </div>
 
-          <div className="relative inline-block overflow-hidden rounded-xl border border-slate-200 cursor-crosshair select-none">
-            <img ref={imgRef} src={imageSrc} alt="Measure" onClick={handleClick} className="max-h-[450px] w-auto block" />
-            {pts.map((p, i) => (
-              <span key={i} style={{ left: p.x, top: p.y }} className="absolute w-3 h-3 -ml-1.5 -mt-1.5 bg-amber-400 border-2 border-slate-900 rounded-full pointer-events-none" />
-            ))}
-            {pts.length === 2 && (
-              <svg className="absolute inset-0 w-full h-full pointer-events-none">
-                <line x1={pts[0].x} y1={pts[0].y} x2={pts[1].x} y2={pts[1].y} stroke="#10b981" strokeWidth="2.5" strokeDasharray="4" />
-              </svg>
-            )}
+          {/* Cột phải (5/12): Hiệu chuẩn thước & Bảng kết quả đo */}
+          <div className="lg:col-span-5 space-y-4">
+            {/* Card 1: Hiệu chuẩn tỷ lệ thước */}
+            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3 text-xs">
+              <div className="flex items-center justify-between">
+                <h3 className="font-bold text-slate-900">1. Hiệu chuẩn tỷ lệ (Scale)</h3>
+                <span className={`px-2 py-0.5 rounded font-bold text-[10px] ${isCalibrated ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                  {isCalibrated ? `✓ ${unitsPerPx.toFixed(4)} ${unitLabels[unit]}/px` : 'Chưa hiệu chuẩn'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl font-bold">
+                <button
+                  onClick={() => { setScaleMode('line'); setActiveTool('calibrate'); }}
+                  className={`py-1.5 rounded-lg transition ${scaleMode === 'line' ? 'bg-white text-sky-700 shadow-sm' : 'text-slate-500'}`}
+                >
+                  Đường tham chiếu
+                </button>
+                <button
+                  onClick={() => setScaleMode('direct')}
+                  className={`py-1.5 rounded-lg transition ${scaleMode === 'direct' ? 'bg-white text-sky-700 shadow-sm' : 'text-slate-500'}`}
+                >
+                  Nhập Unit / px
+                </button>
+              </div>
+
+              {scaleMode === 'line' ? (
+                <div className="space-y-2">
+                  <p className="text-[11px] text-slate-500">
+                    Kéo đường màu xanh dương dọc theo vật chuẩn trên ảnh (VD: thước kẻ, đường kính đĩa Petri), sau đó nhập độ dài thực:
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      step="any"
+                      value={refRealLen}
+                      onChange={e => setRefRealLen(e.target.value)}
+                      className="flex-1 min-w-0 p-2 border rounded-xl text-sm font-bold"
+                      placeholder="Độ dài thật..."
+                    />
+                    <select
+                      value={unit}
+                      onChange={e => setUnit(e.target.value)}
+                      className="shrink-0 p-2 border rounded-xl bg-slate-50 font-bold"
+                    >
+                      <option value="um">µm</option>
+                      <option value="mm">mm</option>
+                      <option value="cm">cm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <p className="text-[11px] text-slate-500">
+                    Kích thước ảnh gốc: <strong>{imgW} × {imgH} px</strong>. Nhập tỷ lệ quy đổi trên mỗi pixel:
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      step="any"
+                      value={directUnitPerPx}
+                      onChange={e => setDirectUnitPerPx(e.target.value)}
+                      className="flex-1 min-w-0 p-2 border rounded-xl text-sm font-mono font-bold"
+                    />
+                    <select
+                      value={unit}
+                      onChange={e => setUnit(e.target.value)}
+                      className="shrink-0 p-2 border rounded-xl bg-slate-50 font-bold"
+                    >
+                      <option value="um">µm / px</option>
+                      <option value="mm">mm / px</option>
+                      <option value="cm">cm / px</option>
+                    </select>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Card 2: Danh sách kết quả đã đo */}
+            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3 text-xs">
+              <div className="flex items-center justify-between">
+                <h3 className="font-bold text-slate-900">2. Kết quả đo đạc ({shapes.length})</h3>
+                {shapes.length > 0 && (
+                  <button onClick={exportCsv} className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
+                    Xuất .CSV
+                  </button>
+                )}
+              </div>
+
+              {shapes.length === 0 ? (
+                <p className="text-slate-400 text-center py-6">
+                  Chọn công cụ đo phía trên ảnh và kéo thả chuột lên mẫu vật để đọc kích thước.
+                </p>
+              ) : (
+                <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                  {shapes.map(sh => {
+                    const res = evaluateShape(sh);
+                    return (
+                      <div key={sh.id} className="p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <input
+                            value={sh.name}
+                            onChange={e => setShapes(shapes.map(item => item.id === sh.id ? { ...item, name: e.target.value } : item))}
+                            className="font-bold text-slate-900 bg-transparent outline-none w-full truncate"
+                          />
+                          <span className="text-[11px] text-slate-500 block">{res.secondary}</span>
+                        </div>
+                        <strong className="font-mono text-emerald-700 text-sm shrink-0">{res.primary}</strong>
+                        <button onClick={() => setShapes(shapes.filter(item => item.id !== sh.id))} className="text-slate-400 hover:text-rose-600">
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <button
+                onClick={saveToCloud}
+                disabled={shapes.length === 0}
+                className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white rounded-xl font-bold flex items-center justify-center gap-1.5"
+              >
+                <Plus size={14} /> Lưu kết quả đo lên Cloud
+              </button>
+            </div>
           </div>
-          <div>
-            <label className="text-xs text-emerald-700 font-semibold cursor-pointer hover:underline">
-              Chọn ảnh khác
-              <input type="file" accept="image/*" onChange={handleUpload} className="hidden" />
-            </label>
+        </div>
+      )}
+
+      {/* Lịch sử kết quả đo đã lưu */}
+      {savedMeasurements.length > 0 && (
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <h3 className="font-bold text-sm text-slate-900 mb-3">Lịch sử đo kích thước mẫu đã lưu ({savedMeasurements.length})</h3>
+          <div className="space-y-2">
+            {savedMeasurements.map(item => (
+              <div key={item.id} className="flex items-center justify-between p-3 rounded-xl border bg-slate-50 text-xs">
+                <div>
+                  <strong className="text-slate-900 mr-2">{item.title}</strong>
+                  <span className="text-slate-600">{item.summary}</span>
+                </div>
+                <button onClick={() => deleteDoc(doc(db, 'image_measurements', item.id))} className="text-slate-400 hover:text-rose-600">
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ))}
           </div>
         </div>
       )}

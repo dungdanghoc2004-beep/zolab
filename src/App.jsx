@@ -4715,7 +4715,7 @@ function CellCultureWorkspace({ user }) {
           {/* Bước 1 */}
           <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
             <span className="font-bold text-slate-800 block">Bước 1: Dịch tế bào đã thu hoạch</span>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 items-end">
               <div>
                 <label className="block text-slate-500 mb-1">Mật độ (tế bào/mL)</label>
                 <input value={harvestConc} onChange={e => setHarvestConc(e.target.value)} className="w-full p-2 border rounded-lg bg-white font-mono font-bold" placeholder="1.2e6" />

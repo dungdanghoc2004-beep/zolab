@@ -173,7 +173,7 @@ export default function App() {
         {activeTab === 'nanodrop' && <NanoDropTool />}
         {activeTab === 'qpcr' && <QpcrTool />}
         {activeTab === 'plate' && <PlateLabellingTool />}
-        {activeTab === 'curve' && <CalibrationCurveTool />}
+        {activeTab === 'curve' && <CalibrationCurveWorkspace user={user} />}
         {activeTab === 'gel' && <GelLadderTool />}
         {activeTab === 'buffer' && <BufferRecipeWorkspace user={user} />}
         {activeTab === 'blood' && <BloodCellWorkspace user={user} />}
@@ -544,109 +544,681 @@ function PlateLabellingTool() {
   );
 }
 
-/* ==================== 3. ĐƯỜNG CHUẨN & HIỆU SUẤT qPCR ==================== */
-function CalibrationCurveTool() {
-  const [points, setPoints] = useState([
-    { id: 1, conc: '1000', ct: '18.2' },
-    { id: 2, conc: '100', ct: '21.5' },
-    { id: 3, conc: '10', ct: '24.9' },
-    { id: 4, conc: '1', ct: '28.2' },
-  ]);
-  const [unknownCt, setUnknownCt] = useState('23.1');
+/* ==================== TRẠM DỰNG ĐƯỜNG CHUẨN & NỘI SUY NỒNG ĐỘ (CALIBRATION STUDIO) ==================== */
+function CalibrationCurveWorkspace({ user }) {
+  const presets = {
+    protein: {
+      title: 'Đường chuẩn Protein (Bradford / BCA)',
+      model: 'linear',
+      xLabel: 'Nồng độ BSA (µg/mL)',
+      yLabel: 'Độ hấp thụ OD 595nm',
+      forceOrigin: false,
+      logAxis: false,
+      standards: [
+        { id: 1, x: '0', y: '0.021' },
+        { id: 2, x: '25', y: '0.184' },
+        { id: 3, x: '50', y: '0.342' },
+        { id: 4, x: '75', y: '0.508' },
+        { id: 5, x: '100', y: '0.669' },
+      ],
+      samples: [
+        { id: 101, name: 'Mẫu dịch chiết #1', knownAxis: 'y', inputVal: '0.285' },
+        { id: 102, name: 'Mẫu dịch chiết #2', knownAxis: 'y', inputVal: '0.490' },
+      ]
+    },
+    qpcr: {
+      title: 'Đường chuẩn hiệu suất qPCR (10-fold)',
+      model: 'qpcr',
+      xLabel: 'Nồng độ bản sao (copies/µL)',
+      yLabel: 'Chu kỳ ngưỡng (Ct)',
+      forceOrigin: false,
+      logAxis: true,
+      standards: [
+        { id: 1, x: '10000', y: '15.10' },
+        { id: 2, x: '1000', y: '18.42' },
+        { id: 3, x: '100', y: '21.75' },
+        { id: 4, x: '10', y: '25.12' },
+        { id: 5, x: '1', y: '28.48' },
+      ],
+      samples: [
+        { id: 201, name: 'Mẫu bệnh phẩm A', knownAxis: 'y', inputVal: '20.35' },
+        { id: 202, name: 'Mẫu bệnh phẩm B', knownAxis: 'y', inputVal: '24.80' },
+      ]
+    },
+    elisa: {
+      title: 'Đường chuẩn ELISA (4PL / Hill)',
+      model: 'hill',
+      xLabel: 'Nồng độ kháng nguyên (pg/mL)',
+      yLabel: 'OD 450nm',
+      forceOrigin: false,
+      logAxis: false,
+      standards: [
+        { id: 1, x: '0', y: '0.052' },
+        { id: 2, x: '15', y: '0.195' },
+        { id: 3, x: '50', y: '0.540' },
+        { id: 4, x: '150', y: '0.920' },
+        { id: 5, x: '500', y: '1.140' },
+      ],
+      samples: [
+        { id: 301, name: 'Huyết thanh #01', knownAxis: 'y', inputVal: '0.610' },
+      ]
+    }
+  };
 
-  const valid = points
-    .map(p => ({ x: Math.log10(parseFloat(p.conc)), y: parseFloat(p.ct) }))
+  const [curveTitle, setCurveTitle] = useState(presets.protein.title);
+  const [model, setModel] = useState('linear'); // 'linear' | 'qpcr' | 'exp' | 'hill'
+  const [xLabel, setXLabel] = useState(presets.protein.xLabel);
+  const [yLabel, setYLabel] = useState(presets.protein.yLabel);
+  const [forceOrigin, setForceOrigin] = useState(false);
+  const [logAxis, setLogAxis] = useState(false);
+  const [decimals, setDecimals] = useState(3);
+
+  const [standards, setStandards] = useState(presets.protein.standards);
+  const [samples, setSamples] = useState(presets.protein.samples);
+  const [showPasteModal, setShowPasteModal] = useState(false);
+  const [pasteBuffer, setPasteBuffer] = useState('');
+  const [savedCurves, setSavedCurves] = useState([]);
+
+  useEffect(() => {
+    if (!user) { setSavedCurves([]); return; }
+    const q = query(collection(db, 'calibration_curves'), where('uid', '==', user.uid));
+    return onSnapshot(q, snap => {
+      setSavedCurves(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    });
+  }, [user]);
+
+  const applyPreset = (key) => {
+    const p = presets[key];
+    if (!p) return;
+    setCurveTitle(p.title);
+    setModel(p.model);
+    setXLabel(p.xLabel);
+    setYLabel(p.yLabel);
+    setForceOrigin(p.forceOrigin);
+    setLogAxis(p.logAxis);
+    setStandards(p.standards);
+    setSamples(p.samples);
+  };
+
+  const swapAxes = () => {
+    const oldX = xLabel;
+    setXLabel(yLabel);
+    setYLabel(oldX);
+    setStandards(standards.map(s => ({ ...s, x: s.y, y: s.x })));
+  };
+
+  const handleBulkPaste = () => {
+    const lines = pasteBuffer.trim().split(/\r?\n/).filter(Boolean);
+    const parsed = [];
+    lines.forEach((line, idx) => {
+      const parts = line.split(/[\t,;]+/).map(v => v.trim());
+      if (parts.length >= 2) {
+        const xv = parseFloat(parts[0]);
+        const yv = parseFloat(parts[1]);
+        if (idx === 0 && (!isFinite(xv) || !isFinite(yv))) {
+          setXLabel(parts[0]);
+          setYLabel(parts[1]);
+        } else if (isFinite(xv) && isFinite(yv)) {
+          parsed.push({ id: Date.now() + idx, x: String(xv), y: String(yv) });
+        }
+      }
+    });
+    if (parsed.length >= 2) {
+      setStandards(parsed);
+      setShowPasteModal(false);
+      setPasteBuffer('');
+    } else {
+      alert('Không nhận diện đủ tối thiểu 2 cặp số (X, Y). Hãy copy 2 cột số từ Excel rồi dán vào đây.');
+    }
+  };
+
+  const fmt = (n) => {
+    if (!isFinite(n)) return '—';
+    if (Math.abs(n) >= 1e5 || (Math.abs(n) > 0 && Math.abs(n) < 0.001)) return n.toExponential(2);
+    return Number(n.toFixed(decimals)).toString();
+  };
+
+  // ==================== TÍNH TOÁN HỒI QUY ====================
+  const validPts = standards
+    .map(s => ({ x: parseFloat(s.x), y: parseFloat(s.y) }))
     .filter(p => isFinite(p.x) && isFinite(p.y));
 
-  let slope = 0, intercept = 0, r2 = 0, efficiency = 0, unknownConc = 0;
+  let equationText = 'Chưa đủ điểm chuẩn';
+  let r2 = 0;
+  let residualSe = 0;
+  let qpcrEfficiency = 0;
+  let predictY = () => NaN;
+  let predictX = () => NaN;
 
-  if (valid.length >= 2) {
-    const n = valid.length;
-    const sumX = valid.reduce((a, b) => a + b.x, 0);
-    const sumY = valid.reduce((a, b) => a + b.y, 0);
-    const sumXY = valid.reduce((a, b) => a + b.x * b.y, 0);
-    const sumX2 = valid.reduce((a, b) => a + b.x * b.x, 0);
-    const sumY2 = valid.reduce((a, b) => a + b.y * b.y, 0);
-
-    slope = (n * sumXY - sumX * sumY) / (n * sumX2 - sumX * sumX);
-    intercept = (sumY - slope * sumX) / n;
-
-    const num = n * sumXY - sumX * sumY;
-    const den = Math.sqrt((n * sumX2 - sumX * sumX) * (n * sumY2 - sumY * sumY));
-    r2 = den !== 0 ? Math.pow(num / den, 2) : 0;
-
-    if (slope < 0) efficiency = (Math.pow(10, -1 / slope) - 1) * 100;
-
-    const uCt = parseFloat(unknownCt);
-    if (isFinite(uCt) && slope !== 0) unknownConc = Math.pow(10, (uCt - intercept) / slope);
+  if (validPts.length >= 2) {
+    if (model === 'linear') {
+      const n = validPts.length;
+      if (forceOrigin) {
+        const sumXY = validPts.reduce((a, b) => a + b.x * b.y, 0);
+        const sumX2 = validPts.reduce((a, b) => a + b.x * b.x, 0);
+        const slope = sumX2 !== 0 ? sumXY / sumX2 : 0;
+        const sse = validPts.reduce((a, b) => a + Math.pow(b.y - slope * b.x, 2), 0);
+        residualSe = n > 1 ? Math.sqrt(sse / (n - 1)) : 0;
+        const meanY = validPts.reduce((a, b) => a + b.y, 0) / n;
+        const sst = validPts.reduce((a, b) => a + Math.pow(b.y - meanY, 2), 0);
+        r2 = sst > 0 ? Math.max(0, 1 - sse / sst) : 1;
+        equationText = `y = ${fmt(slope)} · x`;
+        predictY = (x) => slope * x;
+        predictX = (y) => (slope !== 0 ? y / slope : NaN);
+      } else {
+        const sumX = validPts.reduce((a, b) => a + b.x, 0);
+        const sumY = validPts.reduce((a, b) => a + b.y, 0);
+        const sumXY = validPts.reduce((a, b) => a + b.x * b.y, 0);
+        const sumX2 = validPts.reduce((a, b) => a + b.x * b.x, 0);
+        const sumY2 = validPts.reduce((a, b) => a + b.y * b.y, 0);
+        const denom = n * sumX2 - sumX * sumX;
+        const slope = denom !== 0 ? (n * sumXY - sumX * sumY) / denom : 0;
+        const intercept = (sumY - slope * sumX) / n;
+        const num = n * sumXY - sumX * sumY;
+        const denR = Math.sqrt(denom * (n * sumY2 - sumY * sumY));
+        r2 = denR !== 0 ? Math.pow(num / denR, 2) : 0;
+        const sse = validPts.reduce((a, b) => a + Math.pow(b.y - (slope * b.x + intercept), 2), 0);
+        residualSe = n > 2 ? Math.sqrt(sse / (n - 2)) : 0;
+        const sign = intercept >= 0 ? '+' : '−';
+        equationText = `y = ${fmt(slope)} · x ${sign} ${fmt(Math.abs(intercept))}`;
+        predictY = (x) => slope * x + intercept;
+        predictX = (y) => (slope !== 0 ? (y - intercept) / slope : NaN);
+      }
+    } else if (model === 'qpcr') {
+      const logPts = validPts.filter(p => p.x > 0).map(p => ({ lx: Math.log10(p.x), y: p.y }));
+      if (logPts.length >= 2) {
+        const n = logPts.length;
+        const sumX = logPts.reduce((a, b) => a + b.lx, 0);
+        const sumY = logPts.reduce((a, b) => a + b.y, 0);
+        const sumXY = logPts.reduce((a, b) => a + b.lx * b.y, 0);
+        const sumX2 = logPts.reduce((a, b) => a + b.lx * b.lx, 0);
+        const sumY2 = logPts.reduce((a, b) => a + b.y * b.y, 0);
+        const denom = n * sumX2 - sumX * sumX;
+        const slope = denom !== 0 ? (n * sumXY - sumX * sumY) / denom : 0;
+        const intercept = (sumY - slope * sumX) / n;
+        const num = n * sumXY - sumX * sumY;
+        const denR = Math.sqrt(denom * (n * sumY2 - sumY * sumY));
+        r2 = denR !== 0 ? Math.pow(num / denR, 2) : 0;
+        if (slope < 0) qpcrEfficiency = (Math.pow(10, -1 / slope) - 1) * 100;
+        equationText = `Ct = ${fmt(slope)} · log₁₀(C) + ${fmt(intercept)}`;
+        predictY = (x) => (x > 0 ? slope * Math.log10(x) + intercept : NaN);
+        predictX = (y) => (slope !== 0 ? Math.pow(10, (y - intercept) / slope) : NaN);
+      }
+    } else if (model === 'exp') {
+      const posPts = validPts.filter(p => p.y > 0).map(p => ({ x: p.x, ly: Math.log(p.y) }));
+      if (posPts.length >= 2) {
+        const n = posPts.length;
+        const sumX = posPts.reduce((a, b) => a + b.x, 0);
+        const sumY = posPts.reduce((a, b) => a + b.ly, 0);
+        const sumXY = posPts.reduce((a, b) => a + b.x * b.ly, 0);
+        const sumX2 = posPts.reduce((a, b) => a + b.x * b.x, 0);
+        const sumY2 = posPts.reduce((a, b) => a + b.ly * b.ly, 0);
+        const denom = n * sumX2 - sumX * sumX;
+        const b = denom !== 0 ? (n * sumXY - sumX * sumY) / denom : 0;
+        const lnA = (sumY - b * sumX) / n;
+        const a = Math.exp(lnA);
+        const num = n * sumXY - sumX * sumY;
+        const denR = Math.sqrt(denom * (n * sumY2 - sumY * sumY));
+        r2 = denR !== 0 ? Math.pow(num / denR, 2) : 0;
+        equationText = `y = ${fmt(a)} · e^(${fmt(b)} · x)`;
+        predictY = (x) => a * Math.exp(b * x);
+        predictX = (y) => (y > 0 && a > 0 && b !== 0 ? Math.log(y / a) / b : NaN);
+      }
+    } else if (model === 'hill') {
+      // Ước lượng đường cong 4PL / Hill: y = min + (max - min) * x^h / (ec50^h + x^h)
+      const sorted = [...validPts].sort((a, b) => a.x - b.x);
+      const yMin = sorted[0].y;
+      const yMax = sorted[sorted.length - 1].y;
+      const midY = (yMin + yMax) / 2;
+      const midPt = sorted.reduce((best, cur) => Math.abs(cur.y - midY) < Math.abs(best.y - midY) ? cur : best, sorted[0]);
+      const ec50 = midPt.x > 0 ? midPt.x : 1;
+      const hillPts = sorted.filter(p => p.x > 0 && p.y > yMin && p.y < yMax);
+      let h = 1.2;
+      if (hillPts.length >= 2) {
+        const pairs = hillPts.map(p => ({
+          lx: Math.log(p.x / ec50),
+          ly: Math.log((p.y - yMin) / (yMax - p.y))
+        }));
+        const sxy = pairs.reduce((acc, p) => acc + p.lx * p.ly, 0);
+        const sxx = pairs.reduce((acc, p) => acc + p.lx * p.lx, 0);
+        if (sxx > 0 && isFinite(sxy / sxx)) h = Math.max(0.3, Math.min(5, sxy / sxx));
+      }
+      const meanY = validPts.reduce((a, b) => a + b.y, 0) / validPts.length;
+      const sst = validPts.reduce((a, b) => a + Math.pow(b.y - meanY, 2), 0);
+      const sse = validPts.reduce((a, b) => {
+        const yh = b.x <= 0 ? yMin : yMin + ((yMax - yMin) * Math.pow(b.x, h)) / (Math.pow(ec50, h) + Math.pow(b.x, h));
+        return a + Math.pow(b.y - yh, 2);
+      }, 0);
+      r2 = sst > 0 ? Math.max(0, 1 - sse / sst) : 0.99;
+      equationText = `y = ${fmt(yMin)} + (${fmt(yMax)} − ${fmt(yMin)}) · x^${fmt(h)} / (${fmt(ec50)}^${fmt(h)} + x^${fmt(h)})`;
+      predictY = (x) => (x <= 0 ? yMin : yMin + ((yMax - yMin) * Math.pow(x, h)) / (Math.pow(ec50, h) + Math.pow(x, h)));
+      predictX = (y) => {
+        if (y <= yMin) return 0;
+        if (y >= yMax) return NaN;
+        const ratio = (y - yMin) / (yMax - y);
+        return ec50 * Math.pow(ratio / (1 - ratio), 1 / h);
+      };
+    }
   }
 
-  return (
-    <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm max-w-3xl">
-      <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
-        <TrendingUp className="text-cyan-600" /> Đường chuẩn & Hiệu suất khuếch đại qPCR
-      </h2>
+  // Tính kết quả cho từng mẫu chưa biết
+  const evaluatedSamples = samples.map(s => {
+    const val = parseFloat(s.inputVal);
+    if (!isFinite(val)) return { ...s, xOut: NaN, yOut: NaN };
+    if (s.knownAxis === 'y') {
+      const calcX = predictX(val);
+      return { ...s, xOut: calcX, yOut: val };
+    } else {
+      const calcY = predictY(val);
+      return { ...s, xOut: val, yOut: calcY };
+    }
+  });
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+  // ==================== VẼ ĐỒ THỊ SVG TƯƠNG TÁC ====================
+  const useLogX = model === 'qpcr' || logAxis;
+  const chartStdPts = validPts.filter(p => (!useLogX || p.x > 0));
+  const chartSmpPts = evaluatedSamples.filter(s => isFinite(s.xOut) && isFinite(s.yOut) && (!useLogX || s.xOut > 0));
+
+  const mapX = (x) => (useLogX ? Math.log10(Math.max(1e-9, x)) : x);
+  const allMappedX = [...chartStdPts.map(p => mapX(p.x)), ...chartSmpPts.map(s => mapX(s.xOut))];
+  const allY = [...chartStdPts.map(p => p.y), ...chartSmpPts.map(s => s.yOut)];
+
+  const minX = allMappedX.length ? Math.min(...allMappedX) : 0;
+  const maxX = allMappedX.length ? Math.max(...allMappedX) : 100;
+  const minY = allY.length ? Math.min(...allY) : 0;
+  const maxY = allY.length ? Math.max(...allY) : 1;
+
+  const spanX = maxX - minX || 1;
+  const spanY = maxY - minY || 1;
+  const padMinX = minX - spanX * 0.1;
+  const padMaxX = maxX + spanX * 0.1;
+  const padMinY = minY - spanY * 0.12;
+  const padMaxY = maxY + spanY * 0.12;
+
+  const toSvgX = (rawX) => 42 + ((mapX(rawX) - padMinX) / (padMaxX - padMinX)) * 318;
+  const toSvgY = (rawY) => 175 - ((rawY - padMinY) / (padMaxY - padMinY)) * 150;
+
+  // Tạo 25 điểm vẽ đường hồi quy mượt
+  const curvePolyline = chartStdPts.length >= 2
+    ? Array.from({ length: 25 }).map((_, i) => {
+        const mx = padMinX + (i / 24) * (padMaxX - padMinX);
+        const rx = useLogX ? Math.pow(10, mx) : mx;
+        const ry = predictY(rx);
+        if (!isFinite(ry)) return null;
+        const sx = 42 + (i / 24) * 318;
+        const sy = Math.max(15, Math.min(185, toSvgY(ry)));
+        return `${sx},${sy}`;
+      }).filter(Boolean).join(' ')
+    : '';
+
+  const saveCurveToCloud = async () => {
+    if (!user) return alert('Hãy đăng nhập Google ở thanh bên trái để lưu đường chuẩn lên Cloud!');
+    await addDoc(collection(db, 'calibration_curves'), {
+      uid: user.uid,
+      title: curveTitle,
+      equation: equationText,
+      r2: r2.toFixed(4),
+      createdAt: serverTimestamp()
+    });
+    alert(`Đã lưu đường chuẩn "${curveTitle}" lên Cloud!`);
+  };
+
+  const exportCsv = () => {
+    const header = `Ten mau,${xLabel},${yLabel}\n`;
+    const rows = evaluatedSamples.map(s => `"${s.name}",${fmt(s.xOut)},${fmt(s.yOut)}`).join('\n');
+    const blob = new Blob(['\uFEFF' + header + rows], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${curveTitle.replace(/\s+/g, '_')}.csv`;
+    a.click();
+  };
+
+  return (
+    <div className="space-y-5 max-w-5xl">
+      {/* Header & Mẫu nhanh */}
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div>
-          <table className="w-full text-sm text-left border-collapse">
-            <thead>
-              <tr className="bg-slate-100 text-slate-600 text-xs">
-                <th className="p-2 rounded-tl-lg">Nồng độ chuẩn (copies/µL)</th>
-                <th className="p-2">Giá trị Ct</th>
-                <th className="p-2 w-8 rounded-tr-lg"></th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {points.map(p => (
-                <tr key={p.id}>
-                  <td className="p-1.5">
-                    <input type="number" value={p.conc} onChange={e => setPoints(points.map(item => item.id === p.id ? { ...item, conc: e.target.value } : item))} className="w-full p-1.5 border rounded-lg text-sm" />
-                  </td>
-                  <td className="p-1.5">
-                    <input type="number" step="0.01" value={p.ct} onChange={e => setPoints(points.map(item => item.id === p.id ? { ...item, ct: e.target.value } : item))} className="w-full p-1.5 border rounded-lg text-sm" />
-                  </td>
-                  <td className="p-1.5 text-center">
-                    <button onClick={() => setPoints(points.filter(item => item.id !== p.id))} className="text-slate-400 hover:text-rose-500">
-                      <Trash2 size={14} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <button onClick={() => setPoints([...points, { id: Date.now(), conc: '0.1', ct: '31.5' }])} className="mt-3 px-3 py-1.5 text-xs font-semibold bg-slate-100 hover:bg-slate-200 rounded-lg flex items-center gap-1">
-            <Plus size={14} /> Thêm điểm chuẩn
-          </button>
+          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+            <TrendingUp className="text-emerald-600" /> Trạm dựng Đường chuẩn & Nội suy Nồng độ
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">Hỗ trợ hồi quy Tuyến tính, qPCR (log₁₀), Hàm mũ và ELISA 4PL — tự động tính mẫu chưa biết.</p>
         </div>
 
-        <div className="space-y-3">
-          <div className="p-4 bg-cyan-50 border border-cyan-200 rounded-xl space-y-2">
-            <p className="text-xs text-cyan-800 font-semibold">Phương trình: <code className="bg-white px-1.5 py-0.5 rounded">Ct = {slope.toFixed(3)}·log₁₀(C) + {intercept.toFixed(2)}</code></p>
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <div className="bg-white p-2.5 rounded-lg border border-cyan-100">
-                <span className="text-[11px] text-slate-500 block">Hệ số R² (chuẩn &gt; 0.99)</span>
-                <strong className={`text-lg ${r2 >= 0.99 ? 'text-emerald-600' : 'text-amber-600'}`}>{r2.toFixed(4)}</strong>
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <button onClick={() => applyPreset('protein')} className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 font-bold">
+            Protein (Bradford)
+          </button>
+          <button onClick={() => applyPreset('qpcr')} className="px-3 py-1.5 rounded-xl bg-teal-50 text-teal-700 border border-teal-200 hover:bg-teal-100 font-bold">
+            qPCR (Ct / Copies)
+          </button>
+          <button onClick={() => applyPreset('elisa')} className="px-3 py-1.5 rounded-xl bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 font-bold">
+            ELISA (4PL)
+          </button>
+        </div>
+      </div>
+
+      {/* Hộp dán nhanh từ Excel */}
+      {showPasteModal && (
+        <div className="bg-white p-5 rounded-2xl border-2 border-emerald-200 shadow-sm space-y-3">
+          <div className="flex justify-between items-center">
+            <span className="text-xs font-bold text-emerald-900">Bôi đen 2 cột (X và Y) trong Excel / Google Sheets rồi dán (Command + V) vào ô dưới:</span>
+            <button onClick={() => setShowPasteModal(false)} className="text-xs text-slate-400">Đóng</button>
+          </div>
+          <textarea
+            rows="4"
+            value={pasteBuffer}
+            onChange={e => setPasteBuffer(e.target.value)}
+            placeholder={"0\t0.02\n25\t0.18\n50\t0.34\n75\t0.51"}
+            className="w-full p-3 border rounded-xl text-xs font-mono"
+          />
+          <button onClick={handleBulkPaste} className="px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold">
+            Nạp dữ liệu vào bảng chuẩn
+          </button>
+        </div>
+      )}
+
+      {/* Bố cục 2 cột chính */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Cột trái (5/12): Bảng điểm chuẩn & Danh sách mẫu đo */}
+        <div className="lg:col-span-5 space-y-4">
+          {/* Card 1: Điểm chuẩn (Standards) */}
+          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3 text-xs">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-sm text-slate-900">1. Các điểm chuẩn (Standards)</h3>
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={() => setShowPasteModal(!showPasteModal)}
+                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-semibold text-slate-700"
+                >
+                  Dán từ Excel
+                </button>
+                <button
+                  onClick={swapAxes}
+                  title="Đảo trục X và Y"
+                  className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-emerald-100 text-slate-700 font-bold"
+                >
+                  ⇄ X/Y
+                </button>
               </div>
-              <div className="bg-white p-2.5 rounded-lg border border-cyan-100">
-                <span className="text-[11px] text-slate-500 block">Hiệu suất E% (90–110%)</span>
-                <strong className={`text-lg ${efficiency >= 90 && efficiency <= 110 ? 'text-emerald-600' : 'text-amber-600'}`}>{efficiency.toFixed(1)}%</strong>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <input value={xLabel} onChange={e => setXLabel(e.target.value)} className="p-1.5 border rounded-lg bg-slate-50 font-bold text-slate-600" placeholder="Nhãn trục X" />
+              <input value={yLabel} onChange={e => setYLabel(e.target.value)} className="p-1.5 border rounded-lg bg-slate-50 font-bold text-slate-600" placeholder="Nhãn trục Y" />
+            </div>
+
+            <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+              {standards.map(st => (
+                <div key={st.id} className="flex items-center gap-1.5">
+                  <input
+                    type="number"
+                    step="any"
+                    value={st.x}
+                    onChange={e => setStandards(standards.map(item => item.id === st.id ? { ...item, x: e.target.value } : item))}
+                    className="flex-1 min-w-0 p-2 border rounded-xl font-mono font-bold text-slate-900"
+                    placeholder="X"
+                  />
+                  <input
+                    type="number"
+                    step="any"
+                    value={st.y}
+                    onChange={e => setStandards(standards.map(item => item.id === st.id ? { ...item, y: e.target.value } : item))}
+                    className="flex-1 min-w-0 p-2 border rounded-xl font-mono font-bold text-emerald-800"
+                    placeholder="Y"
+                  />
+                  <button onClick={() => setStandards(standards.filter(item => item.id !== st.id))} className="text-slate-400 hover:text-rose-500 p-1">
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <button
+              onClick={() => setStandards([...standards, { id: Date.now(), x: '', y: '' }])}
+              className="w-full py-2 border-2 border-dashed border-slate-300 hover:border-emerald-400 rounded-xl font-bold text-slate-600 hover:text-emerald-700 transition"
+            >
+              + Thêm điểm chuẩn
+            </button>
+          </div>
+
+          {/* Card 2: Mẫu chưa biết (Unknown Samples) */}
+          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3 text-xs">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-sm text-slate-900">2. Nội suy mẫu thí nghiệm</h3>
+              <button
+                onClick={() => setSamples([...samples, { id: Date.now(), name: `Mẫu #${samples.length + 1}`, knownAxis: 'y', inputVal: '' }])}
+                className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold"
+              >
+                + Thêm mẫu
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              {evaluatedSamples.map(s => (
+                <div key={s.id} className="p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <input
+                      value={s.name}
+                      onChange={e => setSamples(samples.map(item => item.id === s.id ? { ...item, name: e.target.value } : item))}
+                      className="font-bold text-slate-800 bg-transparent outline-none flex-1 min-w-0"
+                    />
+                    <button onClick={() => setSamples(samples.filter(item => item.id !== s.id))} className="text-slate-400 hover:text-rose-500">
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      value={s.knownAxis}
+                      onChange={e => setSamples(samples.map(item => item.id === s.id ? { ...item, knownAxis: e.target.value } : item))}
+                      className="shrink-0 p-1.5 border rounded-lg bg-white font-bold text-slate-600"
+                    >
+                      <option value="y">Biết Y → Tìm X</option>
+                      <option value="x">Biết X → Tìm Y</option>
+                    </select>
+                    <input
+                      type="number"
+                      step="any"
+                      value={s.inputVal}
+                      onChange={e => setSamples(samples.map(item => item.id === s.id ? { ...item, inputVal: e.target.value } : item))}
+                      placeholder={s.knownAxis === 'y' ? 'Nhập OD / Ct...' : 'Nhập nồng độ...'}
+                      className="w-24 p-1.5 border rounded-lg bg-white font-mono font-bold text-center"
+                    />
+                    <div className="flex-1 min-w-0 p-1.5 rounded-lg bg-emerald-100/80 text-emerald-900 font-mono font-extrabold text-right truncate">
+                      {s.knownAxis === 'y' ? `X = ${fmt(s.xOut)}` : `Y = ${fmt(s.yOut)}`}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Cột phải (7/12): Đồ thị SVG & Phương trình kết quả */}
+        <div className="lg:col-span-7 space-y-4">
+          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <input
+                value={curveTitle}
+                onChange={e => setCurveTitle(e.target.value)}
+                className="font-bold text-base text-slate-900 outline-none border-b border-transparent focus:border-emerald-500 flex-1 min-w-[180px]"
+              />
+
+              <div className="flex bg-slate-100 p-1 rounded-xl text-xs font-bold">
+                {[
+                  { id: 'linear', label: 'Tuyến tính' },
+                  { id: 'qpcr', label: 'qPCR (Log₁₀)' },
+                  { id: 'exp', label: 'Hàm mũ' },
+                  { id: 'hill', label: 'Hill (4PL)' },
+                ].map(m => (
+                  <button
+                    key={m.id}
+                    onClick={() => setModel(m.id)}
+                    className={`px-2.5 py-1 rounded-lg transition ${
+                      model === m.id ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
               </div>
+            </div>
+
+            {/* Tùy chọn trục & đi qua gốc tọa độ */}
+            <div className="flex flex-wrap items-center justify-between gap-3 text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+              <div className="flex items-center gap-4">
+                {model === 'linear' && (
+                  <label className="flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
+                    <input type="checkbox" checked={forceOrigin} onChange={e => setForceOrigin(e.target.checked)} className="accent-emerald-600" />
+                    Ép qua gốc (0, 0)
+                  </label>
+                )}
+                {model !== 'qpcr' && (
+                  <label className="flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
+                    <input type="checkbox" checked={logAxis} onChange={e => setLogAxis(e.target.checked)} className="accent-emerald-600" />
+                    Trục X dạng Log₁₀
+                  </label>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 text-[11px]">
+                <span className="inline-block w-2.5 h-2.5 rounded-full bg-emerald-600" /> Điểm chuẩn
+                <span className="inline-block w-2.5 h-2.5 rounded-full bg-amber-500 ml-2" /> Mẫu đo
+              </div>
+            </div>
+
+            {/* Biểu đồ SVG trực quan */}
+            <div className="bg-slate-50/70 rounded-2xl border border-slate-200 p-3">
+              <svg viewBox="0 0 380 205" className="w-full h-56 overflow-visible">
+                {/* Lưới ngang nhẹ */}
+                {[25, 62.5, 100, 137.5, 175].map((gy, idx) => (
+                  <line key={idx} x1="42" y1={gy} x2="360" y2={gy} stroke="#e2e8f0" strokeWidth="1" />
+                ))}
+                {/* Trục tọa độ X và Y */}
+                <line x1="42" y1="15" x2="42" y2="175" stroke="#64748b" strokeWidth="1.5" />
+                <line x1="42" y1="175" x2="365" y2="175" stroke="#64748b" strokeWidth="1.5" />
+
+                {/* Nhãn trục */}
+                <text x="200" y="198" textAnchor="middle" fontSize="9" fill="#475569" fontWeight="bold">
+                  {useLogX ? `log₁₀(${xLabel})` : xLabel}
+                </text>
+                <text x="12" y="95" textAnchor="middle" fontSize="9" fill="#475569" fontWeight="bold" transform="rotate(-90 12 95)">
+                  {yLabel}
+                </text>
+
+                {/* Giá trị min/max trên 2 trục */}
+                <text x="38" y="25" textAnchor="end" fontSize="8" fill="#64748b">{fmt(padMaxY)}</text>
+                <text x="38" y="175" textAnchor="end" fontSize="8" fill="#64748b">{fmt(padMinY)}</text>
+                <text x="45" y="186" textAnchor="start" fontSize="8" fill="#64748b">{fmt(padMinX)}</text>
+                <text x="360" y="186" textAnchor="end" fontSize="8" fill="#64748b">{fmt(padMaxX)}</text>
+
+                {/* Đường hồi quy */}
+                {curvePolyline && (
+                  <polyline fill="none" stroke="#059669" strokeWidth="2" strokeDasharray="5 3" points={curvePolyline} />
+                )}
+
+                {/* Các điểm chuẩn (Xanh Emerald) */}
+                {chartStdPts.map((pt, idx) => (
+                  <circle key={idx} cx={toSvgX(pt.x)} cy={toSvgY(pt.y)} r="4" fill="#059669" stroke="#ffffff" strokeWidth="1.5" />
+                ))}
+
+                {/* Các mẫu đo chưa biết (Vàng Hổ phách) */}
+                {chartSmpPts.map(s => {
+                  const cx = Math.max(42, Math.min(360, toSvgX(s.xOut)));
+                  const cy = Math.max(15, Math.min(175, toSvgY(s.yOut)));
+                  return (
+                    <g key={s.id}>
+                      <circle cx={cx} cy={cy} r="4.5" fill="#f59e0b" stroke="#0f172a" strokeWidth="1.2" />
+                      <text x={cx} y={cy - 7} textAnchor="middle" fontSize="8" fill="#b45309" fontWeight="bold">
+                        {s.name}
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
             </div>
           </div>
 
-          <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl">
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Tính nồng độ mẫu từ giá trị Ct đo được:</label>
-            <div className="flex items-center gap-2">
-              <input type="number" step="0.01" value={unknownCt} onChange={e => setUnknownCt(e.target.value)} className="w-28 p-2 border rounded-lg text-sm font-bold bg-white" />
-              <div className="text-sm">
-                <span className="text-slate-500 text-xs block">Nồng độ suy ra:</span>
-                <strong className="text-emerald-700">{unknownConc.toExponential(2)} copies/µL</strong>
+          {/* Thẻ Phương trình & Đánh giá độ khớp */}
+          <div className="bg-gradient-to-br from-emerald-600 to-teal-700 text-white p-5 rounded-2xl shadow-sm space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs uppercase tracking-wider font-bold opacity-85">Phương trình đường chuẩn</span>
+              <select
+                value={decimals}
+                onChange={e => setDecimals(Number(e.target.value))}
+                className="bg-black/20 text-white text-[11px] font-bold px-2 py-1 rounded-lg outline-none"
+              >
+                <option value={2} className="text-slate-900">Làm tròn 2 số</option>
+                <option value={3} className="text-slate-900">Làm tròn 3 số</option>
+                <option value={4} className="text-slate-900">Làm tròn 4 số</option>
+              </select>
+            </div>
+
+            <div className="p-3 rounded-xl bg-white/15 font-mono text-sm sm:text-base font-extrabold overflow-x-auto">
+              {equationText}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
+              <div className="p-2.5 rounded-xl bg-white/15">
+                <span className="opacity-80 block text-[11px]">Hệ số xác định (R²):</span>
+                <strong className="text-lg font-mono">{r2.toFixed(4)}</strong>
+                <span className="block text-[10px] opacity-90">{r2 >= 0.99 ? '✓ Độ khớp rất tốt' : r2 >= 0.95 ? 'Đạt mức chấp nhận' : '⚠ Độ phân tán cao'}</span>
+              </div>
+
+              {model === 'qpcr' ? (
+                <div className="p-2.5 rounded-xl bg-white/15">
+                  <span className="opacity-80 block text-[11px]">Hiệu suất qPCR (E%):</span>
+                  <strong className="text-lg font-mono">{qpcrEfficiency.toFixed(1)}%</strong>
+                  <span className="block text-[10px] opacity-90">{qpcrEfficiency >= 90 && qpcrEfficiency <= 110 ? '✓ Chuẩn (90–110%)' : '⚠ Lệch chuẩn hiệu suất'}</span>
+                </div>
+              ) : (
+                <div className="p-2.5 rounded-xl bg-white/15">
+                  <span className="opacity-80 block text-[11px]">Sai số dư chuẩn (SE):</span>
+                  <strong className="text-lg font-mono">{fmt(residualSe)}</strong>
+                  <span className="block text-[10px] opacity-90">Độ lệch quanh đường khớp</span>
+                </div>
+              )}
+
+              <div className="col-span-2 sm:col-span-1 flex flex-col justify-center gap-1.5">
+                <button
+                  onClick={saveCurveToCloud}
+                  className="w-full py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold"
+                >
+                  + Lưu lên Cloud
+                </button>
+                <button
+                  onClick={exportCsv}
+                  className="w-full py-1.5 bg-white/20 hover:bg-white/30 text-white rounded-xl text-xs font-bold"
+                >
+                  Xuất bảng .CSV
+                </button>
               </div>
             </div>
           </div>
         </div>
       </div>
+
+      {/* Lịch sử đường chuẩn đã lưu */}
+      {savedCurves.length > 0 && (
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <h3 className="font-bold text-sm text-slate-900 mb-3">Đường chuẩn đã lưu ({savedCurves.length})</h3>
+          <div className="space-y-2">
+            {savedCurves.map(c => (
+              <div key={c.id} className="flex items-center justify-between p-3 rounded-xl border bg-slate-50 text-xs">
+                <div>
+                  <strong className="text-slate-900 mr-2">{c.title}</strong>
+                  <code className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold mr-2">{c.equation}</code>
+                  <span className="text-slate-600">R² = {c.r2}</span>
+                </div>
+                <button onClick={() => deleteDoc(doc(db, 'calibration_curves', c.id))} className="text-slate-400 hover:text-rose-600">
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

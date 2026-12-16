@@ -30,9 +30,9 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
 
   const toolGroups = [
     { key: 'mol', label: 'Sinh học phân tử', ids: ['nanodrop', 'qpcr', 'plate', 'curve', 'gel'] },
-    { key: 'cell', label: 'Tế bào & Hình ảnh', ids: ['blood', 'culture', 'neubauer', 'colony', 'measurer'] },
+    { key: 'cell', label: 'Tế bào & Hình ảnh', ids: ['blood', 'culture', 'neubauer', 'colony', 'measurer', 'labelling'] },
     { key: 'chem', label: 'Pha chế & Tính toán', ids: ['buffer', 'molarity', 'dilution', 'converter', 'equation'] },
-    { key: 'library', label: 'Thư viện tra cứu', ids: ['amino', 'codon', 'periodic'] },
+    { key: 'library', label: 'Thư viện tra cứu', ids: ['amino', 'codon'] },
     { key: 'manage', label: 'Đếm, Hẹn giờ & Sổ tay', ids: ['counter', 'timer', 'calendar', 'protocols', 'notes'] },
   ];
 
@@ -80,6 +80,7 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
     { id: 'equation', name: 'Công thức & Máy tính', desc: 'Máy tính khoa học & lưu công thức riêng', detail: 'Tạo công thức thí nghiệm tùy biến với nhiều biến số và máy tính biểu thức khoa học trực tiếp.', icon: Calculator, color: 'bg-slate-100 text-slate-700 border-slate-300' },
     { id: 'amino', name: 'Thư viện Axit Amin', desc: 'Tra 20 axit amin, pI & tính MW chuỗi', detail: 'Tra cứu ký hiệu 1-3 chữ, pI, phân cực và tính khối lượng phân tử chuỗi peptide tức thì.', icon: Dna, color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
     { id: 'codon', name: 'Bảng mã Codon', desc: 'Bảng mã di truyền & dịch mã DNA/RNA', detail: 'Tra cứu 64 bộ ba codon và dịch mã trình tự DNA/mRNA 5′→3′ sang chuỗi axit amin theo 3 khung đọc.', icon: Grid, color: 'bg-purple-50 text-purple-700 border-purple-200' },
+{ id: 'labelling', name: 'Gán nhãn đĩa & mẫu', desc: 'Chia vùng đĩa Petri, đĩa 6–96 giếng & hộp mẫu', detail: 'Thiết kế sơ đồ gán nhãn trực quan cho đĩa Petri chia vùng, đĩa nuôi cấy 6-96 giếng, hộp CryoBox và xuất ảnh sơ đồ.', icon: Disc, color: 'bg-orange-50 text-orange-700 border-orange-200' },
   ];
 
   const toolItemsOnly = tools.filter(t => t.id !== 'home');
@@ -280,9 +281,7 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500">Truy cập nhanh</span>
-                    <button onClick={() => setShowMobileAllTools(true)} className="text-xs font-bold text-emerald-700">
-                      onClick={() => setActiveTab('all_tools')}) →
-                    </button>
+                    <button onClick={() => setActiveTab('all_tools')} className="text-xs font-bold text-emerald-700">Xem tất cả ({toolItemsOnly.length}) →</button>
                   </div>
                   <div className="flex gap-2.5 overflow-x-auto pb-1">
                     {['qpcr', 'nanodrop', 'dilution', 'blood', 'neubauer', 'buffer'].map(id => {
@@ -387,6 +386,7 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
      {activeTab === 'equation' && <CustomEquationWorkspace />}
      {activeTab === 'amino' && <AminoAcidWorkspace />}
      {activeTab === 'codon' && <CodonTableWorkspace />}
+{activeTab === 'labelling' && <PlateLabellingWorkspace />}
 {/* TRANG TAB KHO CÔNG CỤ ĐỘC LẬP */}
         {activeTab === 'all_tools' && (
           <div className="space-y-4 mt-2 pb-12">
@@ -565,7 +565,7 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
       </nav>
 
       {/* LINH VẬT CÁO GÓP Ý & HƯỚNG DẪN */}
-      <FoxMascotAssistant user={user} activeTab={activeTab} />
+      <FoxFeedbackWidget activeTab={activeTab} tools={tools} user={user} />
     </div>
   );
 }
@@ -11785,32 +11785,3 @@ function CodonTableWorkspace() {
   );
 }
 
-function FoxMascotAssistant({ user, activeTab }) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <div className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-40">
-      {open && (
-        <div className="mb-2.5 w-64 rounded-2xl bg-white border border-slate-200 shadow-lg p-3.5 text-xs text-slate-700 space-y-1.5">
-          <div className="flex items-center justify-between font-bold text-slate-900">
-            <span>Trợ lý Cáo ZoLab</span>
-            <button onClick={() => setOpen(false)} className="text-slate-400 hover:text-slate-700">
-              ✕
-            </button>
-          </div>
-          <p className="text-slate-500 leading-relaxed">
-            Đang mở tab: <strong className="text-emerald-700">{activeTab}</strong>. {user ? `Xin chào ${user.displayName || 'bạn'}!` : 'Chúc bạn thao tác lab chuẩn xác.'}
-          </p>
-        </div>
-      )}
-      <button
-        type="button"
-        onClick={() => setOpen(prev => !prev)}
-        title="Trợ lý Cáo ZoLab"
-        className="w-12 h-12 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white shadow-md flex items-center justify-center text-lg font-extrabold transition"
-      >
-        🦊
-      </button>
-    </div>
-  );
-}

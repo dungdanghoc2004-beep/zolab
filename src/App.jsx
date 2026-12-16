@@ -7,7 +7,7 @@ import {
   FileText, BookOpen, LogIn, LogOut, Plus, Trash2, Play, Pause,
   RotateCcw, Upload, Home, CheckCircle2, Microscope, AlertTriangle,
   LayoutGrid, TrendingUp, Layers, Beaker, HeartPulse, Sprout,
-Hash, Ruler, CalendarDays, Scale, Search, Settings, ChevronDown
+Hash, Ruler, CalendarDays, Scale, Search, Settings, ChevronDown, ArrowLeftRight, Calculator
 } from 'lucide-react';
 
 export default function App() {
@@ -22,6 +22,7 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
     cell: true,
     chem: false,
     manage: true,
+    library: true,
   });
 
   const toggleSidebarGroup = (groupKey) => {
@@ -31,7 +32,8 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
   const toolGroups = [
     { key: 'mol', label: 'Sinh học phân tử', ids: ['nanodrop', 'qpcr', 'plate', 'curve', 'gel'] },
     { key: 'cell', label: 'Tế bào & Hình ảnh', ids: ['blood', 'culture', 'neubauer', 'colony', 'measurer'] },
-    { key: 'chem', label: 'Pha chế hóa chất', ids: ['buffer', 'molarity', 'dilution'] },
+    { key: 'chem', label: 'Pha chế & Tính toán', ids: ['buffer', 'molarity', 'dilution', 'converter', 'equation'] },
+    { key: 'library', label: 'Thư viện tra cứu', ids: ['amino', 'codon', 'periodic'] },
     { key: 'manage', label: 'Đếm, Hẹn giờ & Sổ tay', ids: ['counter', 'timer', 'calendar', 'protocols', 'notes'] },
   ];
 
@@ -75,6 +77,10 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
     { id: 'calendar', name: 'Lịch thí nghiệm', desc: 'Lập kế hoạch & mốc thời gian theo dõi', detail: 'Lên lịch theo dõi thí nghiệm nhiều ngày, đồng bộ trực tiếp lên Cloud theo tài khoản Google.', icon: CalendarDays, color: 'bg-cyan-50 text-cyan-700 border-cyan-200' },
     { id: 'protocols', name: 'Quy trình (Protocols)', desc: 'Lưu trữ protocol thí nghiệm', detail: 'Lưu trữ các bước quy trình chuẩn trên Cloud để tra cứu nhanh trên cả Máy tính và Điện thoại.', icon: FileText, color: 'bg-violet-50 text-violet-600 border-violet-200' },
     { id: 'notes', name: 'Ghi chú thí nghiệm', desc: 'Sổ tay điện tử đồng bộ Cloud', detail: 'Ghi chép nhật ký thí nghiệm, thông số chạy máy và kết quả quan sát đồng bộ theo tài khoản Google.', icon: BookOpen, color: 'bg-rose-50 text-rose-600 border-rose-200' },
+{ id: 'converter', name: 'Đổi đơn vị & Ly tâm', desc: 'Quy đổi µL, mM, °C và rpm ↔ RCF (×g)', detail: 'Chuyển đổi nhanh các đơn vị nồng độ, thể tích, khối lượng và quy đổi tốc độ máy ly tâm rpm sang RCF.', icon: ArrowLeftRight, color: 'bg-amber-50 text-amber-700 border-amber-200' },
+    { id: 'equation', name: 'Công thức & Máy tính', desc: 'Máy tính khoa học & lưu công thức riêng', detail: 'Tạo công thức thí nghiệm tùy biến với nhiều biến số và máy tính biểu thức khoa học trực tiếp.', icon: Calculator, color: 'bg-slate-100 text-slate-700 border-slate-300' },
+    { id: 'amino', name: 'Thư viện Axit Amin', desc: 'Tra 20 axit amin, pI & tính MW chuỗi', detail: 'Tra cứu ký hiệu 1-3 chữ, pI, phân cực và tính khối lượng phân tử chuỗi peptide tức thì.', icon: Dna, color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+    { id: 'codon', name: 'Bảng mã Codon', desc: 'Bảng mã di truyền & dịch mã DNA/RNA', detail: 'Tra cứu 64 bộ ba codon và dịch mã trình tự DNA/mRNA 5′→3′ sang chuỗi axit amin theo 3 khung đọc.', icon: Grid, color: 'bg-purple-50 text-purple-700 border-purple-200' },
   ];
 
   const toolItemsOnly = tools.filter(t => t.id !== 'home');
@@ -150,7 +156,7 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
               <input
                 value={mobileSearch}
                 onChange={e => setMobileSearch(e.target.value)}
-                placeholder="Tìm PCR, NanoDrop, pha loãng, đếm tế bào..."
+                placeholder="Tìm PCR, NanoDrop, pha loãng, axit amin..."
                 className="w-full pl-9 pr-8 py-2.5 border border-slate-200 rounded-2xl text-xs bg-white outline-none focus:border-emerald-500 shadow-2xs"
               />
               {mobileSearch && (
@@ -163,12 +169,13 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
               )}
             </div>
 
-            {/* Dải thẻ lọc phân nhóm (Filter Pills) */}
+            {/* Dải 5 thẻ lọc phân nhóm (Filter Pills) */}
             <div className="flex gap-1.5 overflow-x-auto pb-0.5 shrink-0 no-scrollbar">
               {[
                 { id: 'all', label: `Tất cả (${toolItemsOnly.length})` },
                 { id: 'bio', label: 'SH Phân tử & Tế bào' },
                 { id: 'chem', label: 'Pha chế & Tính toán' },
+                { id: 'lib', label: 'Thư viện tra cứu' },
                 { id: 'ops', label: 'Đếm, Giờ & Sổ tay' },
               ].map(tab => (
                 <button
@@ -200,8 +207,13 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
                 },
                 {
                   cat: 'chem',
-                  title: 'Pha chế dung dịch & Hóa chất',
-                  ids: ['buffer', 'molarity', 'dilution'],
+                  title: 'Pha chế dung dịch & Tính toán',
+                  ids: ['buffer', 'molarity', 'dilution', 'converter', 'equation'],
+                },
+                {
+                  cat: 'lib',
+                  title: 'Thư viện tra cứu sinh học',
+                  ids: ['amino', 'codon'],
                 },
                 {
                   cat: 'ops',
@@ -543,6 +555,10 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
         {activeTab === 'calendar' && <LabCalendarWorkspace user={user} />}
         {activeTab === 'protocols' && <ProtocolsWorkspace user={user} />}
         {activeTab === 'notes' && <LabNotesWorkspace user={user} />}
+	{activeTab === 'converter' && <UnitConverterWorkspace />}
+     {activeTab === 'equation' && <CustomEquationWorkspace />}
+     {activeTab === 'amino' && <AminoAcidWorkspace />}
+     {activeTab === 'codon' && <CodonTableWorkspace />}
 
         {/* TRANG CÀI ĐẶT & TÀI KHOẢN TRÊN ĐIỆN THOẠI */}
         {activeTab === 'settings' && (
@@ -11111,3 +11127,696 @@ function FoxFeedbackWidget({ activeTab, tools, user }) {
     </div>
   );
 }
+
+/* ==================== 19. CHUYỂN ĐỔI ĐƠN VỊ LAB & LY TÂM (UNIT CONVERTER) ==================== */
+function UnitConverterWorkspace() {
+  const [category, setCategory] = useState('volume'); // 'volume' | 'mass' | 'molar' | 'temp' | 'centrifuge'
+  const [inputVal, setInputVal] = useState('100');
+  const [fromUnit, setFromUnit] = useState('uL');
+  const [toUnit, setToUnit] = useState('mL');
+
+  // State riêng cho quy đổi rpm <-> RCF
+  const [rotorRadius, setRotorRadius] = useState('8.5'); // cm
+  const [rpmVal, setRpmVal] = useState('12000');
+  const [rcfVal, setRcfVal] = useState('13684');
+
+  const unitTables = {
+    volume: {
+      label: 'Thể tích',
+      units: { L: 1, mL: 1e-3, uL: 1e-6, nL: 1e-9, pL: 1e-12 },
+      names: { L: 'Lít (L)', mL: 'Mililít (mL)', uL: 'Microlít (µL)', nL: 'Nanolít (nL)', pL: 'Picolít (pL)' },
+    },
+    mass: {
+      label: 'Khối lượng',
+      units: { kg: 1000, g: 1, mg: 1e-3, ug: 1e-6, ng: 1e-9, pg: 1e-12 },
+      names: { kg: 'Kilôgam (kg)', g: 'Gam (g)', mg: 'Miligam (mg)', ug: 'Microgam (µg)', ng: 'Nanogam (ng)', pg: 'Picogam (pg)' },
+    },
+    molar: {
+      label: 'Nồng độ Mol',
+      units: { M: 1, mM: 1e-3, uM: 1e-6, nM: 1e-9, pM: 1e-12, fM: 1e-15 },
+      names: { M: 'Mol/L (M)', mM: 'Milimol (mM)', uM: 'Micromol (µM)', nM: 'Nanomol (nM)', pM: 'Picomol (pM)', fM: 'Femtomol (fM)' },
+    },
+  };
+
+  const handleCategoryChange = (cat) => {
+    setCategory(cat);
+    if (cat === 'volume') { setFromUnit('uL'); setToUnit('mL'); }
+    if (cat === 'mass') { setFromUnit('mg'); setToUnit('ug'); }
+    if (cat === 'molar') { setFromUnit('mM'); setToUnit('uM'); }
+  };
+
+  const computeConverted = () => {
+    const val = parseFloat(inputVal);
+    if (isNaN(val)) return '—';
+    if (category === 'temp') {
+      if (fromUnit === toUnit) return val.toFixed(2);
+      let celsius = val;
+      if (fromUnit === 'F') celsius = (val - 32) * (5 / 9);
+      if (fromUnit === 'K') celsius = val - 273.15;
+      if (toUnit === 'C') return celsius.toFixed(2);
+      if (toUnit === 'F') return (celsius * 1.8 + 32).toFixed(2);
+      return (celsius + 273.15).toFixed(2);
+    }
+    const table = unitTables[category]?.units;
+    if (!table || !table[fromUnit] || !table[toUnit]) return '—';
+    const result = (val * table[fromUnit]) / table[toUnit];
+    return result >= 0.001 && result < 1e7 ? Number(result.toPrecision(6)).toString() : result.toExponential(3);
+  };
+
+  const updateFromRpm = (newRpm, rad = rotorRadius) => {
+    setRpmVal(newRpm);
+    const r = parseFloat(rad);
+    const rpm = parseFloat(newRpm);
+    if (r > 0 && rpm >= 0) {
+      setRcfVal(Math.round(1.118e-5 * r * rpm * rpm).toString());
+    }
+  };
+
+  const updateFromRcf = (newRcf, rad = rotorRadius) => {
+    setRcfVal(newRcf);
+    const r = parseFloat(rad);
+    const rcf = parseFloat(newRcf);
+    if (r > 0 && rcf >= 0) {
+      setRpmVal(Math.round(Math.sqrt(rcf / (1.118e-5 * r))).toString());
+    }
+  };
+
+  return (
+    <div className="space-y-5 max-w-4xl mx-auto">
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+            <ArrowLeftRight className="text-emerald-600" /> Chuyển đổi đơn vị Lab & Máy ly tâm
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">Quy đổi nhanh bậc độ lớn hóa chất và tốc độ ly tâm rpm ↔ lực ly tâm tương đối RCF (×g).</p>
+        </div>
+
+        {/* Thẻ chọn nhóm đại lượng */}
+        <div className="flex flex-wrap gap-2">
+          {[
+            { id: 'volume', label: 'Thể tích (µL / mL)' },
+            { id: 'mass', label: 'Khối lượng (mg / µg)' },
+            { id: 'molar', label: 'Nồng độ Mol (mM / µM)' },
+            { id: 'temp', label: 'Nhiệt độ (°C / °F / K)' },
+            { id: 'centrifuge', label: 'Ly tâm (rpm ↔ ×g)' },
+          ].map(tab => (
+            <button
+              key={tab.id}
+              onClick={() => {
+                handleCategoryChange(tab.id);
+                if (tab.id === 'temp') { setFromUnit('C'); setToUnit('F'); }
+              }}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition ${
+                category === tab.id
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {category === 'centrifuge' ? (
+          <div className="p-5 rounded-2xl bg-emerald-50/50 border border-emerald-200 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-xs font-bold text-slate-700">Bán kính rotor tối đa r_max (cm):</label>
+              <div className="flex items-center gap-2">
+                {['6.5', '8.5', '11.0', '16.5'].map(preset => (
+                  <button
+                    key={preset}
+                    onClick={() => { setRotorRadius(preset); updateFromRpm(rpmVal, preset); }}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold border ${
+                      rotorRadius === preset ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-600 border-slate-200'
+                    }`}
+                  >
+                    {preset} cm
+                  </button>
+                ))}
+                <input
+                  type="number"
+                  step="0.1"
+                  value={rotorRadius}
+                  onChange={e => { setRotorRadius(e.target.value); updateFromRpm(rpmVal, e.target.value); }}
+                  className="w-20 p-1.5 border border-slate-300 rounded-lg text-xs font-bold text-center bg-white"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-1.5">
+                <label className="text-xs font-bold text-slate-500 uppercase">Tốc độ quay (RPM)</label>
+                <input
+                  type="number"
+                  value={rpmVal}
+                  onChange={e => updateFromRpm(e.target.value)}
+                  className="w-full text-2xl font-extrabold text-slate-900 outline-none font-mono"
+                />
+                <span className="text-[11px] text-slate-400 block">vòng / phút</span>
+              </div>
+
+              <div className="p-4 rounded-xl bg-white border-2 border-emerald-500 space-y-1.5">
+                <label className="text-xs font-bold text-emerald-700 uppercase">Lực ly tâm (RCF / ×g)</label>
+                <input
+                  type="number"
+                  value={rcfVal}
+                  onChange={e => updateFromRcf(e.target.value)}
+                  className="w-full text-2xl font-extrabold text-emerald-700 outline-none font-mono"
+                />
+                <span className="text-[11px] text-slate-400 block">Công thức: RCF = 1.118 × 10⁻⁵ × r × RPM²</span>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-11 gap-3 items-center pt-2">
+            <div className="md:col-span-5 p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+              <label className="text-[11px] font-bold uppercase text-slate-500">Giá trị gốc</label>
+              <input
+                type="number"
+                value={inputVal}
+                onChange={e => setInputVal(e.target.value)}
+                className="w-full text-2xl font-extrabold text-slate-900 bg-transparent outline-none font-mono"
+              />
+              <select
+                value={fromUnit}
+                onChange={e => setFromUnit(e.target.value)}
+                className="w-full p-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800"
+              >
+                {category === 'temp' ? (
+                  <>
+                    <option value="C">Độ C (°C)</option>
+                    <option value="F">Độ F (°F)</option>
+                    <option value="K">Kelvin (K)</option>
+                  </>
+                ) : (
+                  Object.entries(unitTables[category].names).map(([k, label]) => (
+                    <option key={k} value={k}>{label}</option>
+                  ))
+                )}
+              </select>
+            </div>
+
+            <div className="md:col-span-1 flex justify-center">
+              <button
+                onClick={() => { const tmp = fromUnit; setFromUnit(toUnit); setToUnit(tmp); }}
+                title="Đảo chiều đơn vị"
+                className="w-10 h-10 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 flex items-center justify-center transition"
+              >
+                <ArrowLeftRight size={16} />
+              </button>
+            </div>
+
+            <div className="md:col-span-5 p-4 rounded-2xl bg-emerald-50/70 border-2 border-emerald-500 space-y-2">
+              <label className="text-[11px] font-bold uppercase text-emerald-700">Kết quả quy đổi</label>
+              <div className="text-2xl font-extrabold text-emerald-900 font-mono truncate">
+                {computeConverted()}
+              </div>
+              <select
+                value={toUnit}
+                onChange={e => setToUnit(e.target.value)}
+                className="w-full p-2 rounded-xl border border-emerald-200 bg-white text-xs font-bold text-emerald-900"
+              >
+                {category === 'temp' ? (
+                  <>
+                    <option value="C">Độ C (°C)</option>
+                    <option value="F">Độ F (°F)</option>
+                    <option value="K">Kelvin (K)</option>
+                  </>
+                ) : (
+                  Object.entries(unitTables[category].names).map(([k, label]) => (
+                    <option key={k} value={k}>{label}</option>
+                  ))
+                )}
+              </select>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ==================== 20. CÔNG THỨC TÙY CHỈNH & MÁY TÍNH KHOA HỌC ==================== */
+function CustomEquationWorkspace() {
+  const [expr, setExpr] = useState('(25 * 1000) / 450');
+  const [savedFormulas, setSavedFormulas] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('zolab_custom_formulas') || 'null');
+      return saved || [
+        { id: 1, name: 'Mật độ CFU/mL đĩa khuẩn lạc', formula: '(N * D) / V', desc: 'N: số khuẩn lạc, D: hệ số pha loãng, V: thể tích cấy (mL)', vars: { N: 45, D: 1000, V: 0.1 } },
+        { id: 2, name: 'Hiệu suất thu hồi chiết xuất (%)', formula: '(m_thu / m_mau) * 100', desc: 'm_thu: khối lượng cao chiết (g), m_mau: khối lượng mẫu khô (g)', vars: { m_thu: 4.2, m_mau: 50 } },
+        { id: 3, name: 'Nồng độ DNA từ OD260 (ng/µL)', formula: 'OD260 * 50 * DF', desc: 'OD260: độ hấp thụ ở 260nm, DF: hệ số pha loãng', vars: { OD260: 0.42, DF: 10 } },
+      ];
+    } catch (e) {
+      return [];
+    }
+  });
+
+  const [selectedFormulaId, setSelectedFormulaId] = useState(1);
+  const [newName, setNewName] = useState('');
+  const [newFormula, setNewFormula] = useState('');
+  const [newDesc, setNewDesc] = useState('');
+  const [showAddForm, setShowAddForm] = useState(false);
+
+  const safeEvaluate = (rawExpr, varsObj = {}) => {
+    try {
+      let cleaned = rawExpr
+        .replace(/×/g, '*')
+        .replace(/÷/g, '/')
+        .replace(/\^/g, '**')
+        .replace(/sqrt\(/g, 'Math.sqrt(')
+        .replace(/log10\(/g, 'Math.log10(')
+        .replace(/ln\(/g, 'Math.log(');
+
+      const keys = Object.keys(varsObj).sort((a, b) => b.length - a.length);
+      for (const k of keys) {
+        const val = parseFloat(varsObj[k]);
+        if (isNaN(val)) return 'Thiếu biến';
+        cleaned = cleaned.replace(new RegExp(`\\b${k}\\b`, 'g'), `(${val})`);
+      }
+      if (!/^[0-9+\-*/().\sMathsqrtlog]+$/.test(cleaned)) return 'Biểu thức không hợp lệ';
+      // eslint-disable-next-line no-new-func
+      const res = Function(`"use strict"; return (${cleaned})`)();
+      return typeof res === 'number' && isFinite(res) ? Number(res.toPrecision(6)).toString() : 'Lỗi phép tính';
+    } catch (e) {
+      return 'Lỗi cú pháp';
+    }
+  };
+
+  const handleCreateFormula = (e) => {
+    e.preventDefault();
+    if (!newName.trim() || !newFormula.trim()) return;
+    const matches = newFormula.match(/[a-zA-Z_][a-zA-Z0-9_]*/g) || [];
+    const reserved = ['Math', 'sqrt', 'log10', 'ln'];
+    const vars = {};
+    matches.filter(m => !reserved.includes(m)).forEach(v => { vars[v] = 1; });
+
+    const created = {
+      id: Date.now(),
+      name: newName.trim(),
+      formula: newFormula.trim(),
+      desc: newDesc.trim() || 'Công thức tùy chỉnh',
+      vars,
+    };
+    const updated = [created, ...savedFormulas];
+    setSavedFormulas(updated);
+    localStorage.setItem('zolab_custom_formulas', JSON.stringify(updated));
+    setSelectedFormulaId(created.id);
+    setNewName(''); setNewFormula(''); setNewDesc('');
+    setShowAddForm(false);
+  };
+
+  const activeFormula = savedFormulas.find(f => f.id === selectedFormulaId) || savedFormulas[0];
+
+  const updateVarValue = (varKey, val) => {
+    const updated = savedFormulas.map(f =>
+      f.id === activeFormula.id ? { ...f, vars: { ...f.vars, [varKey]: val } } : f
+    );
+    setSavedFormulas(updated);
+    localStorage.setItem('zolab_custom_formulas', JSON.stringify(updated));
+  };
+
+  return (
+    <div className="space-y-5 max-w-5xl mx-auto">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Cột trái: Máy tính biểu thức khoa học nhanh */}
+        <div className="lg:col-span-5 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+          <h3 className="font-bold text-base text-slate-900 flex items-center gap-2">
+            <Calculator className="text-emerald-600" size={18} /> Máy tính khoa học nhanh
+          </h3>
+          <div className="p-3.5 rounded-2xl bg-slate-900 text-white space-y-1">
+            <input
+              value={expr}
+              onChange={e => setExpr(e.target.value)}
+              className="w-full bg-transparent text-xs font-mono text-slate-300 outline-none"
+              placeholder="Nhập biểu thức..."
+            />
+            <div className="text-right text-2xl font-extrabold font-mono text-emerald-400 truncate">
+              = {safeEvaluate(expr)}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-4 gap-1.5 text-xs font-bold">
+            {['7', '8', '9', '/', '4', '5', '6', '*', '1', '2', '3', '-', '0', '.', '(', ')'].map(btn => (
+              <button
+                key={btn}
+                onClick={() => setExpr(prev => prev + btn)}
+                className="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-mono"
+              >
+                {btn}
+              </button>
+            ))}
+            <button onClick={() => setExpr(prev => prev + '+')} className="py-2 rounded-xl bg-emerald-50 text-emerald-700 font-mono">+</button>
+            <button onClick={() => setExpr(prev => prev + 'sqrt(')} className="py-2 rounded-xl bg-emerald-50 text-emerald-700 font-mono">√x</button>
+            <button onClick={() => setExpr(prev => prev + 'log10(')} className="py-2 rounded-xl bg-emerald-50 text-emerald-700 font-mono">log</button>
+            <button onClick={() => setExpr('')} className="py-2 rounded-xl bg-rose-50 text-rose-600">Xóa</button>
+          </div>
+        </div>
+
+        {/* Cột phải: Thư viện công thức tự định nghĩa */}
+        <div className="lg:col-span-7 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="font-bold text-base text-slate-900">Công thức phòng Lab tùy chỉnh</h3>
+              <p className="text-xs text-slate-500">Lưu công thức riêng và nhập thông số biến để tính lặp lại.</p>
+            </div>
+            <button
+              onClick={() => setShowAddForm(!showAddForm)}
+              className="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center gap-1"
+            >
+              <Plus size={14} /> Tạo công thức
+            </button>
+          </div>
+
+          {showAddForm && (
+            <form onSubmit={handleCreateFormula} className="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200 space-y-2.5 text-xs">
+              <input
+                value={newName}
+                onChange={e => setNewName(e.target.value)}
+                placeholder="Tên công thức (VD: Tính nồng độ tế bào/mL)..."
+                className="w-full p-2 rounded-xl border border-slate-200 bg-white font-bold"
+              />
+              <input
+                value={newFormula}
+                onChange={e => setNewFormula(e.target.value)}
+                placeholder="Biểu thức biến số (VD: (so_tb / 4) * 10000 * he_so)..."
+                className="w-full p-2 rounded-xl border border-slate-200 bg-white font-mono"
+              />
+              <input
+                value={newDesc}
+                onChange={e => setNewDesc(e.target.value)}
+                placeholder="Chú thích ý nghĩa các biến..."
+                className="w-full p-2 rounded-xl border border-slate-200 bg-white"
+              />
+              <button type="submit" className="px-4 py-2 bg-emerald-600 text-white rounded-xl font-bold">
+                Lưu công thức mới
+              </button>
+            </form>
+          )}
+
+          {/* Thẻ chọn công thức */}
+          <div className="flex flex-wrap gap-1.5">
+            {savedFormulas.map(f => (
+              <button
+                key={f.id}
+                onClick={() => setSelectedFormulaId(f.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                  activeFormula?.id === f.id
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-500'
+                    : 'bg-slate-50 text-slate-600 border-slate-200'
+                }`}
+              >
+                {f.name}
+              </button>
+            ))}
+          </div>
+
+          {activeFormula && (
+            <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-3">
+              <div className="flex justify-between items-start gap-2">
+                <div>
+                  <h4 className="font-bold text-sm text-slate-900">{activeFormula.name}</h4>
+                  <code className="text-xs font-mono text-emerald-700 font-bold">{activeFormula.formula}</code>
+                  <p className="text-[11px] text-slate-500 mt-0.5">{activeFormula.desc}</p>
+                </div>
+                {savedFormulas.length > 1 && (
+                  <button
+                    onClick={() => {
+                      const next = savedFormulas.filter(item => item.id !== activeFormula.id);
+                      setSavedFormulas(next);
+                      localStorage.setItem('zolab_custom_formulas', JSON.stringify(next));
+                    }}
+                    className="text-slate-400 hover:text-rose-600"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {Object.entries(activeFormula.vars || {}).map(([k, val]) => (
+                  <div key={k} className="bg-white p-2.5 rounded-xl border border-slate-200">
+                    <label className="text-[11px] font-mono font-bold text-slate-500 block">{k}</label>
+                    <input
+                      type="number"
+                      step="any"
+                      value={val}
+                      onChange={e => updateVarValue(k, e.target.value)}
+                      className="w-full font-bold text-sm text-slate-900 outline-none mt-0.5"
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <div className="p-3 rounded-xl bg-emerald-600 text-white flex items-center justify-between">
+                <span className="text-xs font-bold">Kết quả tính toán:</span>
+                <span className="text-lg font-extrabold font-mono">{safeEvaluate(activeFormula.formula, activeFormula.vars)}</span>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ==================== 21. THƯ VIỆN AXIT AMIN & TÍNH MW PEPTIDE ==================== */
+function AminoAcidWorkspace() {
+  const [filterType, setFilterType] = useState('all');
+  const [peptideSeq, setPeptideSeq] = useState('MAVKWLG');
+
+  const aminoAcids = [
+    { c1: 'A', c3: 'Ala', name: 'Alanine', mw: 89.09, pi: 6.00, type: 'nonpolar', label: 'Không phân cực' },
+    { c1: 'R', c3: 'Arg', name: 'Arginine', mw: 174.20, pi: 10.76, type: 'basic', label: 'Kiềm (+)' },
+    { c1: 'N', c3: 'Asn', name: 'Asparagine', mw: 132.12, pi: 5.41, type: 'polar', label: 'Phân cực' },
+    { c1: 'D', c3: 'Asp', name: 'Aspartic acid', mw: 133.10, pi: 2.77, type: 'acidic', label: 'Axit (-)' },
+    { c1: 'C', c3: 'Cys', name: 'Cysteine', mw: 121.16, pi: 5.07, type: 'polar', label: 'Phân cực' },
+    { c1: 'E', c3: 'Glu', name: 'Glutamic acid', mw: 147.13, pi: 3.22, type: 'acidic', label: 'Axit (-)' },
+    { c1: 'Q', c3: 'Gln', name: 'Glutamine', mw: 146.15, pi: 5.65, type: 'polar', label: 'Phân cực' },
+    { c1: 'G', c3: 'Gly', name: 'Glycine', mw: 75.07, pi: 5.97, type: 'nonpolar', label: 'Không phân cực' },
+    { c1: 'H', c3: 'His', name: 'Histidine', mw: 155.16, pi: 7.59, type: 'basic', label: 'Kiềm (+)' },
+    { c1: 'I', c3: 'Ile', name: 'Isoleucine', mw: 131.17, pi: 6.02, type: 'nonpolar', label: 'Không phân cực' },
+    { c1: 'L', c3: 'Leu', name: 'Leucine', mw: 131.17, pi: 5.98, type: 'nonpolar', label: 'Không phân cực' },
+    { c1: 'K', c3: 'Lys', name: 'Lysine', mw: 146.19, pi: 9.74, type: 'basic', label: 'Kiềm (+)' },
+    { c1: 'M', c3: 'Met', name: 'Methionine', mw: 149.21, pi: 5.74, type: 'nonpolar', label: 'Không phân cực' },
+    { c1: 'F', c3: 'Phe', name: 'Phenylalanine', mw: 165.19, pi: 5.48, type: 'aromatic', label: 'Vòng thơm' },
+    { c1: 'P', c3: 'Pro', name: 'Proline', mw: 115.13, pi: 6.30, type: 'nonpolar', label: 'Không phân cực' },
+    { c1: 'S', c3: 'Ser', name: 'Serine', mw: 105.09, pi: 5.68, type: 'polar', label: 'Phân cực' },
+    { c1: 'T', c3: 'Thr', name: 'Threonine', mw: 119.12, pi: 5.60, type: 'polar', label: 'Phân cực' },
+    { c1: 'W', c3: 'Trp', name: 'Tryptophan', mw: 204.23, pi: 5.89, type: 'aromatic', label: 'Vòng thơm' },
+    { c1: 'Y', c3: 'Tyr', name: 'Tyrosine', mw: 181.19, pi: 5.66, type: 'aromatic', label: 'Vòng thơm' },
+    { c1: 'V', c3: 'Val', name: 'Valine', mw: 117.15, pi: 5.96, type: 'nonpolar', label: 'Không phân cực' },
+  ];
+
+  const typeColors = {
+    nonpolar: 'bg-amber-50 text-amber-800 border-amber-200',
+    polar: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    basic: 'bg-sky-50 text-sky-800 border-sky-200',
+    acidic: 'bg-rose-50 text-rose-800 border-rose-200',
+    aromatic: 'bg-purple-50 text-purple-800 border-purple-200',
+  };
+
+  // Tính khối lượng phân tử chuỗi peptide (trừ đi (n - 1) phân tử nước 18.015 Da)
+  const cleanSeq = peptideSeq.toUpperCase().replace(/[^A-Z]/g, '');
+  let totalMw = 0;
+  let validCount = 0;
+  for (const ch of cleanSeq) {
+    const found = aminoAcids.find(a => a.c1 === ch);
+    if (found) {
+      totalMw += found.mw;
+      validCount += 1;
+    }
+  }
+  const peptideMw = validCount > 0 ? totalMw - (validCount - 1) * 18.015 : 0;
+
+  return (
+    <div className="space-y-5 max-w-5xl mx-auto">
+      {/* Máy tính nhanh MW chuỗi Peptide */}
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+        <h2 className="text-xl font-bold text-slate-900">Thư viện 20 Axit Amin & Tính khối lượng Peptide</h2>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-center bg-emerald-50/60 p-4 rounded-2xl border border-emerald-200">
+          <div className="md:col-span-2 space-y-1">
+            <label className="text-xs font-bold text-emerald-900 block">Nhập chuỗi axit amin (mã 1 chữ cái, VD: MAVKWLG):</label>
+            <input
+              value={peptideSeq}
+              onChange={e => setPeptideSeq(e.target.value)}
+              placeholder="Nhập dãy ký tự 1 chữ..."
+              className="w-full p-2.5 rounded-xl border border-emerald-300 bg-white font-mono font-bold uppercase text-sm tracking-wider"
+            />
+          </div>
+          <div className="p-3 rounded-xl bg-white border border-emerald-200 text-right">
+            <span className="text-[11px] text-slate-500 block">Chiều dài: <strong>{validCount} aa</strong></span>
+            <strong className="text-lg font-extrabold text-emerald-700 font-mono">
+              {peptideMw.toFixed(2)} Da ({(peptideMw / 1000).toFixed(3)} kDa)
+            </strong>
+          </div>
+        </div>
+
+        {/* Bộ lọc nhóm tính chất */}
+        <div className="flex flex-wrap gap-1.5 pt-1">
+          {[
+            { id: 'all', label: 'Tất cả (20)' },
+            { id: 'nonpolar', label: 'Không phân cực' },
+            { id: 'polar', label: 'Phân cực' },
+            { id: 'basic', label: 'Kiềm (+)' },
+            { id: 'acidic', label: 'Axit (-)' },
+            { id: 'aromatic', label: 'Vòng thơm' },
+          ].map(f => (
+            <button
+              key={f.id}
+              onClick={() => setFilterType(f.id)}
+              className={`px-3 py-1.5 rounded-full text-xs font-bold transition ${
+                filterType === f.id ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Lưới 20 axit amin */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-3">
+        {aminoAcids
+          .filter(a => filterType === 'all' || a.type === filterType)
+          .map(aa => (
+            <div key={aa.c1} className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="w-9 h-9 rounded-xl bg-slate-900 text-white font-extrabold text-base flex items-center justify-center font-mono">
+                  {aa.c1}
+                </span>
+                <span className="text-xs font-extrabold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-lg border border-emerald-200">
+                  {aa.c3}
+                </span>
+              </div>
+              <div>
+                <strong className="text-sm text-slate-900 block">{aa.name}</strong>
+                <span className={`inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-bold border ${typeColors[aa.type]}`}>
+                  {aa.label}
+                </span>
+              </div>
+              <div className="pt-1.5 border-t border-slate-100 flex justify-between text-[11px] text-slate-500 font-mono">
+                <span>MW: {aa.mw}</span>
+                <span>pI: {aa.pi}</span>
+              </div>
+            </div>
+          ))}
+      </div>
+    </div>
+  );
+}
+
+/* ==================== 22. BẢNG MÃ DI TRUYỀN & DỊCH MÃ (CODON TABLE) ==================== */
+function CodonTableWorkspace() {
+  const [seqInput, setSeqInput] = useState('ATGGCTGTGAAATGGTAA');
+  const [frame, setFrame] = useState(0); // 0, 1, 2
+
+  const codonMap = {
+    UUU: 'Phe (F)', UUC: 'Phe (F)', UUA: 'Leu (L)', UUG: 'Leu (L)',
+    CUU: 'Leu (L)', CUC: 'Leu (L)', CUA: 'Leu (L)', CUG: 'Leu (L)',
+    AUU: 'Ile (I)', AUC: 'Ile (I)', AUA: 'Ile (I)', AUG: 'Met (M) [Start]',
+    GUU: 'Val (V)', GUC: 'Val (V)', GUA: 'Val (V)', GUG: 'Val (V)',
+    UCU: 'Ser (S)', UCC: 'Ser (S)', UCA: 'Ser (S)', UCG: 'Ser (S)',
+    CCU: 'Pro (P)', CCC: 'Pro (P)', CCA: 'Pro (P)', CCG: 'Pro (P)',
+    ACU: 'Thr (T)', ACC: 'Thr (T)', ACA: 'Thr (T)', ACG: 'Thr (T)',
+    GCU: 'Ala (A)', GCC: 'Ala (A)', GCA: 'Ala (A)', GCG: 'Ala (A)',
+    UAU: 'Tyr (Y)', UAC: 'Tyr (Y)', UAA: 'STOP (*)', UAG: 'STOP (*)',
+    CAU: 'His (H)', CAC: 'His (H)', CAA: 'Gln (Q)', CAG: 'Gln (Q)',
+    AAU: 'Asn (N)', AAC: 'Asn (N)', AAA: 'Lys (K)', AAG: 'Lys (K)',
+    GAU: 'Asp (D)', GAC: 'Asp (D)', GAA: 'Glu (E)', GAG: 'Glu (E)',
+    UGU: 'Cys (C)', UGC: 'Cys (C)', UGA: 'STOP (*)', UGG: 'Trp (W)',
+    CGU: 'Arg (R)', CGC: 'Arg (R)', CGA: 'Arg (R)', CGG: 'Arg (R)',
+    AGU: 'Ser (S)', AGC: 'Ser (S)', AGA: 'Arg (R)', AGG: 'Arg (R)',
+    GGU: 'Gly (G)', GGC: 'Gly (G)', GGA: 'Gly (G)', GGG: 'Gly (G)',
+  };
+
+  // Chuyển DNA (T) sang mRNA (U) theo chiều 5' -> 3'
+  const cleanRna = seqInput.toUpperCase().replace(/[^AUGCT]/g, '').replace(/T/g, 'U');
+  const triplets = [];
+  for (let i = frame; i + 3 <= cleanRna.length; i += 3) {
+    const c = cleanRna.slice(i, i + 3);
+    triplets.push({ codon: c, aa: codonMap[c] || '?' });
+  }
+
+  return (
+    <div className="space-y-5 max-w-5xl mx-auto">
+      {/* Khung dịch mã nhanh 5' -> 3' */}
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-xl font-bold text-slate-900">Bảng mã di truyền & Dịch mã DNA / mRNA</h2>
+            <p className="text-xs text-slate-500">Nhập mạch mã hóa DNA hoặc mRNA theo chiều 5′→3′ để dịch mã ngay theo 3 khung đọc.</p>
+          </div>
+          <div className="flex gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-bold">
+            {[0, 1, 2].map(f => (
+              <button
+                key={f}
+                onClick={() => setFrame(f)}
+                className={`px-3 py-1 rounded-lg transition ${frame === f ? 'bg-emerald-600 text-white' : 'text-slate-600'}`}
+              >
+                Khung +{f + 1}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <textarea
+          rows="2"
+          value={seqInput}
+          onChange={e => setSeqInput(e.target.value)}
+          placeholder="Nhập trình tự nucleotide 5' -> 3' (A, T/U, G, C)..."
+          className="w-full p-3 rounded-xl border border-slate-200 font-mono text-sm uppercase bg-slate-50"
+        />
+
+        <div className="flex flex-wrap gap-2">
+          {triplets.map((t, idx) => {
+            const isStart = t.codon === 'AUG';
+            const isStop = t.aa.includes('STOP');
+            return (
+              <div
+                key={idx}
+                className={`px-2.5 py-1.5 rounded-xl border text-center font-mono text-xs ${
+                  isStart
+                    ? 'bg-emerald-600 text-white border-emerald-700 font-bold'
+                    : isStop
+                    ? 'bg-rose-100 text-rose-800 border-rose-300 font-bold'
+                    : 'bg-slate-50 text-slate-800 border-slate-200'
+                }`}
+              >
+                <span className="block text-[10px] opacity-75">{t.codon}</span>
+                <strong>{t.aa.replace(' [Start]', '')}</strong>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Bảng tra 64 bộ ba chuẩn */}
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+        <h3 className="font-bold text-sm text-slate-900">Bảng tra 64 bộ ba Codon chuẩn (mRNA 5′→3′)</h3>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+          {Object.entries(codonMap).map(([codon, aa]) => {
+            const isStart = codon === 'AUG';
+            const isStop = aa.includes('STOP');
+            return (
+              <div
+                key={codon}
+                className={`p-2 rounded-xl border flex items-center justify-between font-mono ${
+                  isStart
+                    ? 'bg-emerald-50 border-emerald-400 text-emerald-900 font-bold'
+                    : isStop
+                    ? 'bg-rose-50 border-rose-200 text-rose-700 font-bold'
+                    : 'bg-slate-50/70 border-slate-200 text-slate-700'
+                }`}
+              >
+                <span className="font-extrabold">{codon}</span>
+                <span className="text-[11px]">{aa}</span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+

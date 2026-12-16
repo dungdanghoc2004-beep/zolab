@@ -14,7 +14,9 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [activeTab, setActiveTab] = useState('home');
   const [mobileSearch, setMobileSearch] = useState('');
-const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio' | 'chem' | 'ops'
+const [mobileToolFilter, setMobileToolFilter] = useState('all');
+  const [heroSlide, setHeroSlide] = useState(0);
+  const [recentProtocols, setRecentProtocols] = useState([]); // 'all' | 'bio' | 'chem' | 'ops'
 
   const [openGroups, setOpenGroups] = useState({
     mol: true,
@@ -262,56 +264,218 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
         </div>
 
         {activeTab === 'home' && (
-          <div className="space-y-5">
-            {/* Thanh tìm kiếm & dải truy cập nhanh dành riêng cho Mobile */}
-            <div className="md:hidden space-y-4">
-              <div className="relative">
-                <Search size={16} className="absolute left-3.5 top-3 text-slate-400" />
-                <input
-                  value={mobileSearch}
-                  onChange={e => setMobileSearch(e.target.value)}
-                  placeholder="Tìm nhanh công cụ thí nghiệm..."
-                  className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-2xl text-xs shadow-xs outline-none focus:border-emerald-500"
-                />
+          <div className="space-y-6">
+            {/* ==================== GIAO DIỆN TRANG CHỦ MOBILE HIỆN ĐẠI ==================== */}
+            <div className="md:hidden space-y-6">
+              {/* 1. Thanh Top Bar tối giản: Nút tìm kiếm + Trạng thái Lab */}
+              <div className="flex items-center justify-between">
+                <button
+                  onClick={() => setActiveTab('all_tools')}
+                  aria-label="Tìm kiếm công cụ"
+                  className="w-11 h-11 rounded-2xl bg-white border border-slate-200/90 shadow-xs flex items-center justify-center text-slate-700 active:scale-95 transition"
+                >
+                  <Search size={19} />
+                </button>
+
+                <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50/90 border border-emerald-200/80">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="text-[11px] font-bold text-emerald-800">
+                    {user ? `Lab của ${(user.displayName || 'bạn').split(' ').pop()}` : 'Chế độ Phòng Lab'}
+                  </span>
+                </div>
               </div>
 
-              {/* Dải lối tắt vuốt ngang trên Mobile */}
-              {!mobileSearch && (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500">Truy cập nhanh</span>
-                    <button onClick={() => setActiveTab('all_tools')} className="text-xs font-bold text-emerald-700">Xem tất cả ({toolItemsOnly.length}) →</button>
-                  </div>
-                  <div className="flex gap-2.5 overflow-x-auto pb-1">
-                    {['qpcr', 'nanodrop', 'dilution', 'blood', 'neubauer', 'buffer'].map(id => {
-                      const item = tools.find(t => t.id === id);
-                      if (!item) return null;
-                      const Icon = item.icon;
-                      return (
-                        <button
-                          key={id}
-                          onClick={() => setActiveTab(id)}
-                          className="min-w-[132px] p-3.5 rounded-2xl bg-white border border-slate-200 shadow-xs text-left shrink-0 active:scale-95 transition"
-                        >
-                          <div className={`w-9 h-9 rounded-xl flex items-center justify-center border mb-2 ${item.color}`}>
-                            <Icon size={18} />
+              {/* 2. Hero Feature Banner Carousel (Vuốt / Bấm chuyển 3 thẻ tính năng) */}
+              <div className="space-y-2.5">
+                {(() => {
+                  const slides = [
+                    {
+                      badge: 'Đồng bộ Cloud',
+                      title: 'Phiên bản Web & Mobile liền mạch',
+                      desc: 'Toàn bộ quy trình, sơ đồ khay và sổ tay tự động đồng bộ.',
+                      action: () => setActiveTab('all_tools'),
+                      icon: LayoutGrid,
+                      gradient: 'from-emerald-600 via-teal-600 to-cyan-700',
+                    },
+                    {
+                      badge: 'AI Vision',
+                      title: 'Đếm khuẩn lạc & Đọc bản Gel AI',
+                      desc: 'Chụp ảnh đĩa Petri hoặc điện di để phân tích tự động.',
+                      action: () => setActiveTab('colony'),
+                      icon: Camera,
+                      gradient: 'from-teal-700 via-emerald-700 to-slate-800',
+                    },
+                    {
+                      badge: '22 Công cụ',
+                      title: 'Trợ lý tính toán chuẩn phòng Lab',
+                      desc: 'Master Mix PCR, NanoDrop, pha đệm & buồng đếm Neubauer.',
+                      action: () => setActiveTab('qpcr'),
+                      icon: Dna,
+                      gradient: 'from-cyan-700 via-teal-600 to-emerald-600',
+                    },
+                  ];
+                  const cur = slides[heroSlide] || slides[0];
+                  const SlideIcon = cur.icon;
+                  return (
+                    <div
+                      onClick={cur.action}
+                      className="relative overflow-hidden rounded-3xl bg-white border border-slate-200/90 shadow-sm p-3.5 flex items-center gap-3.5 active:scale-[0.99] transition cursor-pointer"
+                    >
+                      <div className={`w-24 h-20 rounded-2xl bg-gradient-to-br ${cur.gradient} text-white flex flex-col items-center justify-center shrink-0 shadow-inner relative`}>
+                        <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-white/20 backdrop-blur-xs text-[9px] font-extrabold tracking-wide">
+                          {cur.badge}
+                        </span>
+                        <SlideIcon size={26} className="mt-2 opacity-95" />
+                      </div>
+                      <div className="flex-1 min-w-0 pr-1">
+                        <h3 className="font-extrabold text-sm text-slate-900 leading-snug">{cur.title}</h3>
+                        <p className="text-[11px] text-slate-500 mt-1 line-clamp-2 leading-relaxed">{cur.desc}</p>
+                      </div>
+                      <span className="text-slate-400 font-bold text-base shrink-0">›</span>
+                    </div>
+                  );
+                })()}
+
+                {/* Dấu chấm chuyển slide */}
+                <div className="flex items-center justify-center gap-1.5">
+                  {[0, 1, 2].map(idx => (
+                    <button
+                      key={idx}
+                      onClick={() => setHeroSlide(idx)}
+                      aria-label={`Thẻ ${idx + 1}`}
+                      className={`h-1.5 rounded-full transition-all ${
+                        heroSlide === idx ? 'w-5 bg-emerald-600' : 'w-1.5 bg-slate-300'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              {/* 3. Khu vực Công cụ thường dùng (Vuốt ngang thẻ lớn bo tròn) */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between px-0.5">
+                  <h2 className="text-lg font-extrabold text-slate-900 tracking-tight">Công cụ Lab</h2>
+                  <button
+                    onClick={() => setActiveTab('all_tools')}
+                    className="text-xs font-bold text-emerald-700 hover:text-emerald-800 flex items-center gap-0.5"
+                  >
+                    Tất cả ({toolItemsOnly.length}) <span className="text-sm">›</span>
+                  </button>
+                </div>
+
+                <div className="flex gap-3 overflow-x-auto pb-1.5 -mx-1 px-1">
+                  {[
+                    { id: 'neubauer', label: 'Buồng đếm', bg: 'bg-lime-50/80 border-lime-200/90 text-lime-800', iconCls: 'text-lime-700' },
+                    { id: 'qpcr', label: 'Master Mix', bg: 'bg-emerald-50/80 border-emerald-200/90 text-emerald-900', iconCls: 'text-emerald-700' },
+                    { id: 'nanodrop', label: 'NanoDrop', bg: 'bg-teal-50/80 border-teal-200/90 text-teal-900', iconCls: 'text-teal-700' },
+                    { id: 'gel', label: 'Gel / Blot', bg: 'bg-cyan-50/80 border-cyan-200/90 text-cyan-900', iconCls: 'text-cyan-700' },
+                    { id: 'dilution', label: 'Pha loãng', bg: 'bg-sky-50/80 border-sky-200/90 text-sky-900', iconCls: 'text-sky-700' },
+                    { id: 'colony', label: 'Khuẩn lạc AI', bg: 'bg-amber-50/80 border-amber-200/90 text-amber-900', iconCls: 'text-amber-700' },
+                  ].map(card => {
+                    const toolObj = tools.find(t => t.id === card.id);
+                    if (!toolObj) return null;
+                    const Icon = toolObj.icon;
+                    return (
+                      <button
+                        key={card.id}
+                        onClick={() => setActiveTab(card.id)}
+                        className={`min-w-[138px] p-4 rounded-3xl border ${card.bg} shadow-2xs text-left flex flex-col justify-between gap-4 shrink-0 active:scale-95 transition`}
+                      >
+                        <div className={`w-10 h-10 rounded-2xl bg-white/90 border border-white shadow-2xs flex items-center justify-center ${card.iconCls}`}>
+                          <Icon size={21} />
+                        </div>
+                        <strong className="text-[13px] font-extrabold text-slate-900 block leading-tight">
+                          {card.label}
+                        </strong>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 4. Khu vực Quy trình (Thẻ kẹp hồ sơ Lab Folder đặc trưng ZoLab) */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between px-0.5">
+                  <h2 className="text-lg font-extrabold text-slate-900 tracking-tight">Quy trình (SOPs)</h2>
+                  <button
+                    onClick={() => setActiveTab('protocols')}
+                    className="text-xs font-bold text-emerald-700 hover:text-emerald-800 flex items-center gap-0.5"
+                  >
+                    Mở sổ quy trình <span className="text-sm">›</span>
+                  </button>
+                </div>
+
+                {/* Thiết kế thẻ Folder 2 lớp độc quyền tông Emerald - Teal */}
+                <div
+                  onClick={() => setActiveTab('protocols')}
+                  className="pt-3 cursor-pointer active:scale-[0.99] transition"
+                >
+                  <div className="relative">
+                    {/* Tai kẹp hồ sơ (Folder Tab) phía trên bên trái */}
+                    <div className="w-36 h-4 rounded-t-2xl bg-emerald-700 ml-0.5" />
+                    {/* Thân thẻ hồ sơ chính */}
+                    <div className="-mt-1 rounded-3xl rounded-tl-none bg-gradient-to-br from-emerald-600 via-teal-600 to-emerald-700 text-white p-5 shadow-md border border-emerald-500/40 flex flex-col justify-between min-h-[148px]">
+                      {recentProtocols.length > 0 ? (
+                        <>
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <div className="w-9 h-9 rounded-xl bg-white/15 backdrop-blur-xs flex items-center justify-center shrink-0">
+                                <FileText size={18} />
+                              </div>
+                              <div className="min-w-0">
+                                <h3 className="font-extrabold text-base truncate">{recentProtocols[0].title}</h3>
+                                <p className="text-[11px] text-emerald-100 truncate">
+                                  {recentProtocols[0].description || 'Quy trình thực hành chuẩn phòng Lab'}
+                                </p>
+                              </div>
+                            </div>
                           </div>
-                          <strong className="text-xs text-slate-900 block truncate">{item.name}</strong>
-                        </button>
-                      );
-                    })}
+
+                          <div className="flex items-center justify-between pt-4 mt-2 border-t border-white/15 text-xs">
+                            <span className="font-semibold text-emerald-100">
+                              {(recentProtocols[0].steps || []).filter(s => s.kind !== 'group').length} bước thao tác
+                            </span>
+                            <span className="px-3 py-1 rounded-full bg-white text-emerald-800 font-extrabold text-[11px] shadow-xs">
+                              Chạy quy trình →
+                            </span>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-2xl bg-white/15 backdrop-blur-xs flex items-center justify-center shrink-0">
+                              <FileText size={20} />
+                            </div>
+                            <div>
+                              <h3 className="font-extrabold text-base">Quy trình tách chiết & PCR</h3>
+                              <p className="text-xs text-emerald-100 mt-0.5">
+                                Tạo quy trình từng bước kèm đồng hồ đếm ngược trực tiếp
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between pt-4 mt-2 border-t border-white/15 text-xs">
+                            <span className="text-emerald-100 font-medium">0 quy trình đang mở</span>
+                            <span className="px-3 py-1 rounded-full bg-white text-emerald-800 font-extrabold text-[11px] shadow-xs">
+                              + Tạo hoặc dùng mẫu
+                            </span>
+                          </div>
+                        </>
+                      )}
+                    </div>
                   </div>
                 </div>
-              )}
+              </div>
             </div>
 
+            {/* ==================== GIAO DIỆN TRANG CHỦ DESKTOP (GIỮ NGUYÊN) ==================== */}
             <div className="hidden md:block">
               <h2 className="text-2xl font-bold text-slate-900">Bảng điều khiển phòng Lab</h2>
               <p className="text-sm text-slate-500 mt-1">Di chuột vào từng công cụ để xem trước giao diện bên trong hoặc bấm để mở.</p>
             </div>
 
-            {/* Lưới công cụ (2 cột gọn gàng trên Mobile, 3 cột trên Desktop) */}
-            <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
+            {/* Lưới công cụ chỉ hiện trên Desktop (trên Mobile đã có mục Công cụ Lab & Kho công cụ riêng) */}
+            <div className="hidden md:grid md:grid-cols-2 lg:grid-cols-3 gap-4">
               {filteredMobileTools.map((t, index) => {
                 const Icon = t.icon;
                 const isFirstRow = index < 3;
@@ -320,22 +484,22 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
                   <div key={t.id} className="relative group">
                     <button
                       onClick={() => setActiveTab(t.id)}
-                      className="w-full h-full p-4 md:p-5 rounded-2xl border border-slate-200 text-left transition-all duration-200 hover:shadow-md hover:border-emerald-300 bg-white flex flex-col gap-2.5 md:gap-3 active:scale-[0.98]"
+                      className="w-full h-full p-5 rounded-2xl border border-slate-200 text-left transition-all duration-200 hover:shadow-md hover:border-emerald-300 bg-white flex flex-col gap-3"
                     >
-                      <div className={`w-10 h-10 md:w-11 md:h-11 rounded-xl flex items-center justify-center border ${t.color}`}>
+                      <div className={`w-11 h-11 rounded-xl flex items-center justify-center border ${t.color}`}>
                         <Icon size={20} />
                       </div>
                       <div>
-                        <h3 className="font-bold text-xs md:text-base text-slate-900 group-hover:text-emerald-700 transition-colors leading-snug">
+                        <h3 className="font-bold text-base text-slate-900 group-hover:text-emerald-700 transition-colors leading-snug">
                           {t.name}
                         </h3>
-                        <p className="text-[11px] md:text-xs text-slate-500 mt-1 line-clamp-2">{t.desc}</p>
+                        <p className="text-xs text-slate-500 mt-1 line-clamp-2">{t.desc}</p>
                       </div>
                     </button>
 
-                    {/* Thẻ Hover Preview chỉ hiện trên Desktop */}
+                    {/* Thẻ Hover Preview trên Desktop */}
                     <div
-                      className={`hidden md:block pointer-events-none opacity-0 scale-95 group-hover:opacity-100 group-hover:scale-100 group-hover:translate-y-0 transition-all duration-200 ease-out absolute z-30 left-1/2 -translate-x-1/2 w-72 bg-white rounded-2xl shadow-xl border border-slate-200/90 p-3 ${
+                      className={`pointer-events-none opacity-0 scale-95 group-hover:opacity-100 group-hover:scale-100 group-hover:translate-y-0 transition-all duration-200 ease-out absolute z-30 left-1/2 -translate-x-1/2 w-72 bg-white rounded-2xl shadow-xl border border-slate-200/90 p-3 ${
                         isFirstRow
                           ? 'top-[calc(100%+10px)] -translate-y-2'
                           : 'bottom-[calc(100%+10px)] translate-y-2'
@@ -517,8 +681,8 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
         )}
       </main>
 
-      {/* THANH ĐIỀU HƯỚNG ĐÁY 5 NÚT TRÊN ĐIỆN THOẠI */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 px-2 py-1.5 flex items-center justify-around shadow-[0_-4px_16px_rgba(15,23,42,0.06)]">
+      {/* THANH ĐIỀU HƯỚNG ĐÁY DẠNG VIÊN THUỐC NỔI (FLOATING PILL BAR) TRÊN ĐIỆN THOẠI */}
+      <nav className="md:hidden fixed bottom-3 inset-x-3 z-30 bg-white/90 backdrop-blur-md border border-slate-200/90 rounded-3xl px-2 py-1.5 flex items-center justify-around shadow-[0_8px_28px_rgba(15,23,42,0.10)]">
         {[
           { id: 'home', label: 'Trang chủ', icon: Home },
           { id: 'protocols', label: 'Quy trình', icon: FileText },
@@ -532,11 +696,13 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
             <button
               key={nav.id}
               onClick={() => setActiveTab(nav.id)}
-              className={`flex flex-col items-center justify-center py-1.5 px-3 rounded-2xl transition ${
-                isCurrent ? 'bg-emerald-50 text-emerald-700 font-bold' : 'text-slate-500'
+              className={`flex flex-col items-center justify-center py-1.5 px-3.5 rounded-2xl transition-all ${
+                isCurrent
+                  ? 'bg-emerald-600 text-white font-bold shadow-xs'
+                  : 'text-slate-500 hover:text-slate-800'
               }`}
             >
-              <Icon size={19} className={isCurrent ? 'text-emerald-600' : 'text-slate-400'} />
+              <Icon size={18} className={isCurrent ? 'text-white' : 'text-slate-400'} />
               <span className="text-[10px] mt-0.5">{nav.label}</span>
             </button>
           );

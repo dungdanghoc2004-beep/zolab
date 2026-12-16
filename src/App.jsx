@@ -7,7 +7,7 @@ import {
   FileText, BookOpen, LogIn, LogOut, Plus, Trash2, Play, Pause,
   RotateCcw, Upload, Home, CheckCircle2, Microscope, AlertTriangle,
   LayoutGrid, TrendingUp, Layers, Beaker, HeartPulse, Sprout,
-  Hash, Atom, Ruler, CalendarDays, Scale
+  Hash, Ruler, CalendarDays, Scale
 } from 'lucide-react';
 
 export default function App() {
@@ -44,7 +44,6 @@ export default function App() {
     { id: 'measurer', name: 'Đo kích thước ảnh', desc: 'Đo vòng kháng khuẩn & băng điện di', detail: 'Hiệu chuẩn thước đo (mm/µm) trên ảnh mẫu vật và kéo đường thẳng để đo đường kính/khoảng cách.', icon: Ruler, color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
     { id: 'molarity', name: 'Nồng độ Mol', desc: 'Tính khối lượng chất cần cân', detail: 'Quy đổi khối lượng chất rắn (g/mg) từ khối lượng phân tử MW, nồng độ M/mM/µM và thể tích.', icon: FlaskConical, color: 'bg-orange-50 text-orange-600 border-orange-200' },
     { id: 'dilution', name: 'Pha loãng', desc: 'Công thức C1V1 = C2V2', detail: 'Tính nhanh thể tích dung dịch gốc cần hút và lượng dung môi cần thêm để đạt nồng độ mong muốn.', icon: Droplets, color: 'bg-sky-50 text-sky-600 border-sky-200' },
-    { id: 'periodic', name: 'Bảng tuần hoàn', desc: 'Tra cứu nguyên tử khối & tính MW', detail: 'Tra cứu nhanh nguyên tử khối các nguyên tố hay dùng trong phòng thí nghiệm sinh học & hóa sinh.', icon: Atom, color: 'bg-purple-50 text-purple-600 border-purple-200' },
     { id: 'counter', name: 'Bộ đếm đa mục tiêu', desc: 'Đếm số lượng có đặt ngưỡng giới hạn', detail: 'Tạo nhiều bộ đếm độc lập với giới hạn mục tiêu (Limit) và báo hiệu khi đếm đủ số lượng.', icon: Hash, color: 'bg-indigo-50 text-indigo-600 border-indigo-200' },
     { id: 'timer', name: 'Multi-Timer', desc: 'Đếm ngược đa nhiệm & báo chuông', detail: 'Chạy song song nhiều bộ đếm thời gian cho các bước ủ enzyme, ly tâm, điện di và phát chuông báo.', icon: Timer, color: 'bg-amber-50 text-amber-600 border-amber-200' },
     { id: 'calendar', name: 'Lịch thí nghiệm', desc: 'Lập kế hoạch & mốc thời gian theo dõi', detail: 'Lên lịch theo dõi thí nghiệm nhiều ngày, đồng bộ trực tiếp lên Cloud theo tài khoản Google.', icon: CalendarDays, color: 'bg-cyan-50 text-cyan-700 border-cyan-200' },
@@ -183,7 +182,6 @@ export default function App() {
         {activeTab === 'measurer' && <ImageMeasurerTool />}
         {activeTab === 'molarity' && <MolarityWorkspace user={user} />}
         {activeTab === 'dilution' && <DilutionWorkspace user={user} />}
-        {activeTab === 'periodic' && <PeriodicTableTool />}
         {activeTab === 'counter' && <MultiCounterWorkspace user={user} />}
         {activeTab === 'timer' && <MultiTimerWorkspace />}
         {activeTab === 'calendar' && <LabCalendarWorkspace user={user} />}
@@ -4555,67 +4553,6 @@ function DilutionWorkspace({ user }) {
   );
 }
 
-/* ==================== 13. BẢNG TUẦN HOÀN & TÍNH MW ==================== */
-function PeriodicTableTool() {
-  const elements = [
-    { z: 1, sym: 'H', name: 'Hydrogen', mass: 1.008 },
-    { z: 6, sym: 'C', name: 'Carbon', mass: 12.011 },
-    { z: 7, sym: 'N', name: 'Nitrogen', mass: 14.007 },
-    { z: 8, sym: 'O', name: 'Oxygen', mass: 15.999 },
-    { z: 11, sym: 'Na', name: 'Sodium', mass: 22.990 },
-    { z: 12, sym: 'Mg', name: 'Magnesium', mass: 24.305 },
-    { z: 15, sym: 'P', name: 'Phosphorus', mass: 30.974 },
-    { z: 16, sym: 'S', name: 'Sulfur', mass: 32.06 },
-    { z: 17, sym: 'Cl', name: 'Chlorine', mass: 35.45 },
-    { z: 19, sym: 'K', name: 'Potassium', mass: 39.098 },
-    { z: 20, sym: 'Ca', name: 'Calcium', mass: 40.078 },
-    { z: 26, sym: 'Fe', name: 'Iron', mass: 55.845 },
-  ];
-
-  const [selected, setSelected] = useState([]);
-  const totalMw = selected.reduce((sum, el) => sum + el.mass, 0);
-
-  return (
-    <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm max-w-3xl">
-      <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
-        <h2 className="text-xl font-bold flex items-center gap-2">
-          <Atom className="text-purple-600" /> Tra cứu nguyên tố & Cộng nhanh MW
-        </h2>
-        <div className="flex items-center gap-2">
-          <span className="px-3 py-1.5 bg-purple-100 text-purple-900 rounded-xl text-sm font-bold">
-            Tổng MW: {totalMw.toFixed(3)} g/mol
-          </span>
-          {selected.length > 0 && (
-            <button onClick={() => setSelected([])} className="px-2.5 py-1.5 text-xs bg-slate-100 hover:bg-slate-200 rounded-lg">Xóa</button>
-          )}
-        </div>
-      </div>
-
-      <p className="text-xs text-slate-500 mb-4">Bấm vào từng nguyên tố để cộng dồn khối lượng phân tử (MW) khi cần pha hóa chất:</p>
-
-      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5 mb-4">
-        {elements.map(el => (
-          <button
-            key={el.sym}
-            onClick={() => setSelected([...selected, el])}
-            className="p-3 rounded-xl border border-purple-200 bg-purple-50/50 hover:bg-purple-100 text-left transition"
-          >
-            <span className="text-[10px] text-slate-400 block">{el.z}</span>
-            <strong className="text-lg text-purple-900 block">{el.sym}</strong>
-            <span className="text-[11px] font-mono text-slate-600">{el.mass}</span>
-          </button>
-        ))}
-      </div>
-
-      {selected.length > 0 && (
-        <div className="p-3 bg-slate-50 rounded-xl border text-xs text-slate-600">
-          Đã chọn: <strong>{selected.map(e => e.sym).join(' + ')}</strong>
-        </div>
-      )}
-    </div>
-  );
-}
-
 /* ==================== 14. BỘ ĐẾM ĐA MỤC TIÊU (COUNTER) ==================== */
 function TallyCounterTool() {
   const [counters, setCounters] = useState([
@@ -5861,12 +5798,6 @@ function ToolPreviewMockup({ id }) {
         <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 p-2 rounded text-[10px]">
           <span className="font-semibold text-emerald-800">Vòng vô khuẩn #1</span>
           <strong className="text-emerald-950">18.45 mm</strong>
-        </div>
-      );
-    case 'periodic':
-      return (
-        <div className="grid grid-cols-4 gap-1 text-center text-[10px] font-bold">
-          {['Na', 'Cl', 'Mg', 'K'].map(s => <div key={s} className="bg-purple-100 text-purple-900 py-1 rounded">{s}</div>)}
         </div>
       );
     default:

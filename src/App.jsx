@@ -134,27 +134,27 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
       </header>
 
       {/* Dải 5 thẻ lọc phân nhóm gọn gàng */}
-         <div className="flex flex-wrap gap-1.5">
-           {[
-             { id: 'all', label: `Tất cả (${toolItemsOnly.length})` },
-             { id: 'bio', label: 'SH Phân tử & Tế bào' },
-             { id: 'chem', label: 'Hóa chất & Tính toán' },
-             { id: 'lib', label: 'Thư viện' },
-             { id: 'ops', label: 'Đếm, Giờ & Sổ tay' },
-           ].map(tab => (
-             <button
-               key={tab.id}
-               onClick={() => setMobileToolFilter(tab.id)}
-               className={`px-3 py-1.5 rounded-full text-xs font-bold transition ${
-                 mobileToolFilter === tab.id
-                   ? 'bg-emerald-600 text-white shadow-xs'
-                   : 'bg-white text-slate-600 border border-slate-200'
-               }`}
-             >
-               {tab.label}
-             </button>
-           ))}
-         </div>
+       <div className="flex flex-wrap gap-1.5">
+         {[
+           { id: 'all', label: `Tất cả (${toolItemsOnly.length})` },
+           { id: 'bio', label: 'SH Phân tử & Tế bào' },
+           { id: 'chem', label: 'Hóa chất & Tính toán' },
+           { id: 'lib', label: 'Thư viện' },
+           { id: 'ops', label: 'Đếm, Giờ & Sổ tay' },
+         ].map(tab => (
+           <button
+             key={tab.id}
+             onClick={() => setMobileToolFilter(tab.id)}
+             className={`px-3 py-1.5 rounded-full text-xs font-bold transition ${
+               mobileToolFilter === tab.id
+                 ? 'bg-emerald-600 text-white shadow-xs'
+                 : 'bg-white text-slate-600 border border-slate-200'
+             }`}
+           >
+             {tab.label}
+           </button>
+         ))}
+       </div>
 
             {/* Thanh tìm kiếm */}
             <div className="relative">
@@ -580,8 +580,8 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
         })}
       </nav>
 
-      {/* Linh vật Cáo ZoLab gửi góp ý / báo lỗi ở góc dưới phải */}
-      <FoxFeedbackWidget activeTab={activeTab} tools={tools} user={user} />
+      {/* LINH VẬT CÁO GÓP Ý & HƯỚNG DẪN */}
+      <FoxMascotAssistant user={user} activeTab={activeTab} />
     </div>
   );
 }

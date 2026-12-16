@@ -7,12 +7,15 @@ import {
   FileText, BookOpen, LogIn, LogOut, Plus, Trash2, Play, Pause,
   RotateCcw, Upload, Home, CheckCircle2, Microscope, AlertTriangle,
   LayoutGrid, TrendingUp, Layers, Beaker, HeartPulse, Sprout,
-  Hash, Ruler, CalendarDays, Scale
+Hash, Ruler, CalendarDays, Scale, Search, Settings
 } from 'lucide-react';
 
 export default function App() {
+ export default function App() {
   const [user, setUser] = useState(null);
   const [activeTab, setActiveTab] = useState('home');
+  const [mobileSearch, setMobileSearch] = useState('');
+  const [showMobileAllTools, setShowMobileAllTools] = useState(false);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (currentUser) => setUser(currentUser));
@@ -51,12 +54,113 @@ export default function App() {
     { id: 'notes', name: 'Ghi chú thí nghiệm', desc: 'Sổ tay điện tử đồng bộ Cloud', detail: 'Ghi chép nhật ký thí nghiệm, thông số chạy máy và kết quả quan sát đồng bộ theo tài khoản Google.', icon: BookOpen, color: 'bg-rose-50 text-rose-600 border-rose-200' },
   ];
 
+  const toolItemsOnly = tools.filter(t => t.id !== 'home');
+  const filteredMobileTools = toolItemsOnly.filter(t =>
+    t.name.toLowerCase().includes(mobileSearch.toLowerCase()) ||
+    t.desc.toLowerCase().includes(mobileSearch.toLowerCase())
+  );
+  const currentToolObj = tools.find(t => t.id === activeTab);
+
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row font-sans text-slate-800">
-      {/* Sidebar bên trái */}
-      <aside className="w-full md:w-64 bg-white border-b md:border-r border-slate-200 flex flex-col justify-between shrink-0">
+    <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row font-sans text-slate-800 pb-20 md:pb-0">
+      {/* HEADER GỌN NHẸ TRÊN ĐIỆN THOẠI */}
+      <header className="md:hidden sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-2">
+        <button
+          onClick={() => { setActiveTab('home'); setShowMobileAllTools(false); }}
+          className="flex items-center gap-2.5 text-left"
+        >
+          <img src="/Zolab.png" alt="ZoLab" className="w-8 h-8 rounded-xl object-cover shadow-sm" />
+          <div>
+            <span className="font-extrabold text-base text-slate-900 block leading-none">ZoLab</span>
+            <span className="text-[10px] text-emerald-700 font-semibold">
+              {currentToolObj ? currentToolObj.name : 'Trợ lý phòng thí nghiệm'}
+            </span>
+          </div>
+        </button>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setShowMobileAllTools(!showMobileAllTools)}
+            className="p-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700"
+            title="Tìm công cụ"
+          >
+            <Search size={18} />
+          </button>
+          {user ? (
+            <button onClick={() => setActiveTab('settings')} className="shrink-0">
+              <img src={user.photoURL} alt="avatar" className="w-8 h-8 rounded-full border-2 border-emerald-500" />
+            </button>
+          ) : (
+            <button
+              onClick={handleLogin}
+              className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold shadow-sm"
+            >
+              Đăng nhập
+            </button>
+          )}
+        </div>
+      </header>
+
+      {/* NGĂN KÉO CHỌN TẤT CẢ CÔNG CỤ TRÊN ĐIỆN THOẠI (KHI BẤM TAB CÔNG CỤ HOẶC KÍNH LÚP) */}
+      {showMobileAllTools && (
+        <div className="md:hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex flex-col justify-end">
+          <div className="bg-white rounded-t-3xl p-5 max-h-[82vh] flex flex-col space-y-4 shadow-2xl">
+            <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto" />
+            <div className="flex items-center justify-between">
+              <h3 className="font-extrabold text-base text-slate-900">Tất cả công cụ phòng Lab</h3>
+              <button
+                onClick={() => setShowMobileAllTools(false)}
+                className="px-2.5 py-1 rounded-lg bg-slate-100 text-xs font-bold text-slate-600"
+              >
+                Đóng
+              </button>
+            </div>
+
+            <div className="relative">
+              <Search size={15} className="absolute left-3 top-3 text-slate-400" />
+              <input
+                value={mobileSearch}
+                onChange={e => setMobileSearch(e.target.value)}
+                placeholder="Tìm PCR, NanoDrop, pha loãng, đếm tế bào..."
+                className="w-full pl-9 pr-3 py-2.5 border border-slate-200 rounded-xl text-xs bg-slate-50 outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 overflow-y-auto pb-4">
+              {filteredMobileTools.map(t => {
+                const Icon = t.icon;
+                const isAct = activeTab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    onClick={() => {
+                      setActiveTab(t.id);
+                      setShowMobileAllTools(false);
+                      setMobileSearch('');
+                    }}
+                    className={`p-3 rounded-2xl border text-left flex items-center gap-2.5 transition ${
+                      isAct ? 'border-emerald-600 bg-emerald-50/70' : 'border-slate-200 bg-white'
+                    }`}
+                  >
+                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center border shrink-0 ${t.color}`}>
+                      <Icon size={17} />
+                    </div>
+                    <div className="min-w-0">
+                      <strong className="text-xs text-slate-900 block truncate">{t.name}</strong>
+                      <span className="text-[10px] text-slate-500 block truncate">{t.desc}</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SIDEBAR BÊN TRÁI TRÊN MÁY TÍNH (DESKTOP) */}
+      <aside className="hidden md:flex w-64 bg-white border-r border-slate-200 flex-col justify-between shrink-0">
         <div>
-         <button
+          <button
             onClick={() => setActiveTab('home')}
             title="Về Trang chủ"
             className="w-full p-5 flex items-center gap-3 border-b border-slate-100 text-left hover:bg-slate-50/80 transition-colors cursor-pointer group"
@@ -65,7 +169,7 @@ export default function App() {
             <h1 className="font-extrabold text-xl tracking-tight text-slate-900 group-hover:text-emerald-700 transition-colors">ZoLab</h1>
           </button>
 
-          <nav className="p-3 flex md:flex-col gap-1 overflow-x-auto max-h-[calc(100vh-160px)]">
+          <nav className="p-3 flex flex-col gap-1 overflow-y-auto max-h-[calc(100vh-160px)]">
             {tools.map((t) => {
               const Icon = t.icon;
               const isActive = activeTab === t.id;
@@ -115,16 +219,62 @@ export default function App() {
         </div>
       </aside>
 
-      {/* Nội dung chính */}
-      <main className="flex-1 p-5 md:p-8 max-w-5xl mx-auto w-full">
+      {/* NỘI DUNG CHÍNH */}
+      <main className="flex-1 p-4 md:p-8 max-w-5xl mx-auto w-full">
         {activeTab === 'home' && (
-          <div>
-            <div className="mb-6">
+          <div className="space-y-5">
+            {/* Thanh tìm kiếm & dải truy cập nhanh dành riêng cho Mobile */}
+            <div className="md:hidden space-y-4">
+              <div className="relative">
+                <Search size={16} className="absolute left-3.5 top-3 text-slate-400" />
+                <input
+                  value={mobileSearch}
+                  onChange={e => setMobileSearch(e.target.value)}
+                  placeholder="Tìm nhanh công cụ thí nghiệm..."
+                  className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-2xl text-xs shadow-xs outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              {/* Dải lối tắt vuốt ngang trên Mobile */}
+              {!mobileSearch && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500">Truy cập nhanh</span>
+                    <button onClick={() => setShowMobileAllTools(true)} className="text-xs font-bold text-emerald-700">
+                      Xem tất cả ({toolItemsOnly.length}) →
+                    </button>
+                  </div>
+                  <div className="flex gap-2.5 overflow-x-auto pb-1">
+                    {['qpcr', 'nanodrop', 'dilution', 'blood', 'neubauer', 'buffer'].map(id => {
+                      const item = tools.find(t => t.id === id);
+                      if (!item) return null;
+                      const Icon = item.icon;
+                      return (
+                        <button
+                          key={id}
+                          onClick={() => setActiveTab(id)}
+                          className="min-w-[132px] p-3.5 rounded-2xl bg-white border border-slate-200 shadow-xs text-left shrink-0 active:scale-95 transition"
+                        >
+                          <div className={`w-9 h-9 rounded-xl flex items-center justify-center border mb-2 ${item.color}`}>
+                            <Icon size={18} />
+                          </div>
+                          <strong className="text-xs text-slate-900 block truncate">{item.name}</strong>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="hidden md:block">
               <h2 className="text-2xl font-bold text-slate-900">Bảng điều khiển phòng Lab</h2>
               <p className="text-sm text-slate-500 mt-1">Di chuột vào từng công cụ để xem trước giao diện bên trong hoặc bấm để mở.</p>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {tools.filter(t => t.id !== 'home').map((t, index) => {
+
+            {/* Lưới công cụ (2 cột gọn gàng trên Mobile, 3 cột trên Desktop) */}
+            <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
+              {filteredMobileTools.map((t, index) => {
                 const Icon = t.icon;
                 const isFirstRow = index < 3;
 
@@ -132,18 +282,20 @@ export default function App() {
                   <div key={t.id} className="relative group">
                     <button
                       onClick={() => setActiveTab(t.id)}
-                      className="w-full h-full p-5 rounded-2xl border border-slate-200 text-left transition-all duration-200 hover:shadow-md hover:border-emerald-300 bg-white flex flex-col gap-3"
+                      className="w-full h-full p-4 md:p-5 rounded-2xl border border-slate-200 text-left transition-all duration-200 hover:shadow-md hover:border-emerald-300 bg-white flex flex-col gap-2.5 md:gap-3 active:scale-[0.98]"
                     >
-                      <div className={`w-11 h-11 rounded-xl flex items-center justify-center border ${t.color}`}>
-                        <Icon size={22} />
+                      <div className={`w-10 h-10 md:w-11 md:h-11 rounded-xl flex items-center justify-center border ${t.color}`}>
+                        <Icon size={20} />
                       </div>
                       <div>
-                        <h3 className="font-bold text-slate-900 group-hover:text-emerald-700 transition-colors">{t.name}</h3>
-                        <p className="text-xs text-slate-500 mt-1">{t.desc}</p>
+                        <h3 className="font-bold text-xs md:text-base text-slate-900 group-hover:text-emerald-700 transition-colors leading-snug">
+                          {t.name}
+                        </h3>
+                        <p className="text-[11px] md:text-xs text-slate-500 mt-1 line-clamp-2">{t.desc}</p>
                       </div>
                     </button>
 
-                    {/* Thẻ Hover Preview tự đổi hướng theo hàng */}
+                    {/* Thẻ Hover Preview chỉ hiện trên Desktop */}
                     <div
                       className={`hidden md:block pointer-events-none opacity-0 scale-95 group-hover:opacity-100 group-hover:scale-100 group-hover:translate-y-0 transition-all duration-200 ease-out absolute z-30 left-1/2 -translate-x-1/2 w-72 bg-white rounded-2xl shadow-xl border border-slate-200/90 p-3 ${
                         isFirstRow
@@ -191,9 +343,47 @@ export default function App() {
         {activeTab === 'calendar' && <LabCalendarWorkspace user={user} />}
         {activeTab === 'protocols' && <ProtocolsWorkspace user={user} />}
         {activeTab === 'notes' && <LabNotesWorkspace user={user} />}
+
+        {/* TRANG CÀI ĐẶT & TÀI KHOẢN TRÊN ĐIỆN THOẠI */}
+        {activeTab === 'settings' && (
+          <MobileSettingsWorkspace user={user} handleLogin={handleLogin} handleLogout={handleLogout} />
+        )}
       </main>
 
-{/* Linh vật Cáo ZoLab gửi góp ý / báo lỗi ở góc dưới phải */}
+      {/* THANH ĐIỀU HƯỚNG ĐÁY 5 NÚT TRÊN ĐIỆN THOẠI (MOBILE BOTTOM TAB BAR) */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 px-2 py-1.5 flex items-center justify-around shadow-[0_-4px_16px_rgba(15,23,42,0.06)]">
+        {[
+          { id: 'home', label: 'Trang chủ', icon: Home },
+          { id: 'protocols', label: 'Quy trình', icon: FileText },
+          { id: 'all_tools', label: 'Công cụ', icon: LayoutGrid },
+          { id: 'timer', label: 'Đồng hồ', icon: Timer },
+          { id: 'settings', label: 'Cài đặt', icon: Settings },
+        ].map(nav => {
+          const Icon = nav.icon;
+          const isCurrent = nav.id === 'all_tools' ? showMobileAllTools : activeTab === nav.id && !showMobileAllTools;
+          return (
+            <button
+              key={nav.id}
+              onClick={() => {
+                if (nav.id === 'all_tools') {
+                  setShowMobileAllTools(!showMobileAllTools);
+                } else {
+                  setShowMobileAllTools(false);
+                  setActiveTab(nav.id);
+                }
+              }}
+              className={`flex flex-col items-center justify-center py-1.5 px-3 rounded-2xl transition ${
+                isCurrent ? 'bg-emerald-50 text-emerald-700 font-bold' : 'text-slate-500'
+              }`}
+            >
+              <Icon size={19} className={isCurrent ? 'text-emerald-600' : 'text-slate-400'} />
+              <span className="text-[10px] mt-0.5">{nav.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Linh vật Cáo ZoLab gửi góp ý / báo lỗi ở góc dưới phải */}
       <FoxFeedbackWidget activeTab={activeTab} tools={tools} user={user} />
     </div>
   );
@@ -8114,8 +8304,9 @@ function ProtocolsWorkspace({ user }) {
   // State tạo / chỉnh sửa quy trình
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [allowNegativeTimer, setAllowNegativeTimer] = useState(false);
   const [steps, setSteps] = useState([
-    { id: 1, text: '', minutes: 0, done: false }
+    { id: 1, kind: 'step', text: '', minutes: 0, done: false }
   ]);
   const [reagents, setReagents] = useState([
     { id: 1, name: '', checked: false }
@@ -8126,7 +8317,7 @@ function ProtocolsWorkspace({ user }) {
   const [rawNotes, setRawNotes] = useState('');
   const [isParsing, setIsParsing] = useState(false);
 
-  // Đồng hồ đếm ngược gắn trực tiếp vào từng bước khi chạy
+  // Đồng hồ đếm ngược gắn trực tiếp vào từng bước khi chạy (hỗ trợ đếm âm nếu allowNegativeTimer = true)
   const [activeTimerStepId, setActiveTimerStepId] = useState(null);
   const [timerSecondsLeft, setTimerSecondsLeft] = useState(0);
 
@@ -8143,8 +8334,10 @@ function ProtocolsWorkspace({ user }) {
     if (!activeTimerStepId) return;
     const interval = setInterval(() => {
       setTimerSecondsLeft(prev => {
-        if (prev <= 1) {
+        if (prev === 1) {
           try { new Audio('https://actions.google.com/sounds/v1/alarms/beep_short.ogg').play(); } catch (e) {}
+        }
+        if (prev <= 1 && !allowNegativeTimer) {
           setActiveTimerStepId(null);
           return 0;
         }
@@ -8152,7 +8345,7 @@ function ProtocolsWorkspace({ user }) {
       });
     }, 1000);
     return () => clearInterval(interval);
-  }, [activeTimerStepId]);
+  }, [activeTimerStepId, allowNegativeTimer]);
 
   const startStepTimer = (step) => {
     if (activeTimerStepId === step.id) {
@@ -8164,9 +8357,11 @@ function ProtocolsWorkspace({ user }) {
   };
 
   const formatSec = (s) => {
-    const m = Math.floor(s / 60);
-    const sec = s % 60;
-    return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+    const isNeg = s < 0;
+    const abs = Math.abs(s);
+    const m = Math.floor(abs / 60);
+    const sec = abs % 60;
+    return `${isNeg ? '-' : ''}${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
   };
 
   const loadSampleTemplate = () => {
@@ -8175,10 +8370,12 @@ function ProtocolsWorkspace({ user }) {
     setTitle('Tách chiết RNA tổng số (Trizol / Cột lọc)');
     setDescription('Quy trình tách chiết RNA độ tinh sạch cao phục vụ phản ứng One-step Real-time RT-PCR.');
     setSteps([
-      { id: 1, text: 'Nghiền đồng nhất 30–50 mg mẫu mô trong 500 µL dung dịch ly giải, ủ ở nhiệt độ phòng.', minutes: 5, done: false },
-      { id: 2, text: 'Thêm 100 µL Chloroform, vortex mạnh 15 giây, ủ yên rồi ly tâm 12.000 rpm ở 4°C.', minutes: 15, done: false },
-      { id: 3, text: 'Hút pha nổi trong suốt sang tube mới, thêm Ethanol 70% tỷ lệ 1:1 và nạp lên cột lọc.', minutes: 2, done: false },
-      { id: 4, text: 'Rửa cột 2 lần bằng đệm Wash Buffer, ly tâm khô cột 2 phút và thu hồi RNA bằng 30 µL nước không RNase.', minutes: 3, done: false },
+      { id: 10, kind: 'group', text: 'Giai đoạn 1: Ly giải mô & Tách pha', minutes: 0, done: false },
+      { id: 1, kind: 'step', text: 'Nghiền đồng nhất 30–50 mg mẫu mô trong 500 µL dung dịch ly giải, ủ ở nhiệt độ phòng.', minutes: 5, done: false },
+      { id: 2, kind: 'step', text: 'Thêm 100 µL Chloroform, vortex mạnh 15 giây, ủ yên rồi ly tâm 12.000 rpm ở 4°C.', minutes: 15, done: false },
+      { id: 11, kind: 'group', text: 'Giai đoạn 2: Rửa cột & Thu hồi RNA', minutes: 0, done: false },
+      { id: 3, kind: 'step', text: 'Hút pha nổi trong suốt sang tube mới, thêm Ethanol 70% tỷ lệ 1:1 và nạp lên cột lọc.', minutes: 2, done: false },
+      { id: 4, kind: 'step', text: 'Rửa cột 2 lần bằng đệm Wash Buffer, ly tâm khô cột 2 phút và thu hồi RNA bằng 30 µL nước không RNase.', minutes: 3, done: false },
     ]);
     setReagents([
       { id: 1, name: 'Dung dịch ly giải RNA / Trizol', checked: false },
@@ -8190,7 +8387,7 @@ function ProtocolsWorkspace({ user }) {
 
   const handleAiParseProtocol = async () => {
     const activeKey = (import.meta.env.VITE_GEMINI_API_KEY || localStorage.getItem('zolab_gemini_key') || '').trim();
-    if (!activeKey) return alert('Vui lòng cấu hình Gemini API Key ở mục Đếm khuẩn lạc hoặc biến môi trường trước.');
+    if (!activeKey) return alert('Vui lòng cấu hình Gemini API Key ở mục Cài đặt hoặc Đếm khuẩn lạc trước.');
     if (!rawNotes.trim()) return;
 
     setIsParsing(true);
@@ -8200,7 +8397,7 @@ Trả về DUY NHẤT JSON hợp lệ (không markdown) theo định dạng:
 {
   "title": "Tên quy trình ngắn gọn",
   "description": "Mục tiêu quy trình 1 câu",
-  "steps": [{"text": "Mô tả chi tiết bước 1", "minutes": 5}],
+  "steps": [{"kind": "step", "text": "Mô tả chi tiết bước 1", "minutes": 5}],
   "reagents": ["Hóa chất hoặc dụng cụ 1", "Hóa chất 2"]
 }
 Nếu bước nào không có thời gian chờ/ủ/ly tâm, để "minutes": 0.
@@ -8228,6 +8425,7 @@ ${rawNotes}`;
       setDescription(parsed.description || '');
       setSteps((parsed.steps || []).map((s, i) => ({
         id: Date.now() + i,
+        kind: s.kind === 'group' ? 'group' : 'step',
         text: s.text || '',
         minutes: Number(s.minutes) || 0,
         done: false
@@ -8247,12 +8445,13 @@ ${rawNotes}`;
   };
 
   const handleSaveProtocol = async () => {
-    if (!user) return alert('Bạn hãy đăng nhập Google ở thanh bên trái để lưu quy trình lên Cloud!');
+    if (!user) return alert('Bạn hãy đăng nhập Google để lưu quy trình lên Cloud!');
     if (!title.trim()) return alert('Vui lòng nhập tên quy trình.');
     await addDoc(collection(db, 'protocols_v2'), {
       uid: user.uid,
       title,
       description,
+      allowNegativeTimer,
       steps: steps.filter(s => s.text.trim()),
       reagents: reagents.filter(r => r.name.trim()),
       createdAt: serverTimestamp()
@@ -8265,12 +8464,16 @@ ${rawNotes}`;
     setIsCreating(false);
     setTitle(p.title);
     setDescription(p.description || '');
-    setSteps((p.steps || []).map((s, i) => ({ ...s, id: s.id || i + 1, done: false })));
+    setAllowNegativeTimer(!!p.allowNegativeTimer);
+    setSteps((p.steps || []).map((s, i) => ({ ...s, id: s.id || i + 1, kind: s.kind || 'step', done: false })));
     setReagents((p.reagents || []).map((r, i) => ({ ...r, id: r.id || i + 1, checked: false })));
   };
 
-  const completedSteps = steps.filter(s => s.done).length;
-  const progressPct = steps.length > 0 ? Math.round((completedSteps / steps.length) * 100) : 0;
+  const actionableSteps = steps.filter(s => s.kind !== 'group');
+  const completedSteps = actionableSteps.filter(s => s.done).length;
+  const progressPct = actionableSteps.length > 0 ? Math.round((completedSteps / actionableSteps.length) * 100) : 0;
+
+  let stepCounter = 0;
 
   return (
     <div className="space-y-5 max-w-5xl">
@@ -8280,7 +8483,7 @@ ${rawNotes}`;
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
             <FileText className="text-emerald-600" /> Quy trình thí nghiệm tương tác (SOPs)
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">Thiết kế từng bước có đồng hồ đếm ngược & bảng kiểm vật tư chuẩn bị.</p>
+          <p className="text-xs text-slate-500 mt-0.5">Thiết kế từng bước theo nhóm giai đoạn, chạy đồng hồ đếm ngược & bảng kiểm vật tư.</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -8302,7 +8505,7 @@ ${rawNotes}`;
               setSelectedId(null);
               setTitle('');
               setDescription('');
-              setSteps([{ id: 1, text: '', minutes: 0, done: false }]);
+              setSteps([{ id: 1, kind: 'step', text: '', minutes: 0, done: false }]);
               setReagents([{ id: 1, name: '', checked: false }]);
             }}
             className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-sm transition"
@@ -8323,7 +8526,7 @@ ${rawNotes}`;
             rows="3"
             value={rawNotes}
             onChange={e => setRawNotes(e.target.value)}
-            placeholder="Ví dụ: Lấy 100 µL dịch mẫu cho vào ống Eppendorf, thêm 20 µL Proteinase K, ủ ở 56°C trong 30 phút. Sau đó thêm 200 µL đệm ly giải..."
+            placeholder="Ví dụ: Lấy 100 µL dịch mẫu cho vào ống Eppendorf, thêm 20 µL Proteinase K, ủ ở 56°C trong 30 phút..."
             className="w-full p-3 rounded-xl border border-emerald-200 bg-white text-sm"
           />
           <button
@@ -8336,12 +8539,12 @@ ${rawNotes}`;
         </div>
       )}
 
-      {/* Không gian làm việc 2 cột (Khi đang tạo mới hoặc đang mở 1 quy trình) */}
+      {/* Không gian làm việc 2 cột */}
       {(isCreating || selectedId) ? (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          {/* Cột trái (2/3): Các bước thao tác + Timer từng bước */}
-          <div className="lg:col-span-2 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-            <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          {/* Cột trái (2/3): Các bước thao tác */}
+          <div className="lg:col-span-2 bg-white p-5 md:p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <button
                 onClick={() => { setIsCreating(false); setSelectedId(null); setActiveTimerStepId(null); }}
                 className="text-xs font-semibold text-slate-500 hover:text-emerald-700"
@@ -8350,11 +8553,17 @@ ${rawNotes}`;
               </button>
               <div className="flex items-center gap-2">
                 <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg">
-                  Tiến độ: {completedSteps}/{steps.length} bước ({progressPct}%)
+                  Tiến độ: {completedSteps}/{actionableSteps.length} ({progressPct}%)
                 </span>
+                <button
+                  onClick={() => window.print()}
+                  className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"
+                >
+                  In / PDF
+                </button>
                 {isCreating && (
                   <button onClick={handleSaveProtocol} className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold">
-                    Lưu lên Cloud
+                    Lưu Cloud
                   </button>
                 )}
               </div>
@@ -8371,14 +8580,40 @@ ${rawNotes}`;
               <h3 className="text-lg font-bold text-slate-900">{title}</h3>
             )}
 
-            {/* Thanh tiến độ trực quan */}
             <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
               <div className="h-full bg-emerald-500 transition-all duration-300" style={{ width: `${progressPct}%` }} />
             </div>
 
             <div className="space-y-3 pt-1">
-              {steps.map((step, idx) => {
+              {steps.map((step) => {
+                if (step.kind === 'group') {
+                  return (
+                    <div key={step.id} className="pt-2">
+                      <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-emerald-900 text-white text-xs font-bold">
+                        {isCreating ? (
+                          <input
+                            value={step.text}
+                            onChange={e => setSteps(steps.map(s => s.id === step.id ? { ...s, text: e.target.value } : s))}
+                            placeholder="Tên nhóm giai đoạn (VD: Giai đoạn 1 - Chuẩn bị mẫu)..."
+                            className="bg-transparent outline-none flex-1 text-white placeholder:text-emerald-300"
+                          />
+                        ) : (
+                          <span>{step.text}</span>
+                        )}
+                        {isCreating && (
+                          <button onClick={() => setSteps(steps.filter(s => s.id !== step.id))} className="text-emerald-300 hover:text-white">
+                            <Trash2 size={13} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                }
+
+                stepCounter += 1;
                 const isTiming = activeTimerStepId === step.id;
+                const isOvertime = isTiming && timerSecondsLeft < 0;
+
                 return (
                   <div
                     key={step.id}
@@ -8395,16 +8630,16 @@ ${rawNotes}`;
                       />
                       <div className="flex-1 space-y-2">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Bước {idx + 1}</span>
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Bước {stepCounter}</span>
                           {isCreating ? (
                             <div className="flex items-center gap-1.5 text-xs">
-                              <span className="text-slate-500">Thời gian (phút):</span>
+                              <span className="text-slate-500">Phút:</span>
                               <input
                                 type="number"
                                 step="0.5"
                                 value={step.minutes}
                                 onChange={e => setSteps(steps.map(s => s.id === step.id ? { ...s, minutes: e.target.value } : s))}
-                                className="w-16 p-1 border rounded bg-white text-center font-semibold"
+                                className="w-14 p-1 border rounded bg-white text-center font-semibold"
                               />
                               <button onClick={() => setSteps(steps.filter(s => s.id !== step.id))} className="text-slate-400 hover:text-rose-500 ml-1">
                                 <Trash2 size={14} />
@@ -8415,7 +8650,11 @@ ${rawNotes}`;
                               <button
                                 onClick={() => startStepTimer(step)}
                                 className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold flex items-center gap-1 transition ${
-                                  isTiming ? 'bg-amber-500 text-white animate-pulse' : 'bg-white border border-slate-200 text-slate-700 hover:border-emerald-400'
+                                  isOvertime
+                                    ? 'bg-rose-600 text-white animate-pulse'
+                                    : isTiming
+                                    ? 'bg-amber-500 text-white animate-pulse'
+                                    : 'bg-white border border-slate-200 text-slate-700 hover:border-emerald-400'
                                 }`}
                               >
                                 <Timer size={12} /> {isTiming ? formatSec(timerSecondsLeft) : `${step.minutes} phút`}
@@ -8445,19 +8684,27 @@ ${rawNotes}`;
             </div>
 
             {isCreating && (
-              <button
-                onClick={() => setSteps([...steps, { id: Date.now(), text: '', minutes: 0, done: false }])}
-                className="w-full py-2.5 border-2 border-dashed border-slate-300 hover:border-emerald-400 rounded-xl text-xs font-bold text-slate-600 hover:text-emerald-700 transition"
-              >
-                + Thêm bước thao tác tiếp theo
-              </button>
+              <div className="grid grid-cols-2 gap-2.5 pt-1">
+                <button
+                  onClick={() => setSteps([...steps, { id: Date.now(), kind: 'step', text: '', minutes: 0, done: false }])}
+                  className="py-2.5 border-2 border-dashed border-slate-300 hover:border-emerald-400 rounded-xl text-xs font-bold text-slate-600 hover:text-emerald-700 transition"
+                >
+                  + Thêm bước thao tác
+                </button>
+                <button
+                  onClick={() => setSteps([...steps, { id: Date.now(), kind: 'group', text: 'Giai đoạn mới', minutes: 0, done: false }])}
+                  className="py-2.5 border-2 border-dashed border-emerald-300 hover:border-emerald-500 rounded-xl text-xs font-bold text-emerald-700 bg-emerald-50/40 transition"
+                >
+                  + Thêm nhóm bước (Group)
+                </button>
+              </div>
             )}
           </div>
 
-          {/* Cột phải (1/3): Mô tả & Bảng kiểm Hóa chất / Vật tư */}
+          {/* Cột phải (1/3): Ghi chú, Cài đặt Timer & Bảng kiểm vật tư */}
           <div className="space-y-4">
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Ghi chú & Mục tiêu</h4>
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Ghi chú & Cài đặt</h4>
               {isCreating ? (
                 <textarea
                   rows="3"
@@ -8469,6 +8716,19 @@ ${rawNotes}`;
               ) : (
                 <p className="text-xs text-slate-600 leading-relaxed">{description || 'Không có ghi chú bổ sung.'}</p>
               )}
+
+              <label className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs cursor-pointer">
+                <div>
+                  <span className="font-bold text-slate-800 block">Cho phép đếm âm giờ</span>
+                  <span className="text-[10px] text-slate-400">Tiếp tục đếm quá mốc 00:00 để biết thời gian ủ lố</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={allowNegativeTimer}
+                  onChange={e => setAllowNegativeTimer(e.target.checked)}
+                  className="w-4 h-4 accent-emerald-600"
+                />
+              </label>
             </div>
 
             <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
@@ -8516,7 +8776,7 @@ ${rawNotes}`;
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
           {!user && (
             <div className="p-3 mb-4 bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-xl">
-              Bạn chưa đăng nhập. Hãy đăng nhập Google ở thanh bên trái để lưu và đồng bộ dữ liệu giữa Máy tính và Điện thoại.
+              Bạn chưa đăng nhập. Hãy đăng nhập Google để lưu và đồng bộ dữ liệu giữa Máy tính và Điện thoại.
             </div>
           )}
 
@@ -8550,7 +8810,7 @@ ${rawNotes}`;
                   </div>
                   <div className="flex items-center justify-between pt-2 border-t border-slate-200/70">
                     <span className="text-[11px] text-slate-500 font-medium">
-                      {(p.steps || []).length} bước • {(p.reagents || []).length} vật tư
+                      {(p.steps || []).filter(s => s.kind !== 'group').length} bước • {(p.reagents || []).length} vật tư
                     </span>
                     <button
                       onClick={() => openSavedProtocol(p)}
@@ -8565,6 +8825,79 @@ ${rawNotes}`;
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/* ==================== TRANG CÀI ĐẶT & TÀI KHOẢN MOBILE ==================== */
+function MobileSettingsWorkspace({ user, handleLogin, handleLogout }) {
+  const [apiKey, setApiKey] = useState(() => localStorage.getItem('zolab_gemini_key') || '');
+  const [savedNotice, setSavedNotice] = useState(false);
+
+  const saveKey = (e) => {
+    e.preventDefault();
+    localStorage.setItem('zolab_gemini_key', apiKey.trim());
+    setSavedNotice(true);
+    setTimeout(() => setSavedNotice(false), 2000);
+  };
+
+  return (
+    <div className="space-y-4 max-w-xl mx-auto">
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+        <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+          <Settings className="text-emerald-600" /> Tài khoản & Đồng bộ Cloud
+        </h2>
+
+        {user ? (
+          <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <img src={user.photoURL} alt="avatar" className="w-11 h-11 rounded-full border-2 border-emerald-500" />
+              <div className="min-w-0">
+                <strong className="text-sm text-slate-900 block truncate">{user.displayName}</strong>
+                <span className="text-xs text-slate-500 block truncate">{user.email}</span>
+                <span className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1 mt-0.5">
+                  <CheckCircle2 size={11} /> Đang đồng bộ giữa iPhone & MacBook
+                </span>
+              </div>
+            </div>
+            <button
+              onClick={handleLogout}
+              className="px-3 py-2 rounded-xl bg-white border border-rose-200 text-rose-600 text-xs font-bold shrink-0"
+            >
+              Đăng xuất
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <p className="text-xs text-slate-600">
+              Đăng nhập bằng Google để đồng bộ toàn bộ Quy trình, Sổ tay ghi chú, Lịch thí nghiệm và Sơ đồ khay giữa Máy tính và Điện thoại.
+            </p>
+            <button
+              onClick={handleLogin}
+              className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 shadow-sm"
+            >
+              <LogIn size={16} /> Đăng nhập với Google
+            </button>
+          </div>
+        )}
+      </div>
+
+      <form onSubmit={saveKey} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+        <h3 className="font-bold text-sm text-slate-900">Cấu hình Gemini AI cá nhân (Tùy chọn)</h3>
+        <p className="text-xs text-slate-500">
+          Nếu chưa cấu hình biến môi trường trên máy chủ, bạn có thể dán trực tiếp API Key tại đây để kích hoạt tính năng đếm khuẩn lạc AI, đọc gel AI và bóc tách công thức.
+        </p>
+        <input
+          type="password"
+          value={apiKey}
+          onChange={e => setApiKey(e.target.value)}
+          placeholder="AIzaSy..."
+          className="w-full p-2.5 border rounded-xl text-xs font-mono"
+        />
+        <button type="submit" className="w-full py-2.5 bg-slate-900 text-white rounded-xl text-xs font-bold">
+          {savedNotice ? '✓ Đã lưu cấu hình' : 'Lưu API Key trên thiết bị này'}
+        </button>
+      </form>
     </div>
   );
 }
@@ -9982,7 +10315,7 @@ function FoxFeedbackWidget({ activeTab, tools, user }) {
   };
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end">
+    <div className="fixed bottom-20 md:bottom-5 right-4 md:right-5 z-50 flex flex-col items-end">
       {/* Hộp thoại bật lên khi bấm vào chú cáo */}
       {isOpen && (
         <div className={`mb-3 ${adminView && isAdmin ? 'w-96' : 'w-80'} bg-white rounded-2xl border border-slate-200 shadow-2xl p-4 space-y-3 transition-all`}>

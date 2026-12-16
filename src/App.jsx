@@ -11785,3 +11785,32 @@ function CodonTableWorkspace() {
   );
 }
 
+function FoxMascotAssistant({ user, activeTab }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-40">
+      {open && (
+        <div className="mb-2.5 w-64 rounded-2xl bg-white border border-slate-200 shadow-lg p-3.5 text-xs text-slate-700 space-y-1.5">
+          <div className="flex items-center justify-between font-bold text-slate-900">
+            <span>Trợ lý Cáo ZoLab</span>
+            <button onClick={() => setOpen(false)} className="text-slate-400 hover:text-slate-700">
+              ✕
+            </button>
+          </div>
+          <p className="text-slate-500 leading-relaxed">
+            Đang mở tab: <strong className="text-emerald-700">{activeTab}</strong>. {user ? `Xin chào ${user.displayName || 'bạn'}!` : 'Chúc bạn thao tác lab chuẩn xác.'}
+          </p>
+        </div>
+      )}
+      <button
+        type="button"
+        onClick={() => setOpen(prev => !prev)}
+        title="Trợ lý Cáo ZoLab"
+        className="w-12 h-12 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white shadow-md flex items-center justify-center text-lg font-extrabold transition"
+      >
+        🦊
+      </button>
+    </div>
+  );
+}

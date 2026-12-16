@@ -173,7 +173,7 @@ export default function App() {
         {activeTab === 'qpcr' && <QpcrTool />}
         {activeTab === 'plate' && <PlateLabellingTool />}
         {activeTab === 'curve' && <CalibrationCurveWorkspace user={user} />}
-        {activeTab === 'gel' && <GelLadderTool />}
+        {activeTab === 'gel' && <GelLadderWorkspace user={user} />}
         {activeTab === 'buffer' && <BufferRecipeWorkspace user={user} />}
         {activeTab === 'blood' && <BloodCellWorkspace user={user} />}
         {activeTab === 'culture' && <CellCultureWorkspace user={user} />}
@@ -1221,65 +1221,818 @@ function CalibrationCurveWorkspace({ user }) {
   );
 }
 
-/* ==================== 4. GEL AGAROSE & THANG CHUẨN DNA ==================== */
-function GelLadderTool() {
+/* ==================== TRẠM PHÂN TÍCH GEL / BLOT & THANG CHUẨN (GEL STUDIO) ==================== */
+function GelLadderWorkspace({ user }) {
+  const ladderLibrary = {
+    DNA: [
+      { id: '100bp', name: '100 bp DNA Ladder (NEB / Thermo)', unit: 'bp', bands: [1500, 1000, 900, 800, 700, 600, 500, 400, 300, 200, 100] },
+      { id: '1kb', name: '1 kb DNA Ladder (10000–250 bp)', unit: 'bp', bands: [10000, 8000, 6000, 5000, 4000, 3000, 2500, 2000, 1500, 1000, 750, 500, 250] },
+      { id: '1kbplus', name: '1 kb Plus DNA Ladder', unit: 'bp', bands: [10000, 8000, 6000, 5000, 4000, 3000, 2000, 1500, 1200, 1000, 900, 800, 700, 600, 500, 400, 300, 200, 100] },
+      { id: '50bp', name: '50 bp DNA Ladder', unit: 'bp', bands: [1350, 916, 766, 700, 650, 600, 550, 500, 450, 400, 350, 300, 250, 200, 150, 100, 50] },
+    ],
+    RNA: [
+      { id: 'riboruler_hr', name: 'RiboRuler High Range RNA Ladder', unit: 'nt', bands: [6000, 4000, 3000, 2000, 1500, 1000, 500, 200] },
+      { id: 'ssrna_low', name: 'Low Range ssRNA Ladder', unit: 'nt', bands: [1000, 500, 300, 150, 80, 50] },
+      { id: 'dsrna', name: 'dsRNA Ladder (NEB)', unit: 'bp', bands: [500, 300, 150, 80, 50, 30, 21] },
+    ],
+    Protein: [
+      { id: 'protein_dual', name: 'Precision Plus Protein Dual Color', unit: 'kDa', bands: [250, 150, 100, 75, 50, 37, 25, 20, 15, 10] },
+      { id: 'protein_all', name: 'Prestained Protein Ladder (10–180 kDa)', unit: 'kDa', bands: [180, 130, 100, 70, 55, 40, 35, 25, 15, 10] },
+    ]
+  };
+
+  const [workspaceTab, setWorkspaceTab] = useState('analyzer'); // 'analyzer' | 'recipe'
+
+  // State Ảnh Gel & Bộ lọc hiển thị
+  const [imageSrc, setImageSrc] = useState(null);
+  const [imageBase64, setImageBase64] = useState(null);
+  const [imageMime, setImageMime] = useState('image/jpeg');
+  const [brightness, setBrightness] = useState(100);
+  const [contrast, setContrast] = useState(110);
+  const [invertColors, setInvertColors] = useState(false);
+  const [rotation, setRotation] = useState(0);
+
+  // State Giếng điện di (Lanes)
+  const [laneCountInput, setLaneCountInput] = useState(6);
+  const [lanes, setLanes] = useState([
+    { id: 1, name: 'M', xPct: 16 },
+    { id: 2, name: 'Mẫu 1', xPct: 30 },
+    { id: 3, name: 'Mẫu 2', xPct: 44 },
+    { id: 4, name: 'Mẫu 3', xPct: 58 },
+    { id: 5, name: 'ĐC (+)', xPct: 72 },
+    { id: 6, name: 'NTC', xPct: 86 },
+  ]);
+  const [showLanes, setShowLanes] = useState(true);
+
+  // State Thang chuẩn & Chấm đo kích thước băng (Calibration & Band Sizing)
+  const [ladderCategory, setLadderCategory] = useState('DNA');
+  const [selectedLadderId, setSelectedLadderId] = useState('100bp');
+  const [clickMode, setClickMode] = useState('sample'); // 'ladder' | 'sample' | 'note'
+  const [activeLadderSize, setActiveLadderSize] = useState(500);
+  const [noteInput, setNoteInput] = useState('Băng đích');
+  const [ladderMarks, setLadderMarks] = useState([]); // { id, xPct, yPct, size }
+  const [sampleMarks, setSampleMarks] = useState([]); // { id, xPct, yPct, laneName }
+  const [annotations, setAnnotations] = useState([]); // { id, xPct, yPct, text }
+
+  // State AI & Lưu trữ
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [aiReport, setAiReport] = useState('');
+  const [gelTitle, setGelTitle] = useState('Bản gel PCR #01');
+  const [savedGels, setSavedGels] = useState([]);
+
+  // State Pha bản Gel Agarose
   const [gelPercent, setGelPercent] = useState('1.5');
   const [bufferVol, setBufferVol] = useState('50');
-  const [ladderType, setLadderType] = useState('100bp');
+  const [bufferType, setBufferType] = useState('1X TAE');
+
+  const imgRef = useRef(null);
+
+  useEffect(() => {
+    if (!user) { setSavedGels([]); return; }
+    const q = query(collection(db, 'gel_analyses'), where('uid', '==', user.uid));
+    return onSnapshot(q, snap => {
+      setSavedGels(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    });
+  }, [user]);
+
+  const activeLadder = (ladderLibrary[ladderCategory] || ladderLibrary.DNA).find(l => l.id === selectedLadderId)
+    || ladderLibrary[ladderCategory][0];
+
+  const handleCategoryChange = (cat) => {
+    setLadderCategory(cat);
+    const first = ladderLibrary[cat][0];
+    setSelectedLadderId(first.id);
+    setActiveLadderSize(first.bands[Math.floor(first.bands.length / 2)]);
+    setLadderMarks([]);
+  };
+
+  const handleLadderSelect = (id) => {
+    setSelectedLadderId(id);
+    const found = ladderLibrary[ladderCategory].find(l => l.id === id);
+    if (found) setActiveLadderSize(found.bands[Math.floor(found.bands.length / 2)]);
+    setLadderMarks([]);
+  };
+
+  const processUpload = (file) => {
+    if (!file) return;
+    setImageSrc(URL.createObjectURL(file));
+    setImageMime(file.type || 'image/jpeg');
+    setLadderMarks([]);
+    setSampleMarks([]);
+    setAnnotations([]);
+    setAiReport('');
+
+    const reader = new FileReader();
+    reader.onloadend = () => setImageBase64(reader.result.split(',')[1]);
+    reader.readAsDataURL(file);
+  };
+
+  // Tạo ảnh Gel điện di mẫu bằng Canvas để thử nghiệm ngay
+  const loadDemoGel = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 640;
+    canvas.height = 460;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#090d16';
+    ctx.fillRect(0, 0, 640, 460);
+
+    // Khung bản thạch Agarose
+    ctx.fillStyle = '#1c1917';
+    ctx.fillRect(70, 40, 500, 380);
+    ctx.strokeStyle = '#44403c';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(70, 40, 500, 380);
+
+    // Vẽ 6 giếng nạp mẫu phía trên
+    const laneXs = [130, 205, 280, 355, 430, 505];
+    laneXs.forEach(lx => {
+      ctx.fillStyle = '#0c0a09';
+      ctx.fillRect(lx - 18, 58, 36, 12);
+      ctx.strokeStyle = '#78716c';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(lx - 18, 58, 36, 12);
+    });
+
+    const drawBand = (x, y, intensity = 1) => {
+      const grad = ctx.createRadialGradient(x, y, 2, x, y, 22);
+      grad.addColorStop(0, `rgba(251, 146, 60, ${intensity})`);
+      grad.addColorStop(0.5, `rgba(234, 88, 12, ${intensity * 0.65})`);
+      grad.addColorStop(1, 'rgba(234, 88, 12, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(x - 20, y - 6, 40, 12);
+    };
+
+    // Giếng 1: Thang chuẩn 100bp
+    [110, 135, 160, 185, 212, 240, 270, 305, 345, 385].forEach((y, i) => {
+      drawBand(laneXs[0], y, i === 4 ? 1 : 0.75);
+    });
+
+    // Giếng 2: Mẫu 1 (băng 500 bp)
+    drawBand(laneXs[1], 240, 0.95);
+    // Giếng 3: Mẫu 2 (2 băng 700 bp & 300 bp)
+    drawBand(laneXs[2], 185, 0.85);
+    drawBand(laneXs[2], 305, 0.9);
+    // Giếng 4: Mẫu 3 (băng 500 bp)
+    drawBand(laneXs[3], 240, 0.95);
+    // Giếng 5: Đối chứng dương (băng 500 bp sáng rõ)
+    drawBand(laneXs[4], 240, 1);
+    // Giếng 6: NTC (chỉ có primer dimer mờ dưới đáy)
+    drawBand(laneXs[5], 402, 0.35);
+
+    const url = canvas.toDataURL('image/png');
+    setImageSrc(url);
+    setImageMime('image/png');
+    setImageBase64(url.split(',')[1]);
+    setGelTitle('Gel PCR 1.5% Agarose (Demo)');
+    setLadderMarks([]);
+    setSampleMarks([]);
+    setAnnotations([]);
+    setAiReport('Đã nạp bản gel mẫu. Chọn chế độ "Chấm thang chuẩn" để đánh dấu vài vạch ở giếng M, sau đó chuyển sang "Chấm băng mẫu" để đo kích thước bp.');
+  };
+
+  const generateLanes = () => {
+    const count = Math.min(16, Math.max(1, Number(laneCountInput) || 4));
+    const next = Array.from({ length: count }).map((_, i) => ({
+      id: Date.now() + i,
+      name: i === 0 ? 'M' : `Giếng ${i}`,
+      xPct: Number((12 + (i * 76) / Math.max(1, count - 1)).toFixed(1))
+    }));
+    setLanes(next);
+    setShowLanes(true);
+  };
+
+  const findNearestLaneName = (xPct) => {
+    if (!lanes.length) return 'Mẫu';
+    const nearest = lanes.reduce((best, cur) =>
+      Math.abs(cur.xPct - xPct) < Math.abs(best.xPct - xPct) ? cur : best
+    , lanes[0]);
+    return nearest.name;
+  };
+
+  const handleImageClick = (e) => {
+    const rect = imgRef.current.getBoundingClientRect();
+    const xPct = ((e.clientX - rect.left) / rect.width) * 100;
+    const yPct = ((e.clientY - rect.top) / rect.height) * 100;
+
+    if (clickMode === 'ladder') {
+      const next = [
+        ...ladderMarks.filter(m => m.size !== Number(activeLadderSize)),
+        { id: Date.now(), xPct, yPct, size: Number(activeLadderSize) }
+      ];
+      setLadderMarks(next);
+      // Tự động nhảy sang vạch thang chuẩn kế tiếp cho tiện bấm liên tục
+      const curIdx = activeLadder.bands.indexOf(Number(activeLadderSize));
+      if (curIdx !== -1 && curIdx + 1 < activeLadder.bands.length) {
+        setActiveLadderSize(activeLadder.bands[curIdx + 1]);
+      }
+    } else if (clickMode === 'sample') {
+      setSampleMarks([
+        ...sampleMarks,
+        { id: Date.now(), xPct, yPct, laneName: findNearestLaneName(xPct) }
+      ]);
+    } else if (clickMode === 'note') {
+      if (!noteInput.trim()) return;
+      setAnnotations([
+        ...annotations,
+        { id: Date.now(), xPct, yPct, text: noteInput.trim() }
+      ]);
+    }
+  };
+
+  // Nội suy kích thước băng điện di từ các điểm đã chấm trên giếng Marker: log10(Size) = a * yPct + b
+  const estimateBandSize = (yPct) => {
+    const valid = ladderMarks.filter(m => m.size > 0);
+    if (valid.length < 2) return null;
+    const n = valid.length;
+    const sumY = valid.reduce((a, b) => a + b.yPct, 0);
+    const sumLogS = valid.reduce((a, b) => a + Math.log10(b.size), 0);
+    const sumYLogS = valid.reduce((a, b) => a + b.yPct * Math.log10(b.size), 0);
+    const sumY2 = valid.reduce((a, b) => a + b.yPct * b.yPct, 0);
+    const denom = n * sumY2 - sumY * sumY;
+    if (denom === 0) return null;
+    const slope = (n * sumYLogS - sumY * sumLogS) / denom;
+    const intercept = (sumLogS - slope * sumY) / n;
+    const est = Math.pow(10, slope * yPct + intercept);
+    return isFinite(est) && est > 0 ? Math.round(est) : null;
+  };
+
+  const runAiGelAnalysis = async () => {
+    if (!imageBase64) return;
+    const activeKey = (import.meta.env.VITE_GEMINI_API_KEY || localStorage.getItem('zolab_gemini_key') || '').trim();
+    if (!activeKey) return alert('Vui lòng cấu hình Gemini API Key ở mục Đếm khuẩn lạc hoặc biến môi trường trước.');
+
+    setIsAnalyzing(true);
+    setAiReport('AI đang quét các giếng điện di và đối chiếu kích thước với thang chuẩn...');
+
+    try {
+      const prompt = `Bạn là chuyên viên sinh học phân tử. Hãy phân tích ảnh điện di gel / blot này (giả định thang chuẩn thuộc nhóm ${activeLadder.name}).
+Hãy liệt kê ngắn gọn bằng tiếng Việt:
+1. Số lượng giếng nhìn thấy và vị trí giếng thang chuẩn (Marker).
+2. Kích thước ước tính (${activeLadder.unit}) của các băng sáng chính trong từng giếng mẫu.
+3. Nhận xét chất lượng bản gel (độ sắc nét, hiện tượng kéo vệt smear hoặc primer dimer nếu có).`;
+
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${activeKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{
+              parts: [
+                { text: prompt },
+                { inline_data: { mime_type: imageMime, data: imageBase64 } }
+              ]
+            }],
+            generationConfig: { temperature: 0.2 }
+          })
+        }
+      );
+      const data = await res.json();
+      if (data.error) throw new Error(data.error.message);
+      setAiReport(data.candidates?.[0]?.content?.parts?.[0]?.text || 'Không nhận được phản hồi từ AI.');
+    } catch (err) {
+      setAiReport('Lỗi phân tích AI: ' + err.message);
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  // Xuất ảnh bản gel kèm nhãn giếng & kích thước băng ra file PNG
+  const exportAnnotatedPng = () => {
+    if (!imgRef.current) return;
+    const img = imgRef.current;
+    const canvas = document.createElement('canvas');
+    const w = img.naturalWidth || 800;
+    const h = img.naturalHeight || 600;
+    const topPad = 48;
+    canvas.width = w;
+    canvas.height = h + topPad;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.filter = `brightness(${brightness}%) contrast(${contrast}%) ${invertColors ? 'invert(100%)' : ''}`;
+    ctx.drawImage(img, 0, topPad, w, h);
+    ctx.filter = 'none';
+
+    // Vẽ tên từng giếng ở dải trắng phía trên ảnh
+    if (showLanes) {
+      ctx.fillStyle = '#0f172a';
+      ctx.font = `bold ${Math.max(14, Math.round(w / 38))}px sans-serif`;
+      ctx.textAlign = 'center';
+      lanes.forEach(l => {
+        ctx.fillText(l.name, (l.xPct / 100) * w, topPad - 14);
+      });
+    }
+
+    // Vẽ kích thước các băng mẫu đã đo
+    sampleMarks.forEach(m => {
+      const sz = estimateBandSize(m.yPct);
+      const px = (m.xPct / 100) * w;
+      const py = topPad + (m.yPct / 100) * h;
+      ctx.fillStyle = '#10b981';
+      ctx.beginPath();
+      ctx.arc(px, py, 6, 0, Math.PI * 2);
+      ctx.fill();
+      if (sz) {
+        ctx.fillStyle = '#fef08a';
+        ctx.font = `bold ${Math.max(12, Math.round(w / 45))}px monospace`;
+        ctx.fillText(`${sz} ${activeLadder.unit}`, px + 36, py + 4);
+      }
+    });
+
+    const link = document.createElement('a');
+    link.download = `${gelTitle.replace(/\s+/g, '_')}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  };
+
+  const saveGelResult = async () => {
+    if (!user) return alert('Hãy đăng nhập Google ở thanh bên trái để lưu kết quả điện di lên Cloud!');
+    const bandSummary = sampleMarks.map(m => {
+      const sz = estimateBandSize(m.yPct);
+      return `${m.laneName}: ${sz ? sz + ' ' + activeLadder.unit : 'Chưa hiệu chuẩn'}`;
+    }).join(' | ');
+
+    await addDoc(collection(db, 'gel_analyses'), {
+      uid: user.uid,
+      title: gelTitle,
+      ladder: activeLadder.name,
+      summary: bandSummary || aiReport.slice(0, 120) || 'Đã lưu cấu hình giếng điện di',
+      createdAt: serverTimestamp()
+    });
+    alert(`Đã lưu kết quả "${gelTitle}" lên Cloud!`);
+  };
 
   const agaroseGrams = ((parseFloat(gelPercent) || 0) / 100) * (parseFloat(bufferVol) || 0);
 
-  const ladders = {
-    '100bp': [1500, 1000, 900, 800, 700, 600, 500, 400, 300, 200, 100],
-    '1kb': [10000, 8000, 6000, 5000, 4000, 3000, 2500, 2000, 1500, 1000, 750, 500, 250],
-  };
-
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl">
-      <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-        <h2 className="text-lg font-bold mb-4 flex items-center gap-2">
-          <Layers className="text-fuchsia-600" /> Tính pha bản Gel Agarose
-        </h2>
-        <div className="space-y-4">
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Nồng độ Gel mong muốn (%)</label>
-            <input type="number" step="0.1" value={gelPercent} onChange={e => setGelPercent(e.target.value)} className="w-full p-2.5 border rounded-xl text-sm" />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Thể tích đệm TAE / TBE 1X (mL)</label>
-            <input type="number" value={bufferVol} onChange={e => setBufferVol(e.target.value)} className="w-full p-2.5 border rounded-xl text-sm" />
-          </div>
-          <div className="p-4 bg-fuchsia-50 border border-fuchsia-200 rounded-xl">
-            <p className="text-xs text-fuchsia-800 font-medium">Khối lượng bột Agarose cần cân:</p>
-            <p className="text-2xl font-bold text-fuchsia-950 mt-1">{agaroseGrams.toFixed(2)} g</p>
-            <p className="text-xs text-fuchsia-700 mt-1">Thuốc nhuộm (GelRed/RedSafe 10.000X): ~<strong>{((parseFloat(bufferVol) || 0) * 0.05).toFixed(1)} µL</strong></p>
-          </div>
+    <div className="space-y-5 max-w-5xl">
+      {/* Header & Chuyển đổi 2 chế độ */}
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+            <Layers className="text-emerald-600" /> Trạm phân tích Gel / Blot & Pha bản Gel
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">Gắn nhãn giếng, đo kích thước băng theo thang chuẩn DNA/RNA/Protein và tính pha gel Agarose.</p>
+        </div>
+
+        <div className="flex bg-slate-100 p-1 rounded-xl text-xs font-bold">
+          <button
+            onClick={() => setWorkspaceTab('analyzer')}
+            className={`px-3.5 py-1.5 rounded-lg transition ${workspaceTab === 'analyzer' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}
+          >
+            Phân tích ảnh Gel / Blot
+          </button>
+          <button
+            onClick={() => setWorkspaceTab('recipe')}
+            className={`px-3.5 py-1.5 rounded-lg transition ${workspaceTab === 'recipe' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}
+          >
+            Tính pha Gel Agarose
+          </button>
         </div>
       </div>
 
-      <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-        <div className="flex justify-between items-center mb-4">
-          <h2 className="text-lg font-bold text-slate-900">Bản đồ thang chuẩn DNA</h2>
-          <div className="flex bg-slate-100 p-1 rounded-lg text-xs font-semibold">
-            {['100bp', '1kb'].map(t => (
-              <button key={t} onClick={() => setLadderType(t)} className={`px-2.5 py-1 rounded-md ${ladderType === t ? 'bg-white text-fuchsia-700 shadow-sm' : 'text-slate-500'}`}>
-                {t}
+      {/* CHẾ ĐỘ 1: PHÂN TÍCH ẢNH GEL / BLOT */}
+      {workspaceTab === 'analyzer' ? (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Cột trái (7/12): Khung soi ảnh Gel & Thanh chỉnh ảnh */}
+          <div className="lg:col-span-7 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <input
+                value={gelTitle}
+                onChange={e => setGelTitle(e.target.value)}
+                className="font-bold text-sm text-slate-900 outline-none border-b border-transparent focus:border-emerald-500"
+              />
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                <button onClick={loadDemoGel} className="px-2.5 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
+                  + Nạp ảnh gel mẫu
+                </button>
+                {imageSrc && (
+                  <>
+                    <button onClick={exportAnnotatedPng} className="px-2.5 py-1.5 rounded-xl bg-slate-900 text-white font-bold">
+                      Xuất ảnh .PNG
+                    </button>
+                    <label className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 cursor-pointer font-semibold">
+                      Đổi ảnh
+                      <input type="file" accept="image/*" onChange={e => processUpload(e.target.files[0])} className="hidden" />
+                    </label>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {!imageSrc ? (
+              <label className="min-h-[360px] border-2 border-dashed border-slate-300 hover:border-emerald-400 rounded-2xl p-8 flex flex-col items-center justify-center text-center cursor-pointer transition">
+                <Upload size={30} className="text-slate-400 mb-2" />
+                <span className="text-sm font-bold text-slate-800">Tải ảnh chụp bản Gel điện di / Western Blot lên</span>
+                <span className="text-xs text-slate-400 mt-1">Hỗ trợ ảnh chụp UV Transilluminator, gel nhuộm RedSafe / EtBr / Coomassie</span>
+                <input type="file" accept="image/*" onChange={e => processUpload(e.target.files[0])} className="hidden" />
+              </label>
+            ) : (
+              <>
+                {/* Thanh chỉnh sáng / tương phản / đảo ngược màu */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-2.5 bg-slate-50 rounded-xl border border-slate-200 text-[11px]">
+                  <div>
+                    <span className="font-semibold text-slate-600 block">Độ sáng: {brightness}%</span>
+                    <input type="range" min="50" max="200" value={brightness} onChange={e => setBrightness(Number(e.target.value))} className="w-full accent-emerald-600" />
+                  </div>
+                  <div>
+                    <span className="font-semibold text-slate-600 block">Tương phản: {contrast}%</span>
+                    <input type="range" min="50" max="220" value={contrast} onChange={e => setContrast(Number(e.target.value))} className="w-full accent-emerald-600" />
+                  </div>
+                  <button
+                    onClick={() => setInvertColors(!invertColors)}
+                    className={`px-2 py-1.5 rounded-lg border font-bold ${invertColors ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700'}`}
+                  >
+                    {invertColors ? '✓ Đang đảo màu' : 'Đảo màu (Nền trắng)'}
+                  </button>
+                  <button
+                    onClick={() => setRotation((rotation + 90) % 360)}
+                    className="px-2 py-1.5 rounded-lg border bg-white hover:bg-slate-100 font-bold text-slate-700"
+                  >
+                    ↻ Xoay 90° ({rotation}°)
+                  </button>
+                </div>
+
+                {/* Vùng hiển thị ảnh Gel + Lớp phủ Giếng & Băng */}
+                <div className="bg-slate-950 rounded-2xl p-4 flex flex-col items-center overflow-hidden">
+                  {/* Thanh tên giếng phía trên ảnh */}
+                  {showLanes && (
+                    <div className="relative w-full max-w-[460px] h-6 mb-1">
+                      {lanes.map(l => (
+                        <span
+                          key={l.id}
+                          style={{ left: `${l.xPct}%` }}
+                          className="absolute -translate-x-1/2 text-[11px] font-bold text-emerald-300 bg-slate-900/90 px-1.5 py-0.5 rounded border border-emerald-500/40 whitespace-nowrap"
+                        >
+                          {l.name}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="relative inline-block max-w-[460px] cursor-crosshair select-none">
+                    <img
+                      ref={imgRef}
+                      src={imageSrc}
+                      alt="Gel electrophoresis"
+                      onClick={handleImageClick}
+                      style={{
+                        filter: `brightness(${brightness}%) contrast(${contrast}%) ${invertColors ? 'invert(100%)' : ''}`,
+                        transform: `rotate(${rotation}deg)`
+                      }}
+                      className="max-h-[400px] w-auto rounded-lg block transition-transform"
+                    />
+
+                    {/* Các khung giếng dọc */}
+                    {showLanes && lanes.map(l => (
+                      <div
+                        key={l.id}
+                        style={{ left: `${l.xPct}%` }}
+                        className="absolute top-[6%] bottom-[6%] w-6 -ml-3 border border-dashed border-emerald-400/50 rounded pointer-events-none"
+                      />
+                    ))}
+
+                    {/* Các điểm chuẩn Marker đã chấm */}
+                    {ladderMarks.map(m => (
+                      <div
+                        key={m.id}
+                        style={{ left: `${m.xPct}%`, top: `${m.yPct}%` }}
+                        className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none flex items-center gap-1"
+                      >
+                        <span className="w-2.5 h-2.5 rounded-full bg-sky-400 border border-slate-950" />
+                        <span className="text-[9px] font-mono font-bold bg-sky-950/90 text-sky-200 px-1 rounded">
+                          {m.size}
+                        </span>
+                      </div>
+                    ))}
+
+                    {/* Các băng mẫu đã đo */}
+                    {sampleMarks.map(m => {
+                      const estSize = estimateBandSize(m.yPct);
+                      return (
+                        <div
+                          key={m.id}
+                          style={{ left: `${m.xPct}%`, top: `${m.yPct}%` }}
+                          className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none flex items-center gap-1"
+                        >
+                          <span className="w-3 h-3 rounded-full bg-emerald-400 border-2 border-slate-950" />
+                          <span className="text-[10px] font-mono font-extrabold bg-emerald-950/95 text-emerald-300 px-1.5 py-0.5 rounded shadow">
+                            {estSize ? `${estSize} ${activeLadder.unit}` : m.laneName}
+                          </span>
+                        </div>
+                      );
+                    })}
+
+                    {/* Ghi chú chữ trực tiếp trên ảnh */}
+                    {annotations.map(a => (
+                      <span
+                        key={a.id}
+                        style={{ left: `${a.xPct}%`, top: `${a.yPct}%` }}
+                        className="absolute -translate-x-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-extrabold shadow pointer-events-none"
+                      >
+                        ← {a.text}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Thanh AI phân tích bản gel */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <button
+                    onClick={runAiGelAnalysis}
+                    disabled={isAnalyzing}
+                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm"
+                  >
+                    <Dna size={14} /> {isAnalyzing ? 'AI đang đọc bản gel...' : '✨ Phân tích bản gel bằng AI'}
+                  </button>
+                  <button
+                    onClick={() => { setLadderMarks([]); setSampleMarks([]); setAnnotations([]); }}
+                    className="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-600 text-xs font-semibold"
+                  >
+                    Xóa các điểm chấm
+                  </button>
+                </div>
+
+                {aiReport && (
+                  <div className="p-3.5 rounded-xl bg-emerald-50/80 border border-emerald-200 text-xs text-slate-800 whitespace-pre-line leading-relaxed">
+                    {aiReport}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+
+          {/* Cột phải (5/12): Quản lý giếng & Hiệu chuẩn thang chuẩn */}
+          <div className="lg:col-span-5 space-y-4">
+            {/* Card 1: Thư viện thang chuẩn & Chế độ chấm */}
+            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3 text-xs">
+              <div className="flex items-center justify-between">
+                <h3 className="font-bold text-slate-900">1. Thư viện Thang chuẩn (Ladder)</h3>
+                <div className="flex bg-slate-100 p-0.5 rounded-lg font-bold">
+                  {['DNA', 'RNA', 'Protein'].map(cat => (
+                    <button
+                      key={cat}
+                      onClick={() => handleCategoryChange(cat)}
+                      className={`px-2 py-0.5 rounded ${ladderCategory === cat ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <select
+                value={selectedLadderId}
+                onChange={e => handleLadderSelect(e.target.value)}
+                className="w-full p-2 border rounded-xl bg-slate-50 font-bold text-slate-800"
+              >
+                {ladderLibrary[ladderCategory].map(l => (
+                  <option key={l.id} value={l.id}>{l.name}</option>
+                ))}
+              </select>
+
+              {/* Chọn thao tác khi bấm lên ảnh */}
+              <div className="grid grid-cols-3 gap-1.5 pt-1">
+                <button
+                  onClick={() => setClickMode('ladder')}
+                  className={`py-2 px-2 rounded-xl font-bold border text-center transition ${
+                    clickMode === 'ladder' ? 'bg-sky-600 text-white border-sky-600' : 'bg-sky-50/60 text-sky-800 border-sky-200'
+                  }`}
+                >
+                  Chấm Marker ({ladderMarks.length})
+                </button>
+                <button
+                  onClick={() => setClickMode('sample')}
+                  className={`py-2 px-2 rounded-xl font-bold border text-center transition ${
+                    clickMode === 'sample' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-emerald-50/60 text-emerald-800 border-emerald-200'
+                  }`}
+                >
+                  Đo băng mẫu ({sampleMarks.length})
+                </button>
+                <button
+                  onClick={() => setClickMode('note')}
+                  className={`py-2 px-2 rounded-xl font-bold border text-center transition ${
+                    clickMode === 'note' ? 'bg-amber-500 text-white border-amber-500' : 'bg-amber-50/60 text-amber-800 border-amber-200'
+                  }`}
+                >
+                  Gắn nhãn chữ
+                </button>
+              </div>
+
+              {clickMode === 'ladder' && (
+                <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200 space-y-2">
+                  <span className="text-[11px] font-semibold text-sky-900 block">
+                    Chọn mức kích thước ({activeLadder.unit}) rồi bấm vào vạch tương ứng trên giếng Marker (cần tối thiểu 2 vạch):
+                  </span>
+                  <div className="flex flex-wrap gap-1">
+                    {activeLadder.bands.map(b => {
+                      const isDone = ladderMarks.some(m => m.size === b);
+                      return (
+                        <button
+                          key={b}
+                          onClick={() => setActiveLadderSize(b)}
+                          className={`px-2 py-0.5 rounded font-mono text-[11px] font-bold border ${
+                            activeLadderSize === b
+                              ? 'bg-sky-600 text-white border-sky-600'
+                              : isDone
+                              ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                              : 'bg-white text-slate-700 border-slate-200'
+                          }`}
+                        >
+                          {b}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {clickMode === 'note' && (
+                <input
+                  value={noteInput}
+                  onChange={e => setNoteInput(e.target.value)}
+                  placeholder="Nhập nhãn ghi chú (VD: Gen mục tiêu 520 bp)..."
+                  className="w-full p-2 border rounded-xl bg-amber-50/40 font-semibold"
+                />
+              )}
+
+              {/* Bảng kích thước các băng mẫu đã đo */}
+              {sampleMarks.length > 0 && (
+                <div className="pt-2 border-t border-slate-100 space-y-1.5">
+                  <span className="font-bold text-slate-700 block">Kết quả kích thước băng đã đo:</span>
+                  {sampleMarks.map((m, i) => {
+                    const est = estimateBandSize(m.yPct);
+                    return (
+                      <div key={m.id} className="flex items-center justify-between p-2 rounded-lg bg-emerald-50/70 border border-emerald-200">
+                        <span className="font-bold text-slate-800">#{i + 1} • {m.laneName}</span>
+                        <span className="font-mono font-extrabold text-emerald-800">
+                          {est ? `~${est} ${activeLadder.unit}` : 'Chấm thêm ≥2 vạch Marker'}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Card 2: Chia & Đặt tên giếng (Lanes) */}
+            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3 text-xs">
+              <div className="flex items-center justify-between">
+                <h3 className="font-bold text-slate-900">2. Quản lý giếng điện di (Lanes)</h3>
+                <label className="flex items-center gap-1 font-semibold text-slate-600 cursor-pointer">
+                  <input type="checkbox" checked={showLanes} onChange={e => setShowLanes(e.target.checked)} className="accent-emerald-600" />
+                  Hiện khung giếng
+                </label>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min="1"
+                  max="16"
+                  value={laneCountInput}
+                  onChange={e => setLaneCountInput(e.target.value)}
+                  className="w-20 p-2 border rounded-xl font-bold text-center"
+                />
+                <button
+                  onClick={generateLanes}
+                  className="flex-1 py-2 bg-slate-100 hover:bg-emerald-100 hover:text-emerald-800 rounded-xl font-bold text-slate-700 transition"
+                >
+                  Chia lại {laneCountInput} giếng
+                </button>
+              </div>
+
+              <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
+                {lanes.map((l, idx) => (
+                  <div key={l.id} className="flex items-center gap-1.5">
+                    <span className="w-5 text-slate-400 font-mono font-bold">{idx + 1}.</span>
+                    <input
+                      value={l.name}
+                      onChange={e => setLanes(lanes.map(item => item.id === l.id ? { ...item, name: e.target.value } : item))}
+                      className="flex-1 min-w-0 p-1.5 border rounded-lg font-bold text-slate-800"
+                    />
+                    <input
+                      type="range"
+                      min="5"
+                      max="95"
+                      step="0.5"
+                      value={l.xPct}
+                      onChange={e => setLanes(lanes.map(item => item.id === l.id ? { ...item, xPct: Number(e.target.value) } : item))}
+                      title="Kéo chỉnh vị trí ngang của giếng"
+                      className="w-20 accent-emerald-600"
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <button
+                onClick={saveGelResult}
+                className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold flex items-center justify-center gap-1.5"
+              >
+                <Plus size={14} /> Lưu kết quả điện di lên Cloud
               </button>
+            </div>
+          </div>
+        </div>
+      ) : (
+        /* CHẾ ĐỘ 2: TÍNH PHA BẢN GEL AGAROSE & XEM THANG CHUẨN */
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+            <h3 className="text-base font-bold text-slate-900">Tính khối lượng bột Agarose cần cân</h3>
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-600 mb-1">Nồng độ Gel mong muốn (%)</label>
+                <div className="flex gap-1.5 mb-2">
+                  {['0.8', '1.0', '1.5', '2.0', '2.5'].map(pct => (
+                    <button
+                      key={pct}
+                      onClick={() => setGelPercent(pct)}
+                      className={`px-2.5 py-1 rounded-lg border font-bold ${gelPercent === pct ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-50'}`}
+                    >
+                      {pct}%
+                    </button>
+                  ))}
+                </div>
+                <input type="number" step="0.1" value={gelPercent} onChange={e => setGelPercent(e.target.value)} className="w-full p-2.5 border rounded-xl text-sm font-bold" />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Thể tích đệm (mL)</label>
+                  <input type="number" value={bufferVol} onChange={e => setBufferVol(e.target.value)} className="w-full p-2.5 border rounded-xl text-sm font-bold" />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Loại đệm điện di</label>
+                  <select value={bufferType} onChange={e => setBufferType(e.target.value)} className="w-full p-2.5 border rounded-xl text-sm font-bold bg-slate-50">
+                    <option value="1X TAE">1X TAE</option>
+                    <option value="1X TBE">1X TBE</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-700 text-white space-y-1">
+                <span className="text-xs uppercase font-bold opacity-85">Khối lượng bột Agarose cần cân:</span>
+                <div className="text-3xl font-mono font-extrabold">{agaroseGrams.toFixed(2)} g</div>
+                <p className="text-xs opacity-90 pt-1">
+                  Hòa trong <strong>{bufferVol} mL {bufferType}</strong>, đun sôi trong suốt rồi thêm ~<strong>{((parseFloat(bufferVol) || 0) * 0.05).toFixed(1)} µL</strong> thuốc nhuộm GelRed / RedSafe (10.000X).
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900">Bản đồ vạch {activeLadder.name}</h3>
+              <select
+                value={selectedLadderId}
+                onChange={e => handleLadderSelect(e.target.value)}
+                className="text-xs font-bold p-1.5 border rounded-lg bg-slate-50"
+              >
+                {ladderLibrary[ladderCategory].map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+              </select>
+            </div>
+
+            <div className="bg-slate-950 p-4 rounded-2xl flex flex-col gap-1.5 max-h-72 overflow-y-auto">
+              {activeLadder.bands.map((bp, i) => {
+                const isReference = i === 0 || bp === 500 || bp === 1000 || bp === 3000 || bp === 50;
+                return (
+                  <div key={bp} className="flex items-center justify-between text-xs">
+                    <div className={`w-32 rounded-sm ${isReference ? 'h-1.5 bg-emerald-400 shadow-[0_0_8px_#34d399]' : 'h-0.5 bg-emerald-500/70'}`} />
+                    <span className={`font-mono ${isReference ? 'text-emerald-300 font-bold' : 'text-slate-400'}`}>
+                      {bp} {activeLadder.unit}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Lịch sử phân tích Gel đã lưu */}
+      {savedGels.length > 0 && (
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <h3 className="font-bold text-sm text-slate-900 mb-3">Kết quả điện di Gel / Blot đã lưu ({savedGels.length})</h3>
+          <div className="space-y-2">
+            {savedGels.map(g => (
+              <div key={g.id} className="flex items-center justify-between p-3 rounded-xl border bg-slate-50 text-xs">
+                <div>
+                  <strong className="text-slate-900 mr-2">{g.title}</strong>
+                  <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold mr-2">{g.ladder}</span>
+                  <span className="text-slate-600">{g.summary}</span>
+                </div>
+                <button onClick={() => deleteDoc(doc(db, 'gel_analyses', g.id))} className="text-slate-400 hover:text-rose-600">
+                  <Trash2 size={14} />
+                </button>
+              </div>
             ))}
           </div>
         </div>
-        <div className="bg-slate-900 p-4 rounded-xl flex flex-col gap-1.5">
-          {ladders[ladderType].map(bp => {
-            const isBright = bp === 500 || bp === 1000 || bp === 3000;
-            return (
-              <div key={bp} className="flex items-center justify-between text-xs">
-                <div className={`w-28 rounded-sm ${isBright ? 'h-1.5 bg-emerald-400 shadow-[0_0_8px_#34d399]' : 'h-0.5 bg-emerald-500/70'}`} />
-                <span className={`font-mono ${isBright ? 'text-emerald-300 font-bold' : 'text-slate-400'}`}>{bp} bp</span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+      )}
     </div>
   );
 }

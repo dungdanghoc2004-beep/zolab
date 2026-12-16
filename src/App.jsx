@@ -133,13 +133,28 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
         </div>
       </header>
 
-      {/* TRANG TAB KHO CÔNG CỤ ĐỘC LẬP */}
-        {activeTab === 'all_tools' && (
-          <div className="space-y-4 mt-2 pb-12">
-            <div>
-              <h2 className="text-xl font-extrabold text-slate-900">Kho công cụ ZoLab</h2>
-              <p className="text-xs text-slate-500 mt-0.5">Chọn nhanh theo nhóm chuyên môn hoặc tìm kiếm trực tiếp</p>
-            </div>
+      {/* Dải 5 thẻ lọc phân nhóm gọn gàng */}
+         <div className="flex flex-wrap gap-1.5">
+           {[
+             { id: 'all', label: `Tất cả (${toolItemsOnly.length})` },
+             { id: 'bio', label: 'SH Phân tử & Tế bào' },
+             { id: 'chem', label: 'Hóa chất & Tính toán' },
+             { id: 'lib', label: 'Thư viện' },
+             { id: 'ops', label: 'Đếm, Giờ & Sổ tay' },
+           ].map(tab => (
+             <button
+               key={tab.id}
+               onClick={() => setMobileToolFilter(tab.id)}
+               className={`px-3 py-1.5 rounded-full text-xs font-bold transition ${
+                 mobileToolFilter === tab.id
+                   ? 'bg-emerald-600 text-white shadow-xs'
+                   : 'bg-white text-slate-600 border border-slate-200'
+               }`}
+             >
+               {tab.label}
+             </button>
+           ))}
+         </div>
 
             {/* Thanh tìm kiếm */}
             <div className="relative">
@@ -360,9 +375,9 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
 
       {/* NỘI DUNG CHÍNH */}
       <main
-        style={{ paddingTop: '24px', paddingBottom: '120px' }}
-        className="flex-1 px-4 md:p-8 max-w-5xl mx-auto w-full"
-      >
+     style={{ paddingTop: '36px', paddingBottom: '130px' }}
+     className="flex-1 px-4 md:p-8 max-w-5xl mx-auto w-full"
+   >
         {/* THANH TÀI KHOẢN & CÀI ĐẶT Ở GÓC TRÊN BÊN PHẢI (DESKTOP) */}
         <div className="hidden md:flex items-center justify-end gap-2.5 mb-6">
           {user ? (

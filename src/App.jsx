@@ -359,7 +359,10 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
       </aside>
 
       {/* NỘI DUNG CHÍNH */}
-      <main className="flex-1 px-4 pt-5 pb-32 md:p-8 max-w-5xl mx-auto w-full">
+      <main
+        style={{ paddingTop: '24px', paddingBottom: '120px' }}
+        className="flex-1 px-4 md:p-8 max-w-5xl mx-auto w-full"
+      >
         {/* THANH TÀI KHOẢN & CÀI ĐẶT Ở GÓC TRÊN BÊN PHẢI (DESKTOP) */}
         <div className="hidden md:flex items-center justify-end gap-2.5 mb-6">
           {user ? (

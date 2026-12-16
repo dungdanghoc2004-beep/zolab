@@ -9904,13 +9904,33 @@ Trả về DUY NHẤT mảng JSON hợp lệ (không markdown):
   );
 }
 
-/* ==================== LINH VẬT CÁO GÓP Ý & BÁO LỖI GÓC DƯỚI PHẢI (FOX FEEDBACK) ==================== */
+/* ==================== LINH VẬT CÁO GÓP Ý, BÁO LỖI & HỘP THƯ ADMIN (FOX FEEDBACK) ==================== */
 function FoxFeedbackWidget({ activeTab, tools, user }) {
+  // Thay đúng địa chỉ Gmail quản trị của bạn tại đây:
+  const ADMIN_EMAIL = 'dungdanghoc2004@gmail.com';
+  const isAdmin = user?.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
+
   const [isOpen, setIsOpen] = useState(false);
+  const [adminView, setAdminView] = useState(false);
   const [category, setCategory] = useState('feature'); // 'feature' | 'bug' | 'support'
   const [message, setMessage] = useState('');
   const [sending, setSending] = useState(false);
   const [sentSuccess, setSentSuccess] = useState(false);
+  const [feedbackList, setFeedbackList] = useState([]);
+
+  // Tự động lắng nghe danh sách phản hồi từ Firestore nếu là tài khoản Admin
+  useEffect(() => {
+    if (!isAdmin) {
+      setFeedbackList([]);
+      return;
+    }
+    const q = query(collection(db, 'zolab_feedback'));
+    return onSnapshot(q, (snap) => {
+      const items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      items.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+      setFeedbackList(items);
+    });
+  }, [isAdmin]);
 
   const currentTool = tools.find(t => t.id === activeTab);
   const currentToolName = currentTool ? currentTool.name : 'Trang chủ';
@@ -9919,6 +9939,12 @@ function FoxFeedbackWidget({ activeTab, tools, user }) {
     feature: `Bạn muốn ZoLab bổ sung tính năng gì cho mục "${currentToolName}"?`,
     bug: `Mô tả lỗi hoặc điểm chưa hoạt động đúng tại mục "${currentToolName}"...`,
     support: 'Nhập câu hỏi hướng dẫn sử dụng hoặc yêu cầu hỗ trợ...'
+  };
+
+  const categoryBadges = {
+    feature: { label: 'Tính năng', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
+    bug: { label: 'Báo lỗi', cls: 'bg-rose-100 text-rose-800 border-rose-200' },
+    support: { label: 'Hỗ trợ', cls: 'bg-sky-100 text-sky-800 border-sky-200' },
   };
 
   const handleSend = async (e) => {
@@ -9940,8 +9966,8 @@ function FoxFeedbackWidget({ activeTab, tools, user }) {
       setSentSuccess(true);
       setTimeout(() => {
         setSentSuccess(false);
-        setIsOpen(false);
-      }, 1800);
+        if (!isAdmin) setIsOpen(false);
+      }, 1500);
     } catch (err) {
       alert('Không thể gửi phản hồi lúc này: ' + err.message);
     } finally {
@@ -9949,27 +9975,95 @@ function FoxFeedbackWidget({ activeTab, tools, user }) {
     }
   };
 
+  const formatTime = (ts) => {
+    if (!ts?.seconds) return 'Vừa xong';
+    const d = new Date(ts.seconds * 1000);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} • ${d.getDate()}/${d.getMonth() + 1}`;
+  };
+
   return (
     <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end">
-      {/* Hộp thoại gửi góp ý bật lên khi bấm vào chú cáo */}
+      {/* Hộp thoại bật lên khi bấm vào chú cáo */}
       {isOpen && (
-        <div className="mb-3 w-80 bg-white rounded-2xl border border-slate-200 shadow-2xl p-4 space-y-3 animate-in fade-in slide-in-from-bottom-2 duration-150">
-          <div className="flex items-center justify-between">
+        <div className={`mb-3 ${adminView && isAdmin ? 'w-96' : 'w-80'} bg-white rounded-2xl border border-slate-200 shadow-2xl p-4 space-y-3 transition-all`}>
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
             <div>
-              <h4 className="font-bold text-sm text-slate-900">Gửi tin nhắn cho ZoLab</h4>
-              <span className="text-[11px] text-emerald-700 font-semibold">
-                Đang ở: {currentToolName}
-              </span>
+              <h4 className="font-bold text-sm text-slate-900">
+                {adminView && isAdmin ? `Hộp thư phản hồi (${feedbackList.length})` : 'Gửi tin nhắn cho ZoLab'}
+              </h4>
+              {!adminView && (
+                <span className="text-[11px] text-emerald-700 font-semibold">
+                  Đang ở: {currentToolName}
+                </span>
+              )}
             </div>
-            <button
-              onClick={() => setIsOpen(false)}
-              className="w-6 h-6 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center text-xs font-bold"
-            >
-              ✕
-            </button>
+
+            <div className="flex items-center gap-1.5">
+              {/* Nút chuyển sang Hộp thư chỉ hiện với tài khoản Admin */}
+              {isAdmin && (
+                <button
+                  onClick={() => setAdminView(!adminView)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                    adminView
+                      ? 'bg-slate-900 text-white border-slate-900'
+                      : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                  }`}
+                >
+                  {adminView ? '← Soạn tin' : `Hộp thư (${feedbackList.length})`}
+                </button>
+              )}
+
+              <button
+                onClick={() => setIsOpen(false)}
+                className="w-6 h-6 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center text-xs font-bold"
+              >
+                ✕
+              </button>
+            </div>
           </div>
 
-          {sentSuccess ? (
+          {/* CHẾ ĐỘ XEM HỘP THƯ DÀNH RIÊNG CHO ADMIN */}
+          {adminView && isAdmin ? (
+            <div className="max-h-80 overflow-y-auto space-y-2.5 pr-1">
+              {feedbackList.length === 0 ? (
+                <p className="text-xs text-slate-400 text-center py-8">Chưa có phản hồi nào từ người dùng.</p>
+              ) : (
+                feedbackList.map(item => {
+                  const badge = categoryBadges[item.category] || categoryBadges.feature;
+                  return (
+                    <div key={item.id} className="p-3 rounded-xl border border-slate-200 bg-slate-50/80 space-y-1.5 text-xs">
+                      <div className="flex items-center justify-between gap-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className={`px-2 py-0.5 rounded border text-[10px] font-bold ${badge.cls}`}>
+                            {badge.label}
+                          </span>
+                          <span className="font-bold text-slate-700 truncate max-w-[130px]">{item.toolName}</span>
+                        </div>
+                        <button
+                          onClick={() => deleteDoc(doc(db, 'zolab_feedback', item.id))}
+                          title="Xóa phản hồi này"
+                          className="text-slate-400 hover:text-rose-600"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+
+                      <p className="text-slate-800 whitespace-pre-line leading-relaxed bg-white p-2 rounded-lg border border-slate-100">
+                        {item.message}
+                      </p>
+
+                      <div className="flex items-center justify-between text-[10px] text-slate-400 pt-0.5">
+                        <span className="truncate max-w-[180px]" title={item.userEmail}>
+                          {item.userName} ({item.userEmail})
+                        </span>
+                        <span>{formatTime(item.createdAt)}</span>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          ) : sentSuccess ? (
             <div className="py-8 text-center space-y-1.5">
               <CheckCircle2 size={28} className="text-emerald-600 mx-auto" />
               <p className="text-sm font-bold text-slate-900">Đã gửi phản hồi thành công!</p>
@@ -9977,7 +10071,6 @@ function FoxFeedbackWidget({ activeTab, tools, user }) {
             </div>
           ) : (
             <form onSubmit={handleSend} className="space-y-3">
-              {/* 3 tab phân loại */}
               <div className="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl text-xs font-bold">
                 {[
                   { id: 'feature', label: 'Tính năng' },
@@ -10019,38 +10112,33 @@ function FoxFeedbackWidget({ activeTab, tools, user }) {
         </div>
       )}
 
-      {/* Nút linh vật Cáo ló đầu ở góc dưới phải */}
+      {/* Nút linh vật Cáo ở góc dưới phải (kèm huy hiệu đếm số thư nếu là Admin) */}
       <button
         onClick={() => setIsOpen(!isOpen)}
-        title="Góp ý tính năng / Báo lỗi cho ZoLab"
-        className="group relative w-14 h-14 rounded-full bg-white border-2 border-emerald-200 shadow-lg hover:shadow-xl hover:scale-105 active:scale-95 transition-all flex items-center justify-center overflow-hidden cursor-pointer"
+        title={isAdmin ? `Hộp thư phản hồi (${feedbackList.length})` : 'Góp ý tính năng / Báo lỗi cho ZoLab'}
+        className="group relative w-14 h-14 rounded-full bg-white border-2 border-emerald-200 shadow-lg hover:shadow-xl hover:scale-105 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
       >
+        {isAdmin && feedbackList.length > 0 && (
+          <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[10px] font-extrabold flex items-center justify-center shadow">
+            {feedbackList.length}
+          </span>
+        )}
+
         <svg viewBox="0 0 80 80" className="w-12 h-12">
-          {/* Tai trái & phải */}
           <polygon points="16,32 22,10 36,24" fill="#ea580c" />
           <polygon points="21,28 24,15 32,24" fill="#fed7aa" />
           <polygon points="64,32 58,10 44,24" fill="#ea580c" />
           <polygon points="59,28 56,15 48,24" fill="#fed7aa" />
-
-          {/* Đầu cáo */}
           <ellipse cx="40" cy="44" rx="24" ry="20" fill="#f97316" />
-
-          {/* Má trắng hai bên */}
           <path d="M16,44 Q24,62 40,63 Q28,54 26,42 Z" fill="#ffffff" />
           <path d="M64,44 Q56,62 40,63 Q52,54 54,42 Z" fill="#ffffff" />
           <ellipse cx="40" cy="54" rx="11" ry="9" fill="#ffffff" />
-
-          {/* Đôi mắt */}
           <circle cx="31" cy="42" r="2.8" fill="#0f172a" />
           <circle cx="30" cy="41" r="0.9" fill="#ffffff" />
           <circle cx="49" cy="42" r="2.8" fill="#0f172a" />
           <circle cx="48" cy="41" r="0.9" fill="#ffffff" />
-
-          {/* Mũi & miệng cười */}
           <ellipse cx="40" cy="51" rx="3.2" ry="2.2" fill="#0f172a" />
           <path d="M36,55 Q40,58 44,55" fill="none" stroke="#0f172a" strokeWidth="1.6" strokeLinecap="round" />
-
-          {/* Kính bảo hộ phòng lab nhỏ trên trán */}
           <rect x="24" y="26" width="13" height="7" rx="3" fill="#ecfdf5" stroke="#059669" strokeWidth="1.5" />
           <rect x="43" y="26" width="13" height="7" rx="3" fill="#ecfdf5" stroke="#059669" strokeWidth="1.5" />
           <line x1="37" y1="29.5" x2="43" y2="29.5" stroke="#059669" strokeWidth="1.5" />
@@ -10059,4 +10147,3 @@ function FoxFeedbackWidget({ activeTab, tools, user }) {
     </div>
   );
 }
-

@@ -15,6 +15,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('home');
   const [mobileSearch, setMobileSearch] = useState('');
   const [showMobileAllTools, setShowMobileAllTools] = useState(false);
+const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio' | 'chem' | 'ops'
 
   const [openGroups, setOpenGroups] = useState({
     mol: true,
@@ -123,57 +124,173 @@ export default function App() {
         </div>
       </header>
 
-      {/* NGĂN KÉO CHỌN TẤT CẢ CÔNG CỤ TRÊN ĐIỆN THOẠI (KHI BẤM TAB CÔNG CỤ HOẶC KÍNH LÚP) */}
+      {/* KHO TẤT CẢ CÔNG CỤ PHÒNG LAB TRÊN ĐIỆN THOẠI */}
       {showMobileAllTools && (
         <div className="md:hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex flex-col justify-end">
-          <div className="bg-white rounded-t-3xl p-5 max-h-[82vh] flex flex-col space-y-4 shadow-2xl">
-            <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto" />
-            <div className="flex items-center justify-between">
-              <h3 className="font-extrabold text-base text-slate-900">Tất cả công cụ phòng Lab</h3>
+          <div className="bg-slate-50 rounded-t-3xl pt-3 pb-24 px-4 h-[88vh] flex flex-col space-y-3.5 shadow-2xl border-t border-slate-200">
+            <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto shrink-0" />
+
+            {/* Tiêu đề & Nút đóng */}
+            <div className="flex items-center justify-between shrink-0">
+              <div>
+                <h3 className="font-extrabold text-lg text-slate-900 leading-tight">Kho công cụ ZoLab</h3>
+                <p className="text-[11px] text-slate-500">Chọn nhanh theo nhóm chuyên môn hoặc tìm kiếm</p>
+              </div>
               <button
                 onClick={() => setShowMobileAllTools(false)}
-                className="px-2.5 py-1 rounded-lg bg-slate-100 text-xs font-bold text-slate-600"
+                className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 shadow-2xs"
               >
-                Đóng
+                ✕ Đóng
               </button>
             </div>
 
-            <div className="relative">
-              <Search size={15} className="absolute left-3 top-3 text-slate-400" />
+            {/* Thanh tìm kiếm */}
+            <div className="relative shrink-0">
+              <Search size={15} className="absolute left-3.5 top-3 text-slate-400" />
               <input
                 value={mobileSearch}
                 onChange={e => setMobileSearch(e.target.value)}
                 placeholder="Tìm PCR, NanoDrop, pha loãng, đếm tế bào..."
-                className="w-full pl-9 pr-3 py-2.5 border border-slate-200 rounded-xl text-xs bg-slate-50 outline-none focus:border-emerald-500"
+                className="w-full pl-9 pr-8 py-2.5 border border-slate-200 rounded-2xl text-xs bg-white outline-none focus:border-emerald-500 shadow-2xs"
               />
+              {mobileSearch && (
+                <button
+                  onClick={() => setMobileSearch('')}
+                  className="absolute right-3 top-2.5 text-xs text-slate-400 hover:text-slate-700 font-bold"
+                >
+                  ✕
+                </button>
+              )}
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5 overflow-y-auto pb-4">
-              {filteredMobileTools.map(t => {
-                const Icon = t.icon;
-                const isAct = activeTab === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    onClick={() => {
-                      setActiveTab(t.id);
-                      setShowMobileAllTools(false);
-                      setMobileSearch('');
-                    }}
-                    className={`p-3 rounded-2xl border text-left flex items-center gap-2.5 transition ${
-                      isAct ? 'border-emerald-600 bg-emerald-50/70' : 'border-slate-200 bg-white'
-                    }`}
-                  >
-                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center border shrink-0 ${t.color}`}>
-                      <Icon size={17} />
+            {/* Dải thẻ lọc phân nhóm (Filter Pills) */}
+            <div className="flex gap-1.5 overflow-x-auto pb-0.5 shrink-0 no-scrollbar">
+              {[
+                { id: 'all', label: `Tất cả (${toolItemsOnly.length})` },
+                { id: 'bio', label: 'SH Phân tử & Tế bào' },
+                { id: 'chem', label: 'Pha chế & Tính toán' },
+                { id: 'ops', label: 'Đếm, Giờ & Sổ tay' },
+              ].map(tab => (
+                <button
+                  key={tab.id}
+                  onClick={() => setMobileToolFilter(tab.id)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition ${
+                    mobileToolFilter === tab.id
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'bg-white text-slate-600 border border-slate-200'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Danh sách công cụ phân nhóm rõ ràng */}
+            <div className="flex-1 overflow-y-auto space-y-4 pr-0.5 pb-4">
+              {[
+                {
+                  cat: 'bio',
+                  title: 'Sinh học phân tử',
+                  ids: ['nanodrop', 'qpcr', 'plate', 'curve', 'gel'],
+                },
+                {
+                  cat: 'bio',
+                  title: 'Tế bào & Phân tích hình ảnh',
+                  ids: ['blood', 'culture', 'neubauer', 'colony', 'measurer'],
+                },
+                {
+                  cat: 'chem',
+                  title: 'Pha chế dung dịch & Hóa chất',
+                  ids: ['buffer', 'molarity', 'dilution'],
+                },
+                {
+                  cat: 'ops',
+                  title: 'Bộ đếm, Đồng hồ & Quản lý Lab',
+                  ids: ['counter', 'timer', 'calendar', 'protocols', 'notes'],
+                },
+              ]
+                .filter(sec => mobileToolFilter === 'all' || sec.cat === mobileToolFilter)
+                .map(sec => {
+                  const items = sec.ids
+                    .map(id => tools.find(t => t.id === id))
+                    .filter(Boolean)
+                    .filter(t =>
+                      !mobileSearch.trim() ||
+                      t.name.toLowerCase().includes(mobileSearch.toLowerCase()) ||
+                      t.desc.toLowerCase().includes(mobileSearch.toLowerCase())
+                    );
+
+                  if (items.length === 0) return null;
+
+                  const aiIds = ['colony', 'gel', 'protocols'];
+                  const cloudIds = ['plate', 'curve', 'calendar', 'protocols', 'notes'];
+
+                  return (
+                    <div key={sec.title} className="space-y-2">
+                      <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 px-1">
+                        {sec.title}
+                      </h4>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        {items.map(t => {
+                          const Icon = t.icon;
+                          const isAct = activeTab === t.id;
+                          const hasAi = aiIds.includes(t.id);
+                          const hasCloud = cloudIds.includes(t.id);
+
+                          return (
+                            <button
+                              key={t.id}
+                              onClick={() => {
+                                setActiveTab(t.id);
+                                setShowMobileAllTools(false);
+                                setMobileSearch('');
+                              }}
+                              className={`relative p-3 rounded-2xl border text-left flex flex-col justify-between gap-2 transition active:scale-[0.98] ${
+                                isAct
+                                  ? 'border-emerald-600 bg-emerald-50/80 shadow-xs'
+                                  : 'border-slate-200/90 bg-white hover:border-emerald-300 shadow-2xs'
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-1">
+                                <div className={`w-9 h-9 rounded-xl flex items-center justify-center border shrink-0 ${t.color}`}>
+                                  <Icon size={18} />
+                                </div>
+                                {hasAi ? (
+                                  <span className="px-1.5 py-0.5 rounded-md bg-emerald-600 text-white text-[9px] font-extrabold tracking-wide">
+                                    AI
+                                  </span>
+                                ) : hasCloud ? (
+                                  <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[9px] font-bold">
+                                    Cloud
+                                  </span>
+                                ) : null}
+                              </div>
+
+                              <div>
+                                <strong className="text-xs text-slate-900 block leading-snug">{t.name}</strong>
+                                <span className="text-[10px] text-slate-500 block mt-0.5 line-clamp-1">{t.desc}</span>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <strong className="text-xs text-slate-900 block truncate">{t.name}</strong>
-                      <span className="text-[10px] text-slate-500 block truncate">{t.desc}</span>
-                    </div>
-                  </button>
-                );
-              })}
+                  );
+                })}
+
+              {/* Thẻ đề xuất công cụ mới ở cuối danh sách */}
+              <div className="p-3.5 rounded-2xl bg-white border border-dashed border-emerald-300 flex items-center justify-between gap-3">
+                <div>
+                  <strong className="text-xs text-slate-900 block">Thiếu công cụ bạn cần?</strong>
+                  <span className="text-[11px] text-slate-500">Bấm vào linh vật cáo ở góc phải để gửi đề xuất cho ZoLab.</span>
+                </div>
+                <button
+                  onClick={() => setShowMobileAllTools(false)}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-bold shrink-0"
+                >
+                  Đóng kho
+                </button>
+              </div>
             </div>
           </div>
         </div>

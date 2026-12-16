@@ -30,7 +30,7 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
 
   const toolGroups = [
     { key: 'mol', label: 'Sinh học phân tử', ids: ['nanodrop', 'qpcr', 'plate', 'curve', 'gel'] },
-    { key: 'cell', label: 'Tế bào & Hình ảnh', ids: ['blood', 'culture', 'neubauer', 'colony', 'measurer', 'labelling'] },
+    { key: 'cell', label: 'Tế bào & Hình ảnh', ids: ['blood', 'culture', 'neubauer', 'colony', 'measurer'] },
     { key: 'chem', label: 'Pha chế & Tính toán', ids: ['buffer', 'molarity', 'dilution', 'converter', 'equation'] },
     { key: 'library', label: 'Thư viện tra cứu', ids: ['amino', 'codon'] },
     { key: 'manage', label: 'Đếm, Hẹn giờ & Sổ tay', ids: ['counter', 'timer', 'calendar', 'protocols', 'notes'] },
@@ -80,7 +80,6 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
     { id: 'equation', name: 'Công thức & Máy tính', desc: 'Máy tính khoa học & lưu công thức riêng', detail: 'Tạo công thức thí nghiệm tùy biến với nhiều biến số và máy tính biểu thức khoa học trực tiếp.', icon: Calculator, color: 'bg-slate-100 text-slate-700 border-slate-300' },
     { id: 'amino', name: 'Thư viện Axit Amin', desc: 'Tra 20 axit amin, pI & tính MW chuỗi', detail: 'Tra cứu ký hiệu 1-3 chữ, pI, phân cực và tính khối lượng phân tử chuỗi peptide tức thì.', icon: Dna, color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
     { id: 'codon', name: 'Bảng mã Codon', desc: 'Bảng mã di truyền & dịch mã DNA/RNA', detail: 'Tra cứu 64 bộ ba codon và dịch mã trình tự DNA/mRNA 5′→3′ sang chuỗi axit amin theo 3 khung đọc.', icon: Grid, color: 'bg-purple-50 text-purple-700 border-purple-200' },
-{ id: 'labelling', name: 'Gán nhãn đĩa & mẫu', desc: 'Chia vùng đĩa Petri, đĩa 6–96 giếng & hộp mẫu', detail: 'Thiết kế sơ đồ gán nhãn trực quan cho đĩa Petri chia vùng, đĩa nuôi cấy 6-96 giếng, hộp CryoBox và xuất ảnh sơ đồ.', icon: Disc, color: 'bg-orange-50 text-orange-700 border-orange-200' },
   ];
 
   const toolItemsOnly = tools.filter(t => t.id !== 'home');
@@ -386,8 +385,8 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
      {activeTab === 'equation' && <CustomEquationWorkspace />}
      {activeTab === 'amino' && <AminoAcidWorkspace />}
      {activeTab === 'codon' && <CodonTableWorkspace />}
-{activeTab === 'labelling' && <PlateLabellingWorkspace />}
-{/* TRANG TAB KHO CÔNG CỤ ĐỘC LẬP */}
+
+        {/* TRANG TAB KHO CÔNG CỤ ĐỘC LẬP */}
         {activeTab === 'all_tools' && (
           <div className="space-y-4 mt-2 pb-12">
             <div>
@@ -440,31 +439,11 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
             {/* Danh sách công cụ phân nhóm */}
             <div className="space-y-5">
               {[
-                {
-                  cat: 'bio',
-                  title: 'Sinh học phân tử',
-                  ids: ['nanodrop', 'qpcr', 'plate', 'curve', 'gel'],
-                },
-                {
-                  cat: 'bio',
-                  title: 'Tế bào & Phân tích hình ảnh',
-                  ids: ['blood', 'culture', 'neubauer', 'colony', 'measurer', 'labelling'],
-                },
-                {
-                  cat: 'chem',
-                  title: 'Pha chế dung dịch & Tính toán',
-                  ids: ['buffer', 'molarity', 'dilution', 'converter', 'equation'],
-                },
-                {
-                  cat: 'lib',
-                  title: 'Thư viện tra cứu sinh học',
-                  ids: ['amino', 'codon'],
-                },
-                {
-                  cat: 'ops',
-                  title: 'Bộ đếm, Đồng hồ & Quản lý Lab',
-                  ids: ['counter', 'timer', 'calendar', 'protocols', 'notes'],
-                },
+                { cat: 'bio', title: 'Sinh học phân tử', ids: ['nanodrop', 'qpcr', 'plate', 'curve', 'gel'] },
+                { cat: 'bio', title: 'Tế bào & Phân tích hình ảnh', ids: ['blood', 'culture', 'neubauer', 'colony', 'measurer'] },
+                { cat: 'chem', title: 'Pha chế dung dịch & Tính toán', ids: ['buffer', 'molarity', 'dilution', 'converter', 'equation'] },
+                { cat: 'lib', title: 'Thư viện tra cứu sinh học', ids: ['amino', 'codon'] },
+                { cat: 'ops', title: 'Bộ đếm, Đồng hồ & Quản lý Lab', ids: ['counter', 'timer', 'calendar', 'protocols', 'notes'] },
               ]
                 .filter(sec => mobileToolFilter === 'all' || sec.cat === mobileToolFilter)
                 .map(sec => {
@@ -532,7 +511,7 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
           </div>
         )}
 
-        {/* TRANG CÀI ĐẶT & TÀI KHOẢN TRÊN ĐIỆN THOẠI */}
+        {/* TRANG CÀI ĐẶT & TÀI KHOẢN */}
         {activeTab === 'settings' && (
           <MobileSettingsWorkspace user={user} handleLogin={handleLogin} handleLogout={handleLogout} />
         )}

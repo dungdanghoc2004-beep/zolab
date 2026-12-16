@@ -190,30 +190,42 @@ Hash, Ruler, CalendarDays, Scale, Search, Settings
           </nav>
         </div>
 
-        {/* Khu vực tài khoản Google */}
-        <div className="p-4 border-t border-slate-100 bg-slate-50/50">
+        {/* Khu vực tài khoản Google & Cài đặt */}
+        <div className="p-4 border-t border-slate-100 bg-slate-50/50 space-y-2">
           {user ? (
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 overflow-hidden">
-                <img src={user.photoURL} alt="avatar" className="w-8 h-8 rounded-full border border-slate-200" />
+              <button
+                onClick={() => setActiveTab('settings')}
+                title="Mở Tài khoản & Cài đặt"
+                className="flex items-center gap-2.5 overflow-hidden text-left hover:bg-slate-200/60 p-1.5 -ml-1.5 rounded-xl transition flex-1"
+              >
+                <img src={user.photoURL} alt="avatar" className="w-8 h-8 rounded-full border border-emerald-300 shrink-0" />
                 <div className="truncate">
-                  <p className="text-xs font-semibold text-slate-800 truncate">{user.displayName}</p>
+                  <p className="text-xs font-bold text-slate-800 truncate">{user.displayName}</p>
                   <p className="text-[11px] text-emerald-600 flex items-center gap-1">
-                    <CheckCircle2 size={10} /> Đã đồng bộ Cloud
+                    <CheckCircle2 size={10} /> Tài khoản & Cài đặt
                   </p>
                 </div>
-              </div>
-              <button onClick={handleLogout} title="Đăng xuất" className="p-2 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50">
+              </button>
+              <button onClick={handleLogout} title="Đăng xuất" className="p-2 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 shrink-0">
                 <LogOut size={16} />
               </button>
             </div>
           ) : (
-            <button
-              onClick={handleLogin}
-              className="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-2 shadow-sm transition"
-            >
-              <LogIn size={15} /> Đăng nhập Google để lưu dữ liệu
-            </button>
+            <div className="space-y-1.5">
+              <button
+                onClick={handleLogin}
+                className="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-2 shadow-sm transition"
+              >
+                <LogIn size={15} /> Đăng nhập Google
+              </button>
+              <button
+                onClick={() => setActiveTab('settings')}
+                className="w-full py-2 px-3 bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition"
+              >
+                <Settings size={14} /> Cài đặt thiết bị & AI
+              </button>
+            </div>
           )}
         </div>
       </aside>
@@ -8828,21 +8840,19 @@ ${rawNotes}`;
   );
 }
 
-/* ==================== TRUNG TÂM HỒ SƠ & CÀI ĐẶT THIẾT BỊ (PROFILE & SETTINGS) ==================== */
+/* ==================== TRUNG TÂM TÀI KHOẢN & CÀI ĐẶT (DESKTOP & MOBILE) ==================== */
 function MobileSettingsWorkspace({ user, handleLogin, handleLogout }) {
-  // 1. Hồ sơ & Giao diện cá nhân hóa
   const [customName, setCustomName] = useState(
     () => localStorage.getItem('zolab_display_name') || user?.displayName || 'Thành viên ZoLab'
   );
+  const [uiTheme, setUiTheme] = useState(
+    () => localStorage.getItem('zolab_ui_theme') || 'light'
+  ); // 'light' | 'dim' | 'contrast'
   const [accentTheme, setAccentTheme] = useState(
     () => localStorage.getItem('zolab_accent_theme') || 'emerald'
   );
-  const [labDarkMode, setLabDarkMode] = useState(
-    () => localStorage.getItem('zolab_dark_mode') === 'true'
-  );
-  const [showActivitySheet, setShowActivitySheet] = useState(false);
 
-  // 2. Âm thanh, Rung & Màn hình khi thao tác phòng Lab
+  // Âm thanh, Rung & Màn hình
   const [hapticEnabled, setHapticEnabled] = useState(
     () => localStorage.getItem('zolab_haptic') !== 'false'
   );
@@ -8854,15 +8864,14 @@ function MobileSettingsWorkspace({ user, handleLogin, handleLogout }) {
   );
   const [keepAwake, setKeepAwake] = useState(false);
 
-  // 3. Quyền riêng tư, Cloud & API Key
+  // Quyền riêng tư, Cloud & API Key
   const [cloudSyncEnabled, setCloudSyncEnabled] = useState(
     () => localStorage.getItem('zolab_cloud_sync') !== 'false'
   );
   const [apiKey, setApiKey] = useState(() => localStorage.getItem('zolab_gemini_key') || '');
   const [savedToast, setSavedToast] = useState('');
 
-  // Ghi nhận chuỗi ngày hoạt động (Activity Streak) tự động trong localStorage
-  const [activeDays, setActiveDays] = useState(() => {
+  const [activeDays] = useState(() => {
     try {
       const today = new Date().toISOString().split('T')[0];
       const stored = JSON.parse(localStorage.getItem('zolab_active_days') || '[]');
@@ -8883,7 +8892,6 @@ function MobileSettingsWorkspace({ user, handleLogin, handleLogout }) {
     }
   }, [user]);
 
-  // Giữ sáng màn hình khi bật Wake Lock
   useEffect(() => {
     let lock = null;
     if (keepAwake && 'wakeLock' in navigator) {
@@ -8898,7 +8906,6 @@ function MobileSettingsWorkspace({ user, handleLogin, handleLogout }) {
     setTimeout(() => setSavedToast(''), 2000);
   };
 
-  // Trình phát âm thanh tổng hợp bằng Web Audio API (không phụ thuộc mạng)
   const previewAlarmSound = (soundId) => {
     if (soundId === 'silent') return;
     try {
@@ -8910,8 +8917,8 @@ function MobileSettingsWorkspace({ user, handleLogin, handleLogout }) {
 
       if (soundId === 'chime') {
         osc.type = 'sine';
-        osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
-        osc.frequency.setValueAtTime(880, ctx.currentTime + 0.15); // A5
+        osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+        osc.frequency.setValueAtTime(880, ctx.currentTime + 0.15);
       } else if (soundId === 'pulse') {
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(740, ctx.currentTime);
@@ -8948,12 +8955,13 @@ function MobileSettingsWorkspace({ user, handleLogin, handleLogout }) {
     { id: 'amber', label: 'Hổ phách', cls: 'bg-amber-600' },
   ];
 
-  // Tính cấp độ chuyên cần dựa trên số ngày hoạt động
+  const hasEnvKey = Boolean(import.meta.env.VITE_GEMINI_API_KEY);
+  const isAiReady = hasEnvKey || Boolean(apiKey.trim());
+
   const xpPoints = activeDays.length * 25;
   const level = Math.floor(xpPoints / 100) + 1;
   const levelProgress = xpPoints % 100;
 
-  // Tạo lưới 28 ngày gần nhất cho biểu đồ nhiệt
   const last28Days = Array.from({ length: 28 }).map((_, i) => {
     const d = new Date();
     d.setDate(d.getDate() - (27 - i));
@@ -8964,7 +8972,7 @@ function MobileSettingsWorkspace({ user, handleLogin, handleLogout }) {
   const exportLocalBackup = () => {
     const backupData = {
       exportedAt: new Date().toISOString(),
-      profile: { customName, accentTheme, selectedSound },
+      profile: { customName, uiTheme, accentTheme, selectedSound },
       activeDays,
       note: 'Bản sao lưu thiết lập cục bộ ZoLab'
     };
@@ -8977,60 +8985,85 @@ function MobileSettingsWorkspace({ user, handleLogin, handleLogout }) {
     notifySaved('Đã tải bản sao lưu .JSON!');
   };
 
+  const resetLocalCache = () => {
+    if (!window.confirm('Đặt lại toàn bộ tùy chọn hiển thị và xóa API Key lưu trên trình duyệt này? (Dữ liệu đã lưu trên Cloud vẫn giữ nguyên)')) return;
+    localStorage.removeItem('zolab_display_name');
+    localStorage.removeItem('zolab_ui_theme');
+    localStorage.removeItem('zolab_accent_theme');
+    localStorage.removeItem('zolab_gemini_key');
+    setApiKey('');
+    setUiTheme('light');
+    setAccentTheme('emerald');
+    notifySaved('Đã đặt lại cấu hình thiết bị');
+  };
+
   return (
-    <div className="space-y-4 max-w-2xl mx-auto pb-6">
+    <div className="space-y-5 max-w-5xl mx-auto pb-8">
       {savedToast && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-slate-900 text-white text-xs font-bold shadow-lg">
+        <div className="fixed top-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-slate-900 text-white text-xs font-bold shadow-lg">
           ✓ {savedToast}
         </div>
       )}
 
-      {/* 1. THẺ HỒ SƠ & CHỈ SỐ CHUYÊN CẦN PHÒNG LAB */}
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="bg-gradient-to-r from-emerald-600 to-teal-700 p-5 text-white">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3.5 min-w-0">
-              {user?.photoURL ? (
-                <img src={user.photoURL} alt="avatar" className="w-14 h-14 rounded-2xl border-2 border-white/80 object-cover shadow" />
-              ) : (
-                <div className="w-14 h-14 rounded-2xl bg-white/20 flex items-center justify-center font-extrabold text-xl">
-                  {(customName || 'Z')[0].toUpperCase()}
+      {/* Header */}
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+            <Settings className="text-emerald-600" /> Tài khoản & Cài đặt không gian Lab
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">Quản lý hồ sơ đồng bộ Cloud, giao diện hiển thị, âm báo và cấu hình trợ lý AI.</p>
+        </div>
+
+        <div className="flex items-center gap-2 text-xs">
+          <span className={`px-3 py-1.5 rounded-xl font-bold border ${
+            isAiReady ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'
+          }`}>
+            {isAiReady ? '✓ Trợ lý AI: Sẵn sàng (Không giới hạn)' : '⚠ Chưa gắn Gemini API Key'}
+          </span>
+        </div>
+      </div>
+
+      {/* Bố cục 2 cột trên Desktop, 1 cột trên Mobile */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* CỘT TRÁI (5/12): Hồ sơ Nhà nghiên cứu, Chuỗi hoạt động & Phiên đăng nhập */}
+        <div className="lg:col-span-5 space-y-5">
+          {/* Thẻ Hồ sơ */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="bg-gradient-to-br from-emerald-600 to-teal-700 p-5 text-white space-y-4">
+              <div className="flex items-center gap-3.5">
+                {user?.photoURL ? (
+                  <img src={user.photoURL} alt="avatar" className="w-14 h-14 rounded-2xl border-2 border-white/80 object-cover shadow" />
+                ) : (
+                  <div className="w-14 h-14 rounded-2xl bg-white/20 flex items-center justify-center font-extrabold text-xl">
+                    {(customName || 'Z')[0].toUpperCase()}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <span className="text-[10px] uppercase tracking-wider font-extrabold bg-white/20 px-2 py-0.5 rounded-md">
+                    Cấp độ Lab {level} • {activeDays.length} ngày hoạt động
+                  </span>
+                  <h3 className="text-lg font-extrabold truncate mt-1">{customName}</h3>
+                  <p className="text-xs opacity-85 truncate">{user ? user.email : 'Chế độ khách (Chưa đồng bộ Cloud)'}</p>
                 </div>
-              )}
-              <div className="min-w-0">
-                <span className="text-[10px] uppercase tracking-wider font-extrabold bg-white/20 px-2 py-0.5 rounded-md">
-                  Cấp độ Lab {level} • {activeDays.length} ngày hoạt động
-                </span>
-                <h2 className="text-lg font-extrabold truncate mt-1">{customName}</h2>
-                <p className="text-xs opacity-85 truncate">{user ? user.email : 'Chế độ khách (Chưa đồng bộ Cloud)'}</p>
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex justify-between text-[11px] font-semibold opacity-90">
+                  <span>Chỉ số chuyên cần phòng Lab</span>
+                  <span>{levelProgress} / 100 XP</span>
+                </div>
+                <div className="w-full h-2 bg-black/20 rounded-full overflow-hidden">
+                  <div className="h-full bg-white rounded-full transition-all duration-500" style={{ width: `${levelProgress}%` }} />
+                </div>
               </div>
             </div>
 
-            <button
-              onClick={() => setShowActivitySheet(!showActivitySheet)}
-              className="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold shrink-0 transition"
-            >
-              {showActivitySheet ? 'Thu gọn' : 'Thống kê'}
-            </button>
-          </div>
-
-          {/* Thanh tiến độ kinh nghiệm phòng lab */}
-          <div className="mt-4 space-y-1">
-            <div className="flex justify-between text-[11px] font-semibold opacity-90">
-              <span>Tiến độ chuyên cần</span>
-              <span>{levelProgress} / 100 XP</span>
-            </div>
-            <div className="w-full h-2 bg-black/20 rounded-full overflow-hidden">
-              <div className="h-full bg-white rounded-full transition-all duration-500" style={{ width: `${levelProgress}%` }} />
-            </div>
-          </div>
-        </div>
-
-        {/* Biểu đồ nhiệt 28 ngày & Đổi màu chủ đạo (Mở rộng khi bấm Thống kê) */}
-        {showActivitySheet && (
-          <div className="p-5 bg-emerald-50/40 border-b border-slate-200 space-y-4 text-xs">
-            <div>
-              <span className="font-bold text-slate-800 block mb-2">Lịch sử vào phòng Lab 28 ngày qua:</span>
+            {/* Biểu đồ nhiệt 28 ngày */}
+            <div className="p-5 border-b border-slate-100 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-slate-800">Tần suất sử dụng 28 ngày gần nhất</span>
+                <span className="text-[11px] text-emerald-700 font-bold">{activeDays.length} ngày</span>
+              </div>
               <div className="grid grid-cols-7 gap-1.5">
                 {last28Days.map(d => (
                   <div
@@ -9039,7 +9072,7 @@ function MobileSettingsWorkspace({ user, handleLogin, handleLogout }) {
                     className={`h-7 rounded-lg flex items-center justify-center font-mono text-[10px] font-bold border ${
                       d.active
                         ? 'bg-emerald-600 text-white border-emerald-700'
-                        : 'bg-white text-slate-400 border-slate-200'
+                        : 'bg-slate-50 text-slate-400 border-slate-200'
                     }`}
                   >
                     {d.day}
@@ -9048,8 +9081,100 @@ function MobileSettingsWorkspace({ user, handleLogin, handleLogout }) {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70">
-              <span className="font-bold text-slate-700">Màu nhận diện cá nhân:</span>
+            {/* Chỉnh tên hiển thị & Đăng nhập/Đăng xuất */}
+            <div className="p-5 space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-600 mb-1">Tên hiển thị trên báo cáo & hồ sơ</label>
+                <div className="flex items-center gap-2">
+                  <input
+                    value={customName}
+                    onChange={e => setCustomName(e.target.value)}
+                    placeholder="Nhập tên của bạn..."
+                    className="flex-1 min-w-0 p-2.5 border border-slate-200 rounded-xl font-bold text-slate-900 bg-slate-50"
+                  />
+                  <button
+                    onClick={() => {
+                      localStorage.setItem('zolab_display_name', customName.trim());
+                      notifySaved('Đã cập nhật tên hiển thị');
+                    }}
+                    className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold shrink-0"
+                  >
+                    Lưu tên
+                  </button>
+                </div>
+              </div>
+
+              {user ? (
+                <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                  <span className="text-emerald-700 font-semibold flex items-center gap-1.5">
+                    <CheckCircle2 size={14} /> Đang đồng bộ Google Cloud
+                  </span>
+                  <button
+                    onClick={handleLogout}
+                    className="px-3.5 py-2 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 font-bold"
+                  >
+                    Đăng xuất
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={handleLogin}
+                  className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold flex items-center justify-center gap-2 shadow-sm"
+                >
+                  <LogIn size={16} /> Đăng nhập Google để đồng bộ Cloud
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Thẻ Gói sử dụng (Mở khóa toàn bộ miễn phí) */}
+          <div className="bg-white p-5 rounded-2xl border border-emerald-200 shadow-sm space-y-2 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-extrabold text-sm text-slate-900">Phiên bản ZoLab Full Access</span>
+              <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-extrabold text-[11px]">
+                Đã mở khóa 100%
+              </span>
+            </div>
+            <p className="text-slate-600 leading-relaxed">
+              Tất cả công cụ phân tích Gel/Blot, Thư viện Ladder DNA/RNA/Protein, Đo kích thước đa hình, Sơ đồ khay 96 giếng và Đồng bộ Cloud đều hoạt động đầy đủ không giới hạn.
+            </p>
+          </div>
+        </div>
+
+        {/* CỘT PHẢI (7/12): Giao diện hiển thị, Âm báo & Dữ liệu */}
+        <div className="lg:col-span-7 space-y-5">
+          {/* Card 1: Chế độ hiển thị & Màu điểm nhấn */}
+          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4 text-xs">
+            <h3 className="font-extrabold text-sm text-slate-900">1. Giao diện hiển thị (Mở khóa toàn bộ)</h3>
+
+            <div className="grid grid-cols-3 gap-2.5">
+              {[
+                { id: 'light', title: 'Sáng tiêu chuẩn', sub: 'Nền trắng thanh thoát', preview: 'bg-slate-50 border-slate-300' },
+                { id: 'dim', title: 'Dịu mắt phòng tối', sub: 'Giảm chói khi soi gel', preview: 'bg-slate-800 border-slate-700' },
+                { id: 'contrast', title: 'Tương phản cao', sub: 'Viền rõ nét ngoài lab', preview: 'bg-emerald-950 border-emerald-700' },
+              ].map(mode => (
+                <button
+                  key={mode.id}
+                  onClick={() => {
+                    setUiTheme(mode.id);
+                    localStorage.setItem('zolab_ui_theme', mode.id);
+                    notifySaved(`Đã chọn giao diện ${mode.title}`);
+                  }}
+                  className={`p-3 rounded-2xl border-2 text-left transition ${
+                    uiTheme === mode.id
+                      ? 'border-emerald-600 bg-emerald-50/60 shadow-xs'
+                      : 'border-slate-200 bg-white hover:border-emerald-300'
+                  }`}
+                >
+                  <div className={`w-full h-10 rounded-lg border mb-2 ${mode.preview}`} />
+                  <strong className="text-slate-900 block">{mode.title}</strong>
+                  <span className="text-[10px] text-slate-500 block mt-0.5">{mode.sub}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+              <span className="font-bold text-slate-700">Màu điểm nhấn cá nhân:</span>
               <div className="flex gap-2">
                 {themeSwatches.map(sw => (
                   <button
@@ -9059,224 +9184,166 @@ function MobileSettingsWorkspace({ user, handleLogin, handleLogout }) {
                       localStorage.setItem('zolab_accent_theme', sw.id);
                       notifySaved(`Đã chọn tông ${sw.label}`);
                     }}
+                    title={sw.label}
                     className={`w-6 h-6 rounded-full ${sw.cls} ${accentTheme === sw.id ? 'ring-2 ring-offset-2 ring-slate-900' : 'opacity-65'}`}
                   />
                 ))}
               </div>
             </div>
           </div>
-        )}
 
-        {/* Khu vực Tài khoản & Đăng nhập/Đăng xuất */}
-        <div className="p-5 space-y-3 text-xs">
-          <div className="flex items-center gap-2">
-            <input
-              value={customName}
-              onChange={e => setCustomName(e.target.value)}
-              placeholder="Tên hiển thị của bạn..."
-              className="flex-1 p-2.5 border border-slate-200 rounded-xl font-bold text-slate-900 bg-slate-50"
-            />
-            <button
-              onClick={() => {
-                localStorage.setItem('zolab_display_name', customName.trim());
-                notifySaved('Đã cập nhật tên hiển thị');
-              }}
-              className="px-4 py-2.5 rounded-xl bg-slate-900 text-white font-bold shrink-0"
-            >
-              Lưu tên
-            </button>
+          {/* Card 2: Tùy chỉnh thao tác & Âm báo Timer */}
+          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4 text-xs">
+            <h3 className="font-extrabold text-sm text-slate-900">2. Âm báo & Phản hồi thiết bị</h3>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <label className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2 cursor-pointer">
+                <div>
+                  <strong className="text-slate-900 block">Rung chạm</strong>
+                  <span className="text-[10px] text-slate-500">Khi bấm đếm mẫu</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={hapticEnabled}
+                  onChange={e => {
+                    setHapticEnabled(e.target.checked);
+                    localStorage.setItem('zolab_haptic', String(e.target.checked));
+                  }}
+                  className="w-4 h-4 accent-emerald-600"
+                />
+              </label>
+
+              <label className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2 cursor-pointer">
+                <div>
+                  <strong className="text-slate-900 block">Rung hết giờ</strong>
+                  <span className="text-[10px] text-slate-500">Báo rung Timer</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={timerVibrate}
+                  onChange={e => {
+                    setTimerVibrate(e.target.checked);
+                    localStorage.setItem('zolab_timer_vibrate', String(e.target.checked));
+                  }}
+                  className="w-4 h-4 accent-emerald-600"
+                />
+              </label>
+
+              <label className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2 cursor-pointer">
+                <div>
+                  <strong className="text-slate-900 block">Giữ sáng màn hình</strong>
+                  <span className="text-[10px] text-slate-500">Chống khóa máy</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={keepAwake}
+                  onChange={e => {
+                    setKeepAwake(e.target.checked);
+                    notifySaved(e.target.checked ? 'Đã bật giữ sáng màn hình' : 'Đã tắt giữ sáng màn hình');
+                  }}
+                  className="w-4 h-4 accent-emerald-600"
+                />
+              </label>
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="font-bold text-slate-700 block">Chọn chuông báo kết thúc đồng hồ (bấm ▶ để nghe thử):</span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                {soundOptions.map(snd => (
+                  <div
+                    key={snd.id}
+                    onClick={() => {
+                      setSelectedSound(snd.id);
+                      localStorage.setItem('zolab_timer_sound', snd.id);
+                      previewAlarmSound(snd.id);
+                    }}
+                    className={`p-2.5 rounded-xl border flex items-center justify-between cursor-pointer transition ${
+                      selectedSound === snd.id
+                        ? 'border-emerald-600 bg-emerald-50/70 text-emerald-900 font-bold'
+                        : 'border-slate-200 bg-slate-50/50 text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    <span className="truncate pr-2">{snd.name}</span>
+                    {snd.id !== 'silent' && (
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); previewAlarmSound(snd.id); }}
+                        className="w-6 h-6 rounded-full bg-white border border-slate-200 flex items-center justify-center text-emerald-700 shrink-0"
+                      >
+                        ▶
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
 
-          {user ? (
-            <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-              <span className="text-emerald-700 font-semibold flex items-center gap-1.5">
-                <CheckCircle2 size={14} /> Đã liên kết Google Cloud
-              </span>
+          {/* Card 3: Quyền riêng tư, Cấu hình AI & Sao lưu dữ liệu */}
+          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4 text-xs">
+            <h3 className="font-extrabold text-sm text-slate-900">3. Quyền riêng tư, Trợ lý AI & Sao lưu</h3>
+
+            <label className="flex items-center justify-between gap-3 cursor-pointer pb-3 border-b border-slate-100">
+              <div>
+                <strong className="text-slate-900 block">Đồng bộ đám mây (Firebase Cloud Sync)</strong>
+                <span className="text-[11px] text-slate-500">Tự động lưu Quy trình, Sổ tay, Lịch và Sơ đồ khay giữa các thiết bị</span>
+              </div>
+              <input
+                type="checkbox"
+                checked={cloudSyncEnabled}
+                onChange={e => {
+                  setCloudSyncEnabled(e.target.checked);
+                  localStorage.setItem('zolab_cloud_sync', String(e.target.checked));
+                }}
+                className="w-4 h-4 accent-emerald-600"
+              />
+            </label>
+
+            <div className="space-y-1.5">
+              <label className="font-bold text-slate-700 block">Gemini API Key cá nhân (Tùy chọn):</label>
+              <div className="flex gap-2">
+                <input
+                  type="password"
+                  value={apiKey}
+                  onChange={e => setApiKey(e.target.value)}
+                  placeholder="AIzaSy..."
+                  className="flex-1 p-2.5 border border-slate-200 rounded-xl font-mono bg-slate-50"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    localStorage.setItem('zolab_gemini_key', apiKey.trim());
+                    notifySaved('Đã lưu Gemini API Key');
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shrink-0"
+                >
+                  Lưu Key
+                </button>
+              </div>
+            </div>
+
+            <div className="pt-2 border-t border-slate-100 flex flex-wrap gap-2">
               <button
-                onClick={handleLogout}
-                className="px-3.5 py-2 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 font-bold"
+                type="button"
+                onClick={exportLocalBackup}
+                className="flex-1 py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold"
               >
-                Đăng xuất tài khoản
+                Xuất file sao lưu (.JSON)
+              </button>
+              <button
+                type="button"
+                onClick={resetLocalCache}
+                className="py-2.5 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold"
+              >
+                Đặt lại thiết lập cục bộ
               </button>
             </div>
-          ) : (
-            <button
-              onClick={handleLogin}
-              className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold flex items-center justify-center gap-2 shadow-sm"
-            >
-              <LogIn size={16} /> Đăng nhập Google để đồng bộ dữ liệu
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* 2. TÙY CHỈNH THAO TÁC & THÔNG BÁO PHÒNG THÍ NGHIỆM */}
-      <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm space-y-4 text-xs">
-        <h3 className="font-extrabold text-sm text-slate-900">Tùy chỉnh thao tác & Âm báo</h3>
-
-        <div className="divide-y divide-slate-100">
-          {/* Rung phản hồi */}
-          <label className="py-3 flex items-center justify-between gap-3 cursor-pointer">
-            <div>
-              <strong className="text-slate-900 block">Rung phản hồi khi chạm (Haptic)</strong>
-              <span className="text-[11px] text-slate-500">Rung nhẹ mỗi lần bấm đếm tế bào máu, buồng đếm hoặc khuẩn lạc</span>
-            </div>
-            <input
-              type="checkbox"
-              checked={hapticEnabled}
-              onChange={e => {
-                setHapticEnabled(e.target.checked);
-                localStorage.setItem('zolab_haptic', String(e.target.checked));
-                if (e.target.checked && navigator.vibrate) navigator.vibrate(30);
-              }}
-              className="w-5 h-5 accent-emerald-600"
-            />
-          </label>
-
-          {/* Rung khi hết giờ Timer */}
-          <label className="py-3 flex items-center justify-between gap-3 cursor-pointer">
-            <div>
-              <strong className="text-slate-900 block">Rung báo khi đồng hồ kết thúc</strong>
-              <span className="text-[11px] text-slate-500">Hữu ích khi đeo tai nghe hoặc làm việc trong phòng máy ồn</span>
-            </div>
-            <input
-              type="checkbox"
-              checked={timerVibrate}
-              onChange={e => {
-                setTimerVibrate(e.target.checked);
-                localStorage.setItem('zolab_timer_vibrate', String(e.target.checked));
-              }}
-              className="w-5 h-5 accent-emerald-600"
-            />
-          </label>
-
-          {/* Giữ màn hình luôn sáng */}
-          <label className="py-3 flex items-center justify-between gap-3 cursor-pointer">
-            <div>
-              <strong className="text-slate-900 block">Giữ màn hình luôn sáng (Wake Lock)</strong>
-              <span className="text-[11px] text-slate-500">Chống khóa màn hình iPhone khi đang chạy quy trình hoặc đếm giờ</span>
-            </div>
-            <input
-              type="checkbox"
-              checked={keepAwake}
-              onChange={e => {
-                setKeepAwake(e.target.checked);
-                notifySaved(e.target.checked ? 'Đã bật giữ sáng màn hình' : 'Đã tắt giữ sáng màn hình');
-              }}
-              className="w-5 h-5 accent-emerald-600"
-            />
-          </label>
-
-          {/* Chế độ bảo vệ mắt */}
-          <label className="py-3 flex items-center justify-between gap-3 cursor-pointer">
-            <div>
-              <strong className="text-slate-900 block">Giao diện dịu mắt phòng tối (Lab Dim)</strong>
-              <span className="text-[11px] text-slate-500">Giảm độ chói màn hình khi thao tác trong phòng soi huỳnh quang</span>
-            </div>
-            <input
-              type="checkbox"
-              checked={labDarkMode}
-              onChange={e => {
-                setLabDarkMode(e.target.checked);
-                localStorage.setItem('zolab_dark_mode', String(e.target.checked));
-                notifySaved('Đã lưu tùy chọn hiển thị');
-              }}
-              className="w-5 h-5 accent-emerald-600"
-            />
-          </label>
-        </div>
-
-        {/* Chọn nhạc chuông đồng hồ + Nút nghe thử */}
-        <div className="pt-2 space-y-2">
-          <span className="font-bold text-slate-700 block">Âm báo kết thúc đồng hồ:</span>
-          <div className="space-y-1.5">
-            {soundOptions.map(snd => (
-              <div
-                key={snd.id}
-                onClick={() => {
-                  setSelectedSound(snd.id);
-                  localStorage.setItem('zolab_timer_sound', snd.id);
-                  previewAlarmSound(snd.id);
-                }}
-                className={`p-2.5 rounded-xl border flex items-center justify-between cursor-pointer transition ${
-                  selectedSound === snd.id
-                    ? 'border-emerald-600 bg-emerald-50/70 text-emerald-900 font-bold'
-                    : 'border-slate-200 bg-slate-50/50 text-slate-700'
-                }`}
-              >
-                <span>{snd.name}</span>
-                {snd.id !== 'silent' && (
-                  <button
-                    type="button"
-                    onClick={(e) => { e.stopPropagation(); previewAlarmSound(snd.id); }}
-                    className="w-7 h-7 rounded-full bg-white border border-slate-200 flex items-center justify-center text-emerald-700 shadow-xs"
-                  >
-                    ▶
-                  </button>
-                )}
-              </div>
-            ))}
           </div>
-        </div>
-      </div>
-
-      {/* 3. DỮ LIỆU, BẢO MẬT & CẤU HÌNH AI */}
-      <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm space-y-4 text-xs">
-        <h3 className="font-extrabold text-sm text-slate-900">Dữ liệu & Trợ lý AI</h3>
-
-        <label className="flex items-center justify-between gap-3 cursor-pointer pb-3 border-b border-slate-100">
-          <div>
-            <strong className="text-slate-900 block">Đồng bộ dữ liệu lên Cloud</strong>
-            <span className="text-[11px] text-slate-500">Tự động lưu Quy trình, Sổ tay, Lịch và Sơ đồ khay lên Firebase</span>
-          </div>
-          <input
-            type="checkbox"
-            checked={cloudSyncEnabled}
-            onChange={e => {
-              setCloudSyncEnabled(e.target.checked);
-              localStorage.setItem('zolab_cloud_sync', String(e.target.checked));
-            }}
-            className="w-5 h-5 accent-emerald-600"
-          />
-        </label>
-
-        <div className="space-y-2">
-          <label className="font-bold text-slate-700 block">Gemini API Key cá nhân (Tùy chọn):</label>
-          <div className="flex gap-2">
-            <input
-              type="password"
-              value={apiKey}
-              onChange={e => setApiKey(e.target.value)}
-              placeholder="AIzaSy..."
-              className="flex-1 p-2.5 border border-slate-200 rounded-xl font-mono bg-slate-50"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                localStorage.setItem('zolab_gemini_key', apiKey.trim());
-                notifySaved('Đã lưu Gemini API Key');
-              }}
-              className="px-4 py-2.5 rounded-xl bg-emerald-600 text-white font-bold shrink-0"
-            >
-              Lưu Key
-            </button>
-          </div>
-        </div>
-
-        <div className="pt-2 flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={exportLocalBackup}
-            className="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold"
-          >
-            Xuất file sao lưu (.JSON)
-          </button>
         </div>
       </div>
     </div>
   );
 }
-
 /* ==================== SỔ TAY GHI CHÚ THÍ NGHIỆM ĐIỆN TỬ (ELN WORKSPACE) ==================== */
 function LabNotesWorkspace({ user }) {
   const [notes, setNotes] = useState([]);

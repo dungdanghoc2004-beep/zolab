@@ -14,7 +14,6 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [activeTab, setActiveTab] = useState('home');
   const [mobileSearch, setMobileSearch] = useState('');
-  const [showMobileAllTools, setShowMobileAllTools] = useState(false);
 const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio' | 'chem' | 'ops'
 
   const [openGroups, setOpenGroups] = useState({
@@ -95,22 +94,26 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
       {/* HEADER GỌN NHẸ TRÊN ĐIỆN THOẠI */}
       <header className="md:hidden sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-2">
         <button
-          onClick={() => { setActiveTab('home'); setShowMobileAllTools(false); }}
+          onClick={() => setActiveTab('home')}
           className="flex items-center gap-2.5 text-left"
         >
           <img src="/Zolab.png" alt="ZoLab" className="w-8 h-8 rounded-xl object-cover shadow-sm" />
           <div>
             <span className="font-extrabold text-base text-slate-900 block leading-none">ZoLab</span>
             <span className="text-[10px] text-emerald-700 font-semibold">
-              {currentToolObj ? currentToolObj.name : 'Trợ lý phòng thí nghiệm'}
+              {activeTab === 'all_tools' ? 'Kho công cụ Lab' : currentToolObj ? currentToolObj.name : 'Trợ lý phòng thí nghiệm'}
             </span>
           </div>
         </button>
 
         <div className="flex items-center gap-2">
           <button
-            onClick={() => setShowMobileAllTools(!showMobileAllTools)}
-            className="p-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700"
+            onClick={() => setActiveTab('all_tools')}
+            className={`p-2 rounded-xl transition ${
+              activeTab === 'all_tools'
+                ? 'bg-emerald-600 text-white'
+                : 'bg-slate-100 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700'
+            }`}
             title="Tìm công cụ"
           >
             <Search size={18} />
@@ -130,28 +133,16 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
         </div>
       </header>
 
-      {/* KHO TẤT CẢ CÔNG CỤ PHÒNG LAB TRÊN ĐIỆN THOẠI */}
-      {showMobileAllTools && (
-        <div className="md:hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex flex-col justify-end">
-          <div className="bg-slate-50 rounded-t-3xl pt-3 pb-24 px-4 h-[88vh] flex flex-col space-y-3.5 shadow-2xl border-t border-slate-200">
-            <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto shrink-0" />
-
-            {/* Tiêu đề & Nút đóng */}
-            <div className="flex items-center justify-between shrink-0">
-              <div>
-                <h3 className="font-extrabold text-lg text-slate-900 leading-tight">Kho công cụ ZoLab</h3>
-                <p className="text-[11px] text-slate-500">Chọn nhanh theo nhóm chuyên môn hoặc tìm kiếm</p>
-              </div>
-              <button
-                onClick={() => setShowMobileAllTools(false)}
-                className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 shadow-2xs"
-              >
-                ✕ Đóng
-              </button>
+      {/* TRANG TAB KHO CÔNG CỤ ĐỘC LẬP */}
+        {activeTab === 'all_tools' && (
+          <div className="space-y-4 pb-6">
+            <div>
+              <h2 className="text-xl font-extrabold text-slate-900">Kho công cụ ZoLab</h2>
+              <p className="text-xs text-slate-500 mt-0.5">Chọn nhanh theo nhóm chuyên môn hoặc tìm kiếm trực tiếp</p>
             </div>
 
             {/* Thanh tìm kiếm */}
-            <div className="relative shrink-0">
+            <div className="relative">
               <Search size={15} className="absolute left-3.5 top-3 text-slate-400" />
               <input
                 value={mobileSearch}
@@ -169,8 +160,8 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
               )}
             </div>
 
-            {/* Dải 5 thẻ lọc phân nhóm (Filter Pills) */}
-            <div className="flex gap-1.5 overflow-x-auto pb-0.5 shrink-0 no-scrollbar">
+            {/* Dải 5 thẻ lọc phân nhóm */}
+            <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
               {[
                 { id: 'all', label: `Tất cả (${toolItemsOnly.length})` },
                 { id: 'bio', label: 'SH Phân tử & Tế bào' },
@@ -192,8 +183,8 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
               ))}
             </div>
 
-            {/* Danh sách công cụ phân nhóm rõ ràng */}
-            <div className="flex-1 overflow-y-auto space-y-4 pr-0.5 pb-4">
+            {/* Danh sách công cụ phân nhóm */}
+            <div className="space-y-5">
               {[
                 {
                   cat: 'bio',
@@ -238,14 +229,13 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
                   const cloudIds = ['plate', 'curve', 'calendar', 'protocols', 'notes'];
 
                   return (
-                    <div key={sec.title} className="space-y-2">
+                    <div key={sec.title} className="space-y-2.5">
                       <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 px-1">
                         {sec.title}
                       </h4>
-                      <div className="grid grid-cols-2 gap-2.5">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                         {items.map(t => {
                           const Icon = t.icon;
-                          const isAct = activeTab === t.id;
                           const hasAi = aiIds.includes(t.id);
                           const hasCloud = cloudIds.includes(t.id);
 
@@ -254,14 +244,9 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
                               key={t.id}
                               onClick={() => {
                                 setActiveTab(t.id);
-                                setShowMobileAllTools(false);
                                 setMobileSearch('');
                               }}
-                              className={`relative p-3 rounded-2xl border text-left flex flex-col justify-between gap-2 transition active:scale-[0.98] ${
-                                isAct
-                                  ? 'border-emerald-600 bg-emerald-50/80 shadow-xs'
-                                  : 'border-slate-200/90 bg-white hover:border-emerald-300 shadow-2xs'
-                              }`}
+                              className="p-3.5 rounded-2xl border border-slate-200/90 bg-white hover:border-emerald-400 shadow-2xs text-left flex flex-col justify-between gap-2.5 transition active:scale-[0.98]"
                             >
                               <div className="flex items-start justify-between gap-1">
                                 <div className={`w-9 h-9 rounded-xl flex items-center justify-center border shrink-0 ${t.color}`}>
@@ -280,7 +265,7 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
 
                               <div>
                                 <strong className="text-xs text-slate-900 block leading-snug">{t.name}</strong>
-                                <span className="text-[10px] text-slate-500 block mt-0.5 line-clamp-1">{t.desc}</span>
+                                <span className="text-[10px] text-slate-500 block mt-0.5 line-clamp-2">{t.desc}</span>
                               </div>
                             </button>
                           );
@@ -289,24 +274,9 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
                     </div>
                   );
                 })}
-
-              {/* Thẻ đề xuất công cụ mới ở cuối danh sách */}
-              <div className="p-3.5 rounded-2xl bg-white border border-dashed border-emerald-300 flex items-center justify-between gap-3">
-                <div>
-                  <strong className="text-xs text-slate-900 block">Thiếu công cụ bạn cần?</strong>
-                  <span className="text-[11px] text-slate-500">Bấm vào linh vật cáo ở góc phải để gửi đề xuất cho ZoLab.</span>
-                </div>
-                <button
-                  onClick={() => setShowMobileAllTools(false)}
-                  className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-bold shrink-0"
-                >
-                  Đóng kho
-                </button>
-              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
       {/* SIDEBAR BÊN TRÁI TRÊN MÁY TÍNH (DESKTOP) */}
       <aside className="hidden md:flex w-64 bg-white border-r border-slate-200 flex-col justify-between shrink-0">
@@ -453,7 +423,7 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500">Truy cập nhanh</span>
                     <button onClick={() => setShowMobileAllTools(true)} className="text-xs font-bold text-emerald-700">
-                      Xem tất cả ({toolItemsOnly.length}) →
+                      onClick={() => setActiveTab('all_tools')}) →
                     </button>
                   </div>
                   <div className="flex gap-2.5 overflow-x-auto pb-1">
@@ -566,7 +536,7 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
         )}
       </main>
 
-      {/* THANH ĐIỀU HƯỚNG ĐÁY 5 NÚT TRÊN ĐIỆN THOẠI (MOBILE BOTTOM TAB BAR) */}
+      {/* THANH ĐIỀU HƯỚNG ĐÁY 5 NÚT TRÊN ĐIỆN THOẠI */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 px-2 py-1.5 flex items-center justify-around shadow-[0_-4px_16px_rgba(15,23,42,0.06)]">
         {[
           { id: 'home', label: 'Trang chủ', icon: Home },
@@ -576,18 +546,11 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
           { id: 'settings', label: 'Cài đặt', icon: Settings },
         ].map(nav => {
           const Icon = nav.icon;
-          const isCurrent = nav.id === 'all_tools' ? showMobileAllTools : activeTab === nav.id && !showMobileAllTools;
+          const isCurrent = activeTab === nav.id;
           return (
             <button
               key={nav.id}
-              onClick={() => {
-                if (nav.id === 'all_tools') {
-                  setShowMobileAllTools(!showMobileAllTools);
-                } else {
-                  setShowMobileAllTools(false);
-                  setActiveTab(nav.id);
-                }
-              }}
+              onClick={() => setActiveTab(nav.id)}
               className={`flex flex-col items-center justify-center py-1.5 px-3 rounded-2xl transition ${
                 isCurrent ? 'bg-emerald-50 text-emerald-700 font-bold' : 'text-slate-500'
               }`}

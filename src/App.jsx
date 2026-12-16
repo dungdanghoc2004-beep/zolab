@@ -14,7 +14,7 @@ Hash, Ruler, CalendarDays, Scale, Search, Settings, ChevronDown, ArrowLeftRight,
 function getActiveAiConfig() {
   const userKey = (localStorage.getItem('zolab_gemini_key') || '').trim();
   const envKey = (import.meta.env.VITE_GEMINI_API_KEY || '').trim();
-  const model = localStorage.getItem('zolab_gemini_model') || 'gemini-2.5-flash';
+  const model = localStorage.getItem('zolab_gemini_model') || 'gemini-3.8-flash';
   return {
     apiKey: userKey || envKey,
     isPersonalKey: Boolean(userKey),
@@ -1876,7 +1876,7 @@ Trả về DUY NHẤT JSON hợp lệ (không markdown) dạng:
       {Object.keys(componentTotals).length > 0 && (
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
           <h3 className="font-bold text-sm text-slate-900 mb-3">Tổng lượng hóa chất ước tính cho toàn bộ khay</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
             {Object.entries(componentTotals).map(([name, totalUl]) => (
               <div key={name} className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between">
                 <span className="font-bold text-slate-800 truncate pr-2">{name}</span>
@@ -9701,7 +9701,7 @@ function MobileSettingsWorkspace({ user, handleLogin, handleLogout }) {
                   type="button"
                   onClick={async () => {
                     const cleanKey = apiKey.trim();
-                    const curModel = localStorage.getItem('zolab_gemini_model') || 'gemini-2.5-flash';
+                    const curModel = localStorage.getItem('zolab_gemini_model') || 'gemini-3.8-flash';
                     localStorage.setItem('zolab_gemini_key', cleanKey);
                     if (user) {
                       try {
@@ -9729,11 +9729,13 @@ function MobileSettingsWorkspace({ user, handleLogin, handleLogout }) {
                 <span className="font-bold text-slate-700 block">Cấp độ mô hình AI (tùy hạn mức tài khoản của bạn):</span>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {[
-                    { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', tag: 'Khuyên dùng (Free)' },
-                    { id: 'gemini-3.5-flash-lite', name: 'Flash Lite', tag: 'Siêu nhanh / Tiết kiệm' },
-                    { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro', tag: 'Chuyên sâu (Gói Pro)' },
+                    { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash-Lite', tag: 'Siêu nhanh • Free' },
+                    { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash', tag: 'Tiêu chuẩn • Free' },
+                    { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', tag: 'Thế hệ 4 • Free & Pro' },
+                    { id: 'gemini-4-neon', name: 'Gemini 4 Neon', tag: 'Chuyên sâu • Paid API' },
+                    { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon', tag: 'Tối đa • Flagship Reasoning' },
                   ].map(m => {
-                    const selected = (localStorage.getItem('zolab_gemini_model') || 'gemini-2.5-flash') === m.id;
+                    const selected = (localStorage.getItem('zolab_gemini_model') || 'gemini-3.8-flash') === m.id;
                     return (
                       <button
                         key={m.id}

@@ -191,7 +191,7 @@ export default function App() {
             <h1 className="font-extrabold text-xl tracking-tight text-slate-900 group-hover:text-emerald-700 transition-colors">ZoLab</h1>
           </button>
 
-         <nav className="p-3 flex flex-col gap-1.5 overflow-y-auto max-h-[calc(100vh-82px)]">
+         <nav className="p-3 flex flex-col gap-1.5 overflow-y-auto <nav className="p-3 flex flex-col gap-1.5">">
             {/* Nút Trang chủ cố định trên đầu */}
             <button
               onClick={() => setActiveTab('home')}

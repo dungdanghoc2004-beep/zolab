@@ -135,7 +135,7 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
 
       {/* TRANG TAB KHO CÔNG CỤ ĐỘC LẬP */}
         {activeTab === 'all_tools' && (
-          <div className="space-y-4 pt-1 pb-10">
+          <div className="space-y-4 mt-2 pb-12">
             <div>
               <h2 className="text-xl font-extrabold text-slate-900">Kho công cụ ZoLab</h2>
               <p className="text-xs text-slate-500 mt-0.5">Chọn nhanh theo nhóm chuyên môn hoặc tìm kiếm trực tiếp</p>
@@ -359,7 +359,7 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
       </aside>
 
       {/* NỘI DUNG CHÍNH */}
-      <main className="flex-1 px-4 pt-6 pb-28 md:p-8 max-w-5xl mx-auto w-full">
+      <main className="flex-1 px-4 pt-5 pb-32 md:p-8 max-w-5xl mx-auto w-full">
         {/* THANH TÀI KHOẢN & CÀI ĐẶT Ở GÓC TRÊN BÊN PHẢI (DESKTOP) */}
         <div className="hidden md:flex items-center justify-end gap-2.5 mb-6">
           {user ? (

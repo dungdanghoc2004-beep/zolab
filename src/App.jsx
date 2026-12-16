@@ -10,11 +10,6 @@ import {
 Hash, Ruler, CalendarDays, Scale, Search, Settings, ChevronDown
 } from 'lucide-react';
 
- export default function App() {
-  const [user, setUser] = useState(null);
-  const [activeTab, setActiveTab] = useState('home');
-  const [mobileSearch, setMobileSearch] = useState('');
-  const [showMobileAllTools, setShowMobileAllTools] = useState(false);
 export default function App() {
   const [user, setUser] = useState(null);
   const [activeTab, setActiveTab] = useState('home');

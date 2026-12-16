@@ -189,10 +189,6 @@ Hash, Ruler, CalendarDays, Scale, Search, Settings
             })}
           </nav>
         </div>
-
-        {/* Khu vực tài khoản Google & Cài đặt */}
-          )}
-        </div>
       </aside>
 
       {/* NỘI DUNG CHÍNH */}

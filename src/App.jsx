@@ -133,166 +133,6 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
         </div>
       </header>
 
-      {/* Dải 5 thẻ lọc phân nhóm gọn gàng */}
-       <div className="flex flex-wrap gap-1.5">
-         {[
-           { id: 'all', label: `Tất cả (${toolItemsOnly.length})` },
-           { id: 'bio', label: 'SH Phân tử & Tế bào' },
-           { id: 'chem', label: 'Hóa chất & Tính toán' },
-           { id: 'lib', label: 'Thư viện' },
-           { id: 'ops', label: 'Đếm, Giờ & Sổ tay' },
-         ].map(tab => (
-           <button
-             key={tab.id}
-             onClick={() => setMobileToolFilter(tab.id)}
-             className={`px-3 py-1.5 rounded-full text-xs font-bold transition ${
-               mobileToolFilter === tab.id
-                 ? 'bg-emerald-600 text-white shadow-xs'
-                 : 'bg-white text-slate-600 border border-slate-200'
-             }`}
-           >
-             {tab.label}
-           </button>
-         ))}
-       </div>
-
-            {/* Thanh tìm kiếm */}
-            <div className="relative">
-              <Search size={15} className="absolute left-3.5 top-3 text-slate-400" />
-              <input
-                value={mobileSearch}
-                onChange={e => setMobileSearch(e.target.value)}
-                placeholder="Tìm PCR, NanoDrop, pha loãng, axit amin..."
-                className="w-full pl-9 pr-8 py-2.5 border border-slate-200 rounded-2xl text-xs bg-white outline-none focus:border-emerald-500 shadow-2xs"
-              />
-              {mobileSearch && (
-                <button
-                  onClick={() => setMobileSearch('')}
-                  className="absolute right-3 top-2.5 text-xs text-slate-400 hover:text-slate-700 font-bold"
-                >
-                  ✕
-                </button>
-              )}
-            </div>
-
-            {/* Dải 5 thẻ lọc phân nhóm */}
-            <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-              {[
-                { id: 'all', label: `Tất cả (${toolItemsOnly.length})` },
-                { id: 'bio', label: 'SH Phân tử & Tế bào' },
-                { id: 'chem', label: 'Pha chế & Tính toán' },
-                { id: 'lib', label: 'Thư viện tra cứu' },
-                { id: 'ops', label: 'Đếm, Giờ & Sổ tay' },
-              ].map(tab => (
-                <button
-                  key={tab.id}
-                  onClick={() => setMobileToolFilter(tab.id)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition ${
-                    mobileToolFilter === tab.id
-                      ? 'bg-emerald-600 text-white shadow-xs'
-                      : 'bg-white text-slate-600 border border-slate-200'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Danh sách công cụ phân nhóm */}
-            <div className="space-y-5">
-              {[
-                {
-                  cat: 'bio',
-                  title: 'Sinh học phân tử',
-                  ids: ['nanodrop', 'qpcr', 'plate', 'curve', 'gel'],
-                },
-                {
-                  cat: 'bio',
-                  title: 'Tế bào & Phân tích hình ảnh',
-                  ids: ['blood', 'culture', 'neubauer', 'colony', 'measurer'],
-                },
-                {
-                  cat: 'chem',
-                  title: 'Pha chế dung dịch & Tính toán',
-                  ids: ['buffer', 'molarity', 'dilution', 'converter', 'equation'],
-                },
-                {
-                  cat: 'lib',
-                  title: 'Thư viện tra cứu sinh học',
-                  ids: ['amino', 'codon'],
-                },
-                {
-                  cat: 'ops',
-                  title: 'Bộ đếm, Đồng hồ & Quản lý Lab',
-                  ids: ['counter', 'timer', 'calendar', 'protocols', 'notes'],
-                },
-              ]
-                .filter(sec => mobileToolFilter === 'all' || sec.cat === mobileToolFilter)
-                .map(sec => {
-                  const items = sec.ids
-                    .map(id => tools.find(t => t.id === id))
-                    .filter(Boolean)
-                    .filter(t =>
-                      !mobileSearch.trim() ||
-                      t.name.toLowerCase().includes(mobileSearch.toLowerCase()) ||
-                      t.desc.toLowerCase().includes(mobileSearch.toLowerCase())
-                    );
-
-                  if (items.length === 0) return null;
-
-                  const aiIds = ['colony', 'gel', 'protocols'];
-                  const cloudIds = ['plate', 'curve', 'calendar', 'protocols', 'notes'];
-
-                  return (
-                    <div key={sec.title} className="space-y-2.5">
-                      <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 px-1">
-                        {sec.title}
-                      </h4>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                        {items.map(t => {
-                          const Icon = t.icon;
-                          const hasAi = aiIds.includes(t.id);
-                          const hasCloud = cloudIds.includes(t.id);
-
-                          return (
-                            <button
-                              key={t.id}
-                              onClick={() => {
-                                setActiveTab(t.id);
-                                setMobileSearch('');
-                              }}
-                              className="p-3.5 rounded-2xl border border-slate-200/90 bg-white hover:border-emerald-400 shadow-2xs text-left flex flex-col justify-between gap-2.5 transition active:scale-[0.98]"
-                            >
-                              <div className="flex items-start justify-between gap-1">
-                                <div className={`w-9 h-9 rounded-xl flex items-center justify-center border shrink-0 ${t.color}`}>
-                                  <Icon size={18} />
-                                </div>
-                                {hasAi ? (
-                                  <span className="px-1.5 py-0.5 rounded-md bg-emerald-600 text-white text-[9px] font-extrabold tracking-wide">
-                                    AI
-                                  </span>
-                                ) : hasCloud ? (
-                                  <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[9px] font-bold">
-                                    Cloud
-                                  </span>
-                                ) : null}
-                              </div>
-
-                              <div>
-                                <strong className="text-xs text-slate-900 block leading-snug">{t.name}</strong>
-                                <span className="text-[10px] text-slate-500 block mt-0.5 line-clamp-2">{t.desc}</span>
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
-            </div>
-          </div>
-        )}
-
       {/* SIDEBAR BÊN TRÁI TRÊN MÁY TÍNH (DESKTOP) */}
       <aside className="hidden md:flex w-64 bg-white border-r border-slate-200 flex-col justify-between shrink-0">
         <div>
@@ -547,6 +387,150 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all'); // 'all' | 'bio
      {activeTab === 'equation' && <CustomEquationWorkspace />}
      {activeTab === 'amino' && <AminoAcidWorkspace />}
      {activeTab === 'codon' && <CodonTableWorkspace />}
+{/* TRANG TAB KHO CÔNG CỤ ĐỘC LẬP */}
+        {activeTab === 'all_tools' && (
+          <div className="space-y-4 mt-2 pb-12">
+            <div>
+              <h2 className="text-xl font-extrabold text-slate-900">Kho công cụ ZoLab</h2>
+              <p className="text-xs text-slate-500 mt-0.5">Chọn nhanh theo nhóm chuyên môn hoặc tìm kiếm trực tiếp</p>
+            </div>
+
+            {/* Thanh tìm kiếm */}
+            <div className="relative">
+              <Search size={15} className="absolute left-3.5 top-3 text-slate-400" />
+              <input
+                value={mobileSearch}
+                onChange={e => setMobileSearch(e.target.value)}
+                placeholder="Tìm PCR, NanoDrop, pha loãng, axit amin..."
+                className="w-full pl-9 pr-8 py-2.5 border border-slate-200 rounded-2xl text-xs bg-white outline-none focus:border-emerald-500 shadow-2xs"
+              />
+              {mobileSearch && (
+                <button
+                  onClick={() => setMobileSearch('')}
+                  className="absolute right-3 top-2.5 text-xs text-slate-400 hover:text-slate-700 font-bold"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+
+            {/* Dải 5 thẻ lọc phân nhóm gọn gàng */}
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { id: 'all', label: `Tất cả (${toolItemsOnly.length})` },
+                { id: 'bio', label: 'SH Phân tử & Tế bào' },
+                { id: 'chem', label: 'Hóa chất & Tính toán' },
+                { id: 'lib', label: 'Thư viện' },
+                { id: 'ops', label: 'Đếm, Giờ & Sổ tay' },
+              ].map(tab => (
+                <button
+                  key={tab.id}
+                  onClick={() => setMobileToolFilter(tab.id)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition ${
+                    mobileToolFilter === tab.id
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'bg-white text-slate-600 border border-slate-200'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Danh sách công cụ phân nhóm */}
+            <div className="space-y-5">
+              {[
+                {
+                  cat: 'bio',
+                  title: 'Sinh học phân tử',
+                  ids: ['nanodrop', 'qpcr', 'plate', 'curve', 'gel'],
+                },
+                {
+                  cat: 'bio',
+                  title: 'Tế bào & Phân tích hình ảnh',
+                  ids: ['blood', 'culture', 'neubauer', 'colony', 'measurer', 'labelling'],
+                },
+                {
+                  cat: 'chem',
+                  title: 'Pha chế dung dịch & Tính toán',
+                  ids: ['buffer', 'molarity', 'dilution', 'converter', 'equation'],
+                },
+                {
+                  cat: 'lib',
+                  title: 'Thư viện tra cứu sinh học',
+                  ids: ['amino', 'codon'],
+                },
+                {
+                  cat: 'ops',
+                  title: 'Bộ đếm, Đồng hồ & Quản lý Lab',
+                  ids: ['counter', 'timer', 'calendar', 'protocols', 'notes'],
+                },
+              ]
+                .filter(sec => mobileToolFilter === 'all' || sec.cat === mobileToolFilter)
+                .map(sec => {
+                  const items = sec.ids
+                    .map(id => tools.find(t => t.id === id))
+                    .filter(Boolean)
+                    .filter(t =>
+                      !mobileSearch.trim() ||
+                      t.name.toLowerCase().includes(mobileSearch.toLowerCase()) ||
+                      t.desc.toLowerCase().includes(mobileSearch.toLowerCase())
+                    );
+
+                  if (items.length === 0) return null;
+
+                  const aiIds = ['colony', 'gel', 'protocols'];
+                  const cloudIds = ['plate', 'curve', 'calendar', 'protocols', 'notes'];
+
+                  return (
+                    <div key={sec.title} className="space-y-2.5">
+                      <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 px-1">
+                        {sec.title}
+                      </h4>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                        {items.map(t => {
+                          const Icon = t.icon;
+                          const hasAi = aiIds.includes(t.id);
+                          const hasCloud = cloudIds.includes(t.id);
+
+                          return (
+                            <button
+                              key={t.id}
+                              onClick={() => {
+                                setActiveTab(t.id);
+                                setMobileSearch('');
+                              }}
+                              className="p-3.5 rounded-2xl border border-slate-200/90 bg-white hover:border-emerald-400 shadow-2xs text-left flex flex-col justify-between gap-2.5 transition active:scale-[0.98]"
+                            >
+                              <div className="flex items-start justify-between gap-1">
+                                <div className={`w-9 h-9 rounded-xl flex items-center justify-center border shrink-0 ${t.color}`}>
+                                  <Icon size={18} />
+                                </div>
+                                {hasAi ? (
+                                  <span className="px-1.5 py-0.5 rounded-md bg-emerald-600 text-white text-[9px] font-extrabold tracking-wide">
+                                    AI
+                                  </span>
+                                ) : hasCloud ? (
+                                  <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[9px] font-bold">
+                                    Cloud
+                                  </span>
+                                ) : null}
+                              </div>
+
+                              <div>
+                                <strong className="text-xs text-slate-900 block leading-snug">{t.name}</strong>
+                                <span className="text-[10px] text-slate-500 block mt-0.5 line-clamp-2">{t.desc}</span>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+        )}
 
         {/* TRANG CÀI ĐẶT & TÀI KHOẢN TRÊN ĐIỆN THOẠI */}
         {activeTab === 'settings' && (

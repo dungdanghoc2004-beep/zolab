@@ -7,7 +7,7 @@ import {
   FileText, BookOpen, LogIn, LogOut, Plus, Trash2, Play, Pause,
   RotateCcw, Upload, Home, CheckCircle2, Microscope, AlertTriangle,
   LayoutGrid, TrendingUp, Layers, Beaker, HeartPulse, Sprout,
-  Hash, Atom, Ruler, CalendarDays
+  Hash, Atom, Ruler, CalendarDays, Scale
 } from 'lucide-react';
 
 export default function App() {
@@ -6609,6 +6609,496 @@ Trả về DUY NHẤT một mảng JSON hợp lệ (không giải thích, không
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ==================== TRẠM ĐẾM & PHÂN LOẠI TẾ BÀO MÁU (HEMATOLOGY STUDIO) ==================== */
+function BloodCellWorkspace({ user }) {
+  const presets = {
+    differential: {
+      label: 'Công thức bạch cầu (Differential)',
+      groups: [
+        { id: 'NEU (Seg)', name: 'Bạch cầu trung tính đoạn', key: '1', dot: 'bg-rose-500', card: 'bg-rose-50 border-rose-200 text-rose-800', isNrbc: false },
+        { id: 'NEU (Band)', name: 'Bạch cầu trung tính đũa', key: '2', dot: 'bg-orange-500', card: 'bg-orange-50 border-orange-200 text-orange-800', isNrbc: false },
+        { id: 'LYM', name: 'Bạch cầu lympho', key: '3', dot: 'bg-sky-500', card: 'bg-sky-50 border-sky-200 text-sky-800', isNrbc: false },
+        { id: 'MONO', name: 'Bạch cầu mono', key: '4', dot: 'bg-emerald-500', card: 'bg-emerald-50 border-emerald-200 text-emerald-800', isNrbc: false },
+        { id: 'EOS', name: 'Bạch cầu ưa axit', key: '5', dot: 'bg-amber-500', card: 'bg-amber-50 border-amber-200 text-amber-800', isNrbc: false },
+        { id: 'BASO', name: 'Bạch cầu ưa bazơ', key: '6', dot: 'bg-purple-500', card: 'bg-purple-50 border-purple-200 text-purple-800', isNrbc: false },
+        { id: 'nRBC', name: 'Hồng cầu có nhân', key: '7', dot: 'bg-pink-600', card: 'bg-pink-50 border-pink-200 text-pink-800', isNrbc: true },
+      ]
+    },
+    basic: {
+      label: 'Tế bào máu cơ bản (RBC / WBC / PLT)',
+      groups: [
+        { id: 'RBC', name: 'Hồng cầu', key: '1', dot: 'bg-red-500', card: 'bg-red-50 border-red-200 text-red-800', isNrbc: false },
+        { id: 'WBC', name: 'Bạch cầu', key: '2', dot: 'bg-indigo-500', card: 'bg-indigo-50 border-indigo-200 text-indigo-800', isNrbc: false },
+        { id: 'PLT', name: 'Tiểu cầu', key: '3', dot: 'bg-amber-500', card: 'bg-amber-50 border-amber-200 text-amber-800', isNrbc: false },
+      ]
+    }
+  };
+
+  const [mode, setMode] = useState('manual');
+  const [presetKey, setPresetKey] = useState('differential');
+  const [groups, setGroups] = useState(presets.differential.groups);
+  const [counts, setCounts] = useState({});
+  const [history, setHistory] = useState([]);
+  const [targetLimit, setTargetLimit] = useState(100);
+  const [sampleName, setSampleName] = useState('Tiêu bản máu #01');
+  const [newGroupName, setNewGroupName] = useState('');
+
+  const [imageSrc, setImageSrc] = useState(null);
+  const [imageBase64, setImageBase64] = useState(null);
+  const [imageMime, setImageMime] = useState('image/jpeg');
+  const [activeGroupId, setActiveGroupId] = useState('NEU (Seg)');
+  const [markers, setMarkers] = useState([]);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [aiStatus, setAiStatus] = useState('');
+  const [savedLogs, setSavedLogs] = useState([]);
+  const imgRef = useRef(null);
+
+  useEffect(() => {
+    if (!user) { setSavedLogs([]); return; }
+    const q = query(collection(db, 'blood_counts'), where('uid', '==', user.uid));
+    return onSnapshot(q, snap => {
+      setSavedLogs(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    });
+  }, [user]);
+
+  const switchPreset = (key) => {
+    setPresetKey(key);
+    setGroups(presets[key].groups);
+    setCounts({});
+    setHistory([]);
+    setMarkers([]);
+    setActiveGroupId(presets[key].groups[0].id);
+  };
+
+  const wbcTotal = groups
+    .filter(g => !g.isNrbc)
+    .reduce((sum, g) => sum + (counts[g.id] || 0), 0);
+
+  const nrbcCount = counts['nRBC'] || 0;
+
+  const incrementCell = (groupId) => {
+    const grp = groups.find(g => g.id === groupId);
+    if (!grp) return;
+    if (!grp.isNrbc && targetLimit > 0 && wbcTotal >= targetLimit) return;
+
+    const nextWbc = grp.isNrbc ? wbcTotal : wbcTotal + 1;
+    if (!grp.isNrbc && targetLimit > 0 && nextWbc === targetLimit) {
+      try { new Audio('https://actions.google.com/sounds/v1/alarms/beep_short.ogg').play(); } catch (e) {}
+    }
+
+    setCounts(prev => ({ ...prev, [groupId]: (prev[groupId] || 0) + 1 }));
+    setHistory(prev => [...prev, groupId]);
+  };
+
+  const undoLast = () => {
+    if (history.length === 0) return;
+    const lastId = history[history.length - 1];
+    setHistory(history.slice(0, -1));
+    setCounts(prev => ({ ...prev, [lastId]: Math.max(0, (prev[lastId] || 0) - 1) }));
+    if (mode === 'image' && markers.length > 0) {
+      setMarkers(markers.slice(0, -1));
+    }
+  };
+
+  const resetAll = () => {
+    setCounts({});
+    setHistory([]);
+    setMarkers([]);
+    setAiStatus('');
+  };
+
+  useEffect(() => {
+    if (mode !== 'manual') return;
+    const handleKey = (e) => {
+      if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+      const found = groups.find(g => g.key === e.key);
+      if (found) incrementCell(found.id);
+      if (e.key === 'Backspace' || e.key === 'z') undoLast();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  });
+
+  const addCustomGroup = (e) => {
+    e.preventDefault();
+    if (!newGroupName.trim() || groups.length >= 9) return;
+    const id = 'CUST_' + Date.now();
+    const palette = [
+      { dot: 'bg-teal-500', card: 'bg-teal-50 border-teal-200 text-teal-800' },
+      { dot: 'bg-cyan-500', card: 'bg-cyan-50 border-cyan-200 text-cyan-800' },
+      { dot: 'bg-lime-600', card: 'bg-lime-50 border-lime-200 text-lime-800' },
+    ];
+    const pick = palette[groups.length % palette.length];
+    setGroups([
+      ...groups,
+      { id, name: newGroupName.trim(), key: String(groups.length + 1), dot: pick.dot, card: pick.card, isNrbc: false }
+    ]);
+    setNewGroupName('');
+  };
+
+  const handleImageUpload = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    setImageSrc(URL.createObjectURL(file));
+    setImageMime(file.type || 'image/jpeg');
+    resetAll();
+
+    const reader = new FileReader();
+    reader.onloadend = () => setImageBase64(reader.result.split(',')[1]);
+    reader.readAsDataURL(file);
+  };
+
+  const handleImageClick = (e) => {
+    const rect = imgRef.current.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * 100;
+    const y = ((e.clientY - rect.top) / rect.height) * 100;
+
+    const hitIdx = markers.findIndex(m => Math.hypot(m.x - x, m.y - y) < 1.8);
+    if (hitIdx !== -1) {
+      const removed = markers[hitIdx];
+      setMarkers(markers.filter((_, i) => i !== hitIdx));
+      setCounts(prev => ({ ...prev, [removed.groupId]: Math.max(0, (prev[removed.groupId] || 0) - 1) }));
+    } else {
+      setMarkers([...markers, { x, y, groupId: activeGroupId }]);
+      incrementCell(activeGroupId);
+    }
+  };
+
+  const runAiBloodDetect = async () => {
+    if (!imageBase64) return;
+    const activeKey = (import.meta.env.VITE_GEMINI_API_KEY || localStorage.getItem('zolab_gemini_key') || '').trim();
+    if (!activeKey) return alert('Vui lòng cấu hình Gemini API Key ở mục Đếm khuẩn lạc hoặc biến môi trường trước.');
+
+    setIsAnalyzing(true);
+    setAiStatus('AI đang phân tích tiêu bản máu và phân loại tế bào...');
+
+    try {
+      const validIds = groups.map(g => g.id).join(', ');
+      const prompt = `Bạn là chuyên viên xét nghiệm huyết học. Hãy xác định tọa độ phần trăm (x, y từ 0 đến 100) của các tế bào bạch cầu (hoặc hồng cầu có nhân) rõ nét trong ảnh vi trường lam máu này, và phân loại chúng vào một trong các mã nhóm sau: [${validIds}].
+Trả về DUY NHẤT mảng JSON hợp lệ (không markdown):
+[{"x": 34.5, "y": 48.2, "type": "NEU (Seg)"}, {"x": 61.0, "y": 22.4, "type": "LYM"}]`;
+
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${activeKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{
+              parts: [
+                { text: prompt },
+                { inline_data: { mime_type: imageMime, data: imageBase64 } }
+              ]
+            }],
+            generationConfig: { temperature: 0.1 }
+          })
+        }
+      );
+
+      const data = await res.json();
+      if (data.error) throw new Error(data.error.message);
+
+      const raw = data.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+      const detected = JSON.parse(raw.replace(/```json|```/g, '').trim());
+
+      if (Array.isArray(detected)) {
+        const nextCounts = {};
+        const nextMarkers = [];
+        detected.forEach(item => {
+          const matched = groups.find(g => g.id === item.type) || groups[0];
+          if (typeof item.x === 'number' && typeof item.y === 'number') {
+            nextMarkers.push({ x: item.x, y: item.y, groupId: matched.id });
+            nextCounts[matched.id] = (nextCounts[matched.id] || 0) + 1;
+          }
+        });
+        setMarkers(nextMarkers);
+        setCounts(nextCounts);
+        setAiStatus(`AI đã phân loại ${nextMarkers.length} tế bào trên vi trường. Bấm vào tế bào để chỉnh sửa nếu cần.`);
+      }
+    } catch (err) {
+      setAiStatus('Lỗi nhận diện AI: ' + err.message);
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  const saveBloodResult = async () => {
+    if (!user) return alert('Hãy đăng nhập Google ở thanh bên trái để lưu kết quả huyết học lên Cloud!');
+    const summary = groups
+      .filter(g => (counts[g.id] || 0) > 0)
+      .map(g => `${g.id}: ${counts[g.id]} (${!g.isNrbc && wbcTotal > 0 ? ((counts[g.id] / wbcTotal) * 100).toFixed(1) + '%' : 'ngoài 100 WBC'})`)
+      .join(' | ');
+
+    await addDoc(collection(db, 'blood_counts'), {
+      uid: user.uid,
+      sampleName,
+      total: wbcTotal,
+      summary,
+      createdAt: serverTimestamp()
+    });
+    alert(`Đã lưu kết quả "${sampleName}" lên Cloud!`);
+  };
+
+  return (
+    <div className="space-y-5 max-w-5xl">
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+            <HeartPulse className="text-emerald-600" /> Trạm đếm & phân loại tế bào máu
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">Đếm công thức bạch cầu bằng phím tắt khi soi kính hoặc phân loại tự động trên ảnh lam máu.</p>
+        </div>
+
+        <div className="flex bg-slate-100 p-1 rounded-xl text-xs font-bold">
+          <button
+            onClick={() => setMode('manual')}
+            className={`px-3.5 py-1.5 rounded-lg transition ${mode === 'manual' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}
+          >
+            Bàn phím kính hiển vi
+          </button>
+          <button
+            onClick={() => setMode('image')}
+            className={`px-3.5 py-1.5 rounded-lg transition ${mode === 'image' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}
+          >
+            Đếm trên ảnh lam máu (AI)
+          </button>
+        </div>
+      </div>
+
+      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-semibold text-slate-500">Bộ chỉ tiêu:</span>
+          {Object.entries(presets).map(([k, val]) => (
+            <button
+              key={k}
+              onClick={() => switchPreset(k)}
+              className={`px-3 py-1.5 rounded-xl font-semibold border transition ${
+                presetKey === k ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+              }`}
+            >
+              {val.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="font-semibold text-slate-500">Mốc dừng:</span>
+          {[100, 200, 0].map(m => (
+            <button
+              key={m}
+              onClick={() => setTargetLimit(m)}
+              className={`px-2.5 py-1 rounded-lg border font-bold ${
+                targetLimit === m ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600'
+              }`}
+            >
+              {m === 0 ? 'Không giới hạn' : `${m} TB`}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className="lg:col-span-2 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-500">
+              {mode === 'manual'
+                ? 'Nhấn phím số [1–9] trên bàn phím hoặc bấm trực tiếp vào từng ô tế bào:'
+                : 'Chọn nhóm tế bào bên dưới rồi chấm lên ảnh, hoặc bấm AI nhận diện tự động:'}
+            </span>
+            <div className="flex items-center gap-2">
+              {history.length > 0 && (
+                <button onClick={undoLast} className="px-2.5 py-1 text-xs bg-slate-100 hover:bg-slate-200 rounded-lg font-medium">
+                  Hoàn tác (-1)
+                </button>
+              )}
+              <button onClick={resetAll} className="px-2.5 py-1 text-xs bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-lg flex items-center gap-1 font-medium">
+                <RotateCcw size={12} /> Đặt lại 0
+              </button>
+            </div>
+          </div>
+
+          {mode === 'manual' ? (
+            <>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {groups.map(g => {
+                  const val = counts[g.id] || 0;
+                  const pct = !g.isNrbc && wbcTotal > 0 ? ((val / wbcTotal) * 100).toFixed(1) : null;
+                  return (
+                    <button
+                      key={g.id}
+                      onClick={() => incrementCell(g.id)}
+                      className={`p-4 rounded-2xl border-2 text-left active:scale-95 transition flex flex-col justify-between ${g.card}`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-extrabold">{g.id}</span>
+                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/80 border border-current/20">
+                          Phím {g.key}
+                        </span>
+                      </div>
+                      <div className="my-2 flex items-baseline justify-between">
+                        <span className="text-3xl font-extrabold text-slate-900">{val}</span>
+                        {pct !== null ? (
+                          <span className="text-xs font-bold">{pct}%</span>
+                        ) : (
+                          <span className="text-[10px] font-semibold">/ {wbcTotal} WBC</span>
+                        )}
+                      </div>
+                      <span className="text-[11px] font-medium opacity-85 truncate">{g.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <form onSubmit={addCustomGroup} className="pt-3 border-t border-slate-100 flex gap-2">
+                <input
+                  value={newGroupName}
+                  onChange={e => setNewGroupName(e.target.value)}
+                  placeholder="Thêm dòng tế bào khác (VD: Blast, Nguyên hồng cầu)..."
+                  className="flex-1 p-2 border rounded-xl text-xs"
+                />
+                <button type="submit" className="px-3 py-2 bg-slate-100 hover:bg-slate-200 rounded-xl text-xs font-bold flex items-center gap-1">
+                  <Plus size={14} /> Thêm nhóm
+                </button>
+              </form>
+            </>
+          ) : (
+            <div className="space-y-4">
+              <div className="flex flex-wrap gap-1.5">
+                {groups.map(g => (
+                  <button
+                    key={g.id}
+                    onClick={() => setActiveGroupId(g.id)}
+                    className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 transition ${
+                      activeGroupId === g.id ? 'ring-2 ring-emerald-500 bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    <span className={`w-2.5 h-2.5 rounded-full ${g.dot}`} />
+                    {g.id} ({counts[g.id] || 0})
+                  </button>
+                ))}
+              </div>
+
+              {!imageSrc ? (
+                <label className="min-h-[300px] border-2 border-dashed border-slate-300 hover:border-emerald-400 rounded-2xl p-8 flex flex-col items-center justify-center text-center cursor-pointer transition">
+                  <Upload size={28} className="text-slate-400 mb-2" />
+                  <span className="text-sm font-bold text-slate-800">Tải ảnh vi trường lam máu lên (PNG, JPG)</span>
+                  <span className="text-xs text-slate-400 mt-1">Hỗ trợ ảnh chụp qua thị kính hiển vi</span>
+                  <input type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
+                </label>
+              ) : (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-2.5 rounded-xl border">
+                    <button
+                      onClick={runAiBloodDetect}
+                      disabled={isAnalyzing}
+                      className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold flex items-center gap-1.5"
+                    >
+                      <Dna size={14} /> {isAnalyzing ? 'AI đang phân loại...' : 'Phân loại tế bào bằng AI'}
+                    </button>
+                    <label className="px-2.5 py-1.5 text-xs bg-white border rounded-lg cursor-pointer font-medium">
+                      Đổi ảnh khác
+                      <input type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
+                    </label>
+                  </div>
+
+                  {aiStatus && <div className="p-2.5 bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs rounded-xl">{aiStatus}</div>}
+
+                  <div className="flex justify-center bg-slate-900 rounded-2xl p-3">
+                    <div className="relative inline-block cursor-crosshair select-none">
+                      <img ref={imgRef} src={imageSrc} alt="Blood smear" onClick={handleImageClick} className="max-h-[400px] w-auto rounded-lg block" />
+                      {markers.map((m, i) => {
+                        const grp = groups.find(g => g.id === m.groupId);
+                        return (
+                          <span
+                            key={i}
+                            style={{ left: `${m.x}%`, top: `${m.y}%` }}
+                            className={`absolute w-3.5 h-3.5 -ml-1.5 -mt-1.5 border-2 border-white rounded-full shadow pointer-events-none ${grp ? grp.dot : 'bg-emerald-500'}`}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-700 text-white">
+            <span className="text-xs uppercase tracking-wider opacity-85 font-semibold">
+              {presetKey === 'differential' ? 'Tổng bạch cầu đã đếm' : 'Tổng tế bào đã đếm'}
+            </span>
+            <div className="text-4xl font-extrabold mt-1">
+              {wbcTotal} {targetLimit > 0 && <span className="text-base font-normal opacity-80">/ {targetLimit}</span>}
+            </div>
+            {nrbcCount > 0 && (
+              <p className="text-xs mt-2 bg-white/15 px-2.5 py-1 rounded-lg inline-block">
+                nRBC: <strong>{nrbcCount}</strong> / {wbcTotal} WBC
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-1.5">
+            {groups.map(g => {
+              const val = counts[g.id] || 0;
+              const pct = !g.isNrbc && wbcTotal > 0 ? ((val / wbcTotal) * 100).toFixed(1) : '0.0';
+              return (
+                <div key={g.id} className="flex items-center justify-between text-xs py-1.5 border-b border-slate-100">
+                  <div className="flex items-center gap-2">
+                    <span className={`w-2.5 h-2.5 rounded-full ${g.dot}`} />
+                    <span className="font-semibold text-slate-700">{g.id}</span>
+                  </div>
+                  <div className="font-mono">
+                    <strong className="text-slate-900 mr-2">{val}</strong>
+                    {!g.isNrbc && <span className="text-emerald-700 font-bold">({pct}%)</span>}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="space-y-2.5 pt-2">
+            <input
+              value={sampleName}
+              onChange={e => setSampleName(e.target.value)}
+              placeholder="Tên bệnh nhân / Mã tiêu bản..."
+              className="w-full p-2 border rounded-xl text-xs font-semibold"
+            />
+            <button
+              onClick={saveBloodResult}
+              disabled={wbcTotal === 0}
+              className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5"
+            >
+              <Plus size={14} /> Lưu kết quả huyết học lên Cloud
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {savedLogs.length > 0 && (
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <h3 className="font-bold text-sm text-slate-900 mb-3">Kết quả tiêu bản đã lưu ({savedLogs.length})</h3>
+          <div className="space-y-2">
+            {savedLogs.map(item => (
+              <div key={item.id} className="flex items-center justify-between p-3 rounded-xl border bg-slate-50 text-xs">
+                <div>
+                  <strong className="text-slate-900 mr-2">{item.sampleName}</strong>
+                  <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold mr-2">Tổng: {item.total}</span>
+                  <span className="text-slate-600">{item.summary}</span>
+                </div>
+                <button onClick={() => deleteDoc(doc(db, 'blood_counts', item.id))} className="text-slate-400 hover:text-rose-600">
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ))}
           </div>
         </div>
       )}

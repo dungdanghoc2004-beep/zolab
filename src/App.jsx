@@ -192,6 +192,9 @@ export default function App() {
         {activeTab === 'protocols' && <ProtocolsWorkspace user={user} />}
         {activeTab === 'notes' && <LabNotesWorkspace user={user} />}
       </main>
+
+{/* Linh vật Cáo ZoLab gửi góp ý / báo lỗi ở góc dưới phải */}
+      <FoxFeedbackWidget activeTab={activeTab} tools={tools} user={user} />
     </div>
   );
 }
@@ -9897,6 +9900,162 @@ Trả về DUY NHẤT mảng JSON hợp lệ (không markdown):
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/* ==================== LINH VẬT CÁO GÓP Ý & BÁO LỖI GÓC DƯỚI PHẢI (FOX FEEDBACK) ==================== */
+function FoxFeedbackWidget({ activeTab, tools, user }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [category, setCategory] = useState('feature'); // 'feature' | 'bug' | 'support'
+  const [message, setMessage] = useState('');
+  const [sending, setSending] = useState(false);
+  const [sentSuccess, setSentSuccess] = useState(false);
+
+  const currentTool = tools.find(t => t.id === activeTab);
+  const currentToolName = currentTool ? currentTool.name : 'Trang chủ';
+
+  const placeholders = {
+    feature: `Bạn muốn ZoLab bổ sung tính năng gì cho mục "${currentToolName}"?`,
+    bug: `Mô tả lỗi hoặc điểm chưa hoạt động đúng tại mục "${currentToolName}"...`,
+    support: 'Nhập câu hỏi hướng dẫn sử dụng hoặc yêu cầu hỗ trợ...'
+  };
+
+  const handleSend = async (e) => {
+    e.preventDefault();
+    if (!message.trim()) return;
+    setSending(true);
+    try {
+      await addDoc(collection(db, 'zolab_feedback'), {
+        uid: user ? user.uid : 'guest',
+        userEmail: user ? user.email : 'Khách (chưa đăng nhập)',
+        userName: user ? user.displayName : 'Khách',
+        toolId: activeTab,
+        toolName: currentToolName,
+        category,
+        message: message.trim(),
+        createdAt: serverTimestamp()
+      });
+      setMessage('');
+      setSentSuccess(true);
+      setTimeout(() => {
+        setSentSuccess(false);
+        setIsOpen(false);
+      }, 1800);
+    } catch (err) {
+      alert('Không thể gửi phản hồi lúc này: ' + err.message);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end">
+      {/* Hộp thoại gửi góp ý bật lên khi bấm vào chú cáo */}
+      {isOpen && (
+        <div className="mb-3 w-80 bg-white rounded-2xl border border-slate-200 shadow-2xl p-4 space-y-3 animate-in fade-in slide-in-from-bottom-2 duration-150">
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="font-bold text-sm text-slate-900">Gửi tin nhắn cho ZoLab</h4>
+              <span className="text-[11px] text-emerald-700 font-semibold">
+                Đang ở: {currentToolName}
+              </span>
+            </div>
+            <button
+              onClick={() => setIsOpen(false)}
+              className="w-6 h-6 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center text-xs font-bold"
+            >
+              ✕
+            </button>
+          </div>
+
+          {sentSuccess ? (
+            <div className="py-8 text-center space-y-1.5">
+              <CheckCircle2 size={28} className="text-emerald-600 mx-auto" />
+              <p className="text-sm font-bold text-slate-900">Đã gửi phản hồi thành công!</p>
+              <p className="text-xs text-slate-500">Cảm ơn bạn đã giúp ZoLab hoàn thiện hơn.</p>
+            </div>
+          ) : (
+            <form onSubmit={handleSend} className="space-y-3">
+              {/* 3 tab phân loại */}
+              <div className="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl text-xs font-bold">
+                {[
+                  { id: 'feature', label: 'Tính năng' },
+                  { id: 'bug', label: 'Báo lỗi' },
+                  { id: 'support', label: 'Hỗ trợ' },
+                ].map(tab => (
+                  <button
+                    type="button"
+                    key={tab.id}
+                    onClick={() => setCategory(tab.id)}
+                    className={`py-1.5 rounded-lg transition ${
+                      category === tab.id
+                        ? 'bg-white text-emerald-700 shadow-sm border border-emerald-200'
+                        : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              <textarea
+                rows="3"
+                value={message}
+                onChange={e => setMessage(e.target.value)}
+                placeholder={placeholders[category]}
+                className="w-full p-2.5 border border-slate-200 rounded-xl text-xs text-slate-800 outline-none focus:border-emerald-500 resize-none"
+              />
+
+              <button
+                type="submit"
+                disabled={sending || !message.trim()}
+                className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white rounded-xl text-xs font-bold shadow-sm transition"
+              >
+                {sending ? 'Đang gửi...' : 'Gửi phản hồi'}
+              </button>
+            </form>
+          )}
+        </div>
+      )}
+
+      {/* Nút linh vật Cáo ló đầu ở góc dưới phải */}
+      <button
+        onClick={() => setIsOpen(!isOpen)}
+        title="Góp ý tính năng / Báo lỗi cho ZoLab"
+        className="group relative w-14 h-14 rounded-full bg-white border-2 border-emerald-200 shadow-lg hover:shadow-xl hover:scale-105 active:scale-95 transition-all flex items-center justify-center overflow-hidden cursor-pointer"
+      >
+        <svg viewBox="0 0 80 80" className="w-12 h-12">
+          {/* Tai trái & phải */}
+          <polygon points="16,32 22,10 36,24" fill="#ea580c" />
+          <polygon points="21,28 24,15 32,24" fill="#fed7aa" />
+          <polygon points="64,32 58,10 44,24" fill="#ea580c" />
+          <polygon points="59,28 56,15 48,24" fill="#fed7aa" />
+
+          {/* Đầu cáo */}
+          <ellipse cx="40" cy="44" rx="24" ry="20" fill="#f97316" />
+
+          {/* Má trắng hai bên */}
+          <path d="M16,44 Q24,62 40,63 Q28,54 26,42 Z" fill="#ffffff" />
+          <path d="M64,44 Q56,62 40,63 Q52,54 54,42 Z" fill="#ffffff" />
+          <ellipse cx="40" cy="54" rx="11" ry="9" fill="#ffffff" />
+
+          {/* Đôi mắt */}
+          <circle cx="31" cy="42" r="2.8" fill="#0f172a" />
+          <circle cx="30" cy="41" r="0.9" fill="#ffffff" />
+          <circle cx="49" cy="42" r="2.8" fill="#0f172a" />
+          <circle cx="48" cy="41" r="0.9" fill="#ffffff" />
+
+          {/* Mũi & miệng cười */}
+          <ellipse cx="40" cy="51" rx="3.2" ry="2.2" fill="#0f172a" />
+          <path d="M36,55 Q40,58 44,55" fill="none" stroke="#0f172a" strokeWidth="1.6" strokeLinecap="round" />
+
+          {/* Kính bảo hộ phòng lab nhỏ trên trán */}
+          <rect x="24" y="26" width="13" height="7" rx="3" fill="#ecfdf5" stroke="#059669" strokeWidth="1.5" />
+          <rect x="43" y="26" width="13" height="7" rx="3" fill="#ecfdf5" stroke="#059669" strokeWidth="1.5" />
+          <line x1="37" y1="29.5" x2="43" y2="29.5" stroke="#059669" strokeWidth="1.5" />
+        </svg>
+      </button>
     </div>
   );
 }

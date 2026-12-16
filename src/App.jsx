@@ -16,6 +16,7 @@ export default function App() {
   const [mobileSearch, setMobileSearch] = useState('');
 const [mobileToolFilter, setMobileToolFilter] = useState('all');
   const [heroSlide, setHeroSlide] = useState(0);
+  const heroScrollRef = useRef(null);
   const [recentProtocols, setRecentProtocols] = useState([]); // 'all' | 'bio' | 'chem' | 'ops'
 
   const [openGroups, setOpenGroups] = useState({
@@ -266,36 +267,41 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
         {activeTab === 'home' && (
           <div className="space-y-6">
             {/* ==================== GIAO DIỆN TRANG CHỦ MOBILE HIỆN ĐẠI ==================== */}
-            <div className="md:hidden space-y-6">
-              {/* 1. Thanh Top Bar tối giản: Nút tìm kiếm + Trạng thái Lab */}
-              <div className="flex items-center justify-between">
-                <button
-                  onClick={() => setActiveTab('all_tools')}
-                  aria-label="Tìm kiếm công cụ"
-                  className="w-11 h-11 rounded-2xl bg-white border border-slate-200/90 shadow-xs flex items-center justify-center text-slate-700 active:scale-95 transition"
-                >
-                  <Search size={19} />
-                </button>
+            <div className="md:hidden space-y-5">
+              {/* 1. Thanh trạng thái Lab tối giản (không lặp lại nút tìm kiếm đã có trên Header) */}
+              <div className="flex items-center justify-between px-0.5">
+                <div>
+                  <span className="text-[11px] font-semibold text-slate-400 block">Không gian làm việc</span>
+                  <strong className="text-sm font-extrabold text-slate-900">
+                    {user ? `Xin chào, ${(user.displayName || 'bạn').split(' ').pop()}` : 'Trợ lý phòng thí nghiệm'}
+                  </strong>
+                </div>
 
                 <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50/90 border border-emerald-200/80">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  <span className="text-[11px] font-bold text-emerald-800">
-                    {user ? `Lab của ${(user.displayName || 'bạn').split(' ').pop()}` : 'Chế độ Phòng Lab'}
-                  </span>
+                  <span className="text-[11px] font-bold text-emerald-800">Lab Mode</span>
                 </div>
               </div>
 
-              {/* 2. Hero Feature Banner Carousel (Vuốt / Bấm chuyển 3 thẻ tính năng) */}
+              {/* 2. Hero Feature Banner Carousel — Vuốt ngang bằng ngón tay (snap-x) */}
               <div className="space-y-2.5">
                 {(() => {
                   const slides = [
+                    {
+                      badge: 'AI SOP Builder',
+                      title: 'Biến ghi chú & PDF thành Quy trình!',
+                      desc: 'AI tự động tách các bước thao tác, thời gian ủ và danh mục hóa chất.',
+                      action: () => setActiveTab('protocols'),
+                      icon: FileText,
+                      gradient: 'from-emerald-600 via-teal-600 to-cyan-700',
+                    },
                     {
                       badge: 'Đồng bộ Cloud',
                       title: 'Phiên bản Web & Mobile liền mạch',
                       desc: 'Toàn bộ quy trình, sơ đồ khay và sổ tay tự động đồng bộ.',
                       action: () => setActiveTab('all_tools'),
                       icon: LayoutGrid,
-                      gradient: 'from-emerald-600 via-teal-600 to-cyan-700',
+                      gradient: 'from-teal-700 via-emerald-700 to-slate-800',
                     },
                     {
                       badge: 'AI Vision',
@@ -303,52 +309,76 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
                       desc: 'Chụp ảnh đĩa Petri hoặc điện di để phân tích tự động.',
                       action: () => setActiveTab('colony'),
                       icon: Camera,
-                      gradient: 'from-teal-700 via-emerald-700 to-slate-800',
-                    },
-                    {
-                      badge: '22 Công cụ',
-                      title: 'Trợ lý tính toán chuẩn phòng Lab',
-                      desc: 'Master Mix PCR, NanoDrop, pha đệm & buồng đếm Neubauer.',
-                      action: () => setActiveTab('qpcr'),
-                      icon: Dna,
                       gradient: 'from-cyan-700 via-teal-600 to-emerald-600',
                     },
                   ];
-                  const cur = slides[heroSlide] || slides[0];
-                  const SlideIcon = cur.icon;
+
+                  const handleHeroScroll = (e) => {
+                    const el = e.currentTarget;
+                    const slideW = el.clientWidth || 1;
+                    const idx = Math.round(el.scrollLeft / slideW);
+                    if (idx !== heroSlide && idx >= 0 && idx < slides.length) {
+                      setHeroSlide(idx);
+                    }
+                  };
+
+                  const goToSlide = (idx) => {
+                    setHeroSlide(idx);
+                    if (heroScrollRef.current) {
+                      heroScrollRef.current.scrollTo({
+                        left: idx * heroScrollRef.current.clientWidth,
+                        behavior: 'smooth',
+                      });
+                    }
+                  };
+
                   return (
-                    <div
-                      onClick={cur.action}
-                      className="relative overflow-hidden rounded-3xl bg-white border border-slate-200/90 shadow-sm p-3.5 flex items-center gap-3.5 active:scale-[0.99] transition cursor-pointer"
-                    >
-                      <div className={`w-24 h-20 rounded-2xl bg-gradient-to-br ${cur.gradient} text-white flex flex-col items-center justify-center shrink-0 shadow-inner relative`}>
-                        <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-white/20 backdrop-blur-xs text-[9px] font-extrabold tracking-wide">
-                          {cur.badge}
-                        </span>
-                        <SlideIcon size={26} className="mt-2 opacity-95" />
+                    <>
+                      <div
+                        ref={heroScrollRef}
+                        onScroll={handleHeroScroll}
+                        className="flex gap-3 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                      >
+                        {slides.map((cur, idx) => {
+                          const SlideIcon = cur.icon;
+                          return (
+                            <div
+                              key={idx}
+                              onClick={cur.action}
+                              className="w-full shrink-0 snap-center overflow-hidden rounded-3xl bg-white border border-slate-200/90 shadow-sm p-3.5 flex items-center gap-3.5 active:scale-[0.99] transition cursor-pointer"
+                            >
+                              <div className={`w-24 h-20 rounded-2xl bg-gradient-to-br ${cur.gradient} text-white flex flex-col items-center justify-center shrink-0 shadow-inner relative`}>
+                                <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-white/20 backdrop-blur-xs text-[9px] font-extrabold tracking-wide">
+                                  {cur.badge}
+                                </span>
+                                <SlideIcon size={26} className="mt-2 opacity-95" />
+                              </div>
+                              <div className="flex-1 min-w-0 pr-1">
+                                <h3 className="font-extrabold text-sm text-slate-900 leading-snug">{cur.title}</h3>
+                                <p className="text-[11px] text-slate-500 mt-1 line-clamp-2 leading-relaxed">{cur.desc}</p>
+                              </div>
+                              <span className="text-slate-400 font-bold text-base shrink-0">›</span>
+                            </div>
+                          );
+                        })}
                       </div>
-                      <div className="flex-1 min-w-0 pr-1">
-                        <h3 className="font-extrabold text-sm text-slate-900 leading-snug">{cur.title}</h3>
-                        <p className="text-[11px] text-slate-500 mt-1 line-clamp-2 leading-relaxed">{cur.desc}</p>
+
+                      {/* Dấu chấm chỉ báo đồng bộ khi vuốt */}
+                      <div className="flex items-center justify-center gap-1.5">
+                        {slides.map((_, idx) => (
+                          <button
+                            key={idx}
+                            onClick={() => goToSlide(idx)}
+                            aria-label={`Thẻ ${idx + 1}`}
+                            className={`h-1.5 rounded-full transition-all ${
+                              heroSlide === idx ? 'w-5 bg-emerald-600' : 'w-1.5 bg-slate-300'
+                            }`}
+                          />
+                        ))}
                       </div>
-                      <span className="text-slate-400 font-bold text-base shrink-0">›</span>
-                    </div>
+                    </>
                   );
                 })()}
-
-                {/* Dấu chấm chuyển slide */}
-                <div className="flex items-center justify-center gap-1.5">
-                  {[0, 1, 2].map(idx => (
-                    <button
-                      key={idx}
-                      onClick={() => setHeroSlide(idx)}
-                      aria-label={`Thẻ ${idx + 1}`}
-                      className={`h-1.5 rounded-full transition-all ${
-                        heroSlide === idx ? 'w-5 bg-emerald-600' : 'w-1.5 bg-slate-300'
-                      }`}
-                    />
-                  ))}
-                </div>
               </div>
 
               {/* 3. Khu vực Công cụ thường dùng (Vuốt ngang thẻ lớn bo tròn) */}

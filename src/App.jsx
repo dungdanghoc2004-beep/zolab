@@ -175,7 +175,7 @@ export default function App() {
 
         {activeTab === 'nanodrop' && <NanoDropTool />}
         {activeTab === 'qpcr' && <QpcrTool />}
-        {activeTab === 'plate' && <PlateLabellingTool />}
+        {activeTab === 'plate' && <PlateLabellingWorkspace user={user} />}
         {activeTab === 'curve' && <CalibrationCurveWorkspace user={user} />}
         {activeTab === 'gel' && <GelLadderWorkspace user={user} />}
         {activeTab === 'buffer' && <BufferRecipeWorkspace user={user} />}
@@ -452,96 +452,894 @@ function QpcrTool() {
   );
 }
 
-/* ==================== 2. SƠ ĐỒ KHAY 96 GIẾNG ==================== */
-function PlateLabellingTool() {
-  const rows = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-  const cols = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
-  const brushes = [
-    { id: 'sample', label: 'Mẫu thí nghiệm', bg: 'bg-emerald-500 text-white border-emerald-600' },
-    { id: 'pc', label: 'Đối chứng dương (+)', bg: 'bg-sky-500 text-white border-sky-600' },
-    { id: 'ntc', label: 'Đối chứng âm (NTC)', bg: 'bg-rose-500 text-white border-rose-600' },
-    { id: 'std', label: 'Thang chuẩn (STD)', bg: 'bg-amber-500 text-white border-amber-600' },
-    { id: 'clear', label: 'Xóa ô', bg: 'bg-slate-100 text-slate-600 border-slate-300' },
+/* ==================== TRẠM SƠ ĐỒ KHAY GIẾNG & TRỢ LÝ PIPET (PLATE STUDIO) ==================== */
+function PlateLabellingWorkspace({ user }) {
+  const plateConfigs = {
+    96: { label: '96 giếng (8×12)', rows: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'], cols: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] },
+    24: { label: '24 giếng (4×6)', rows: ['A', 'B', 'C', 'D'], cols: [1, 2, 3, 4, 5, 6] },
+    12: { label: '12 giếng (3×4)', rows: ['A', 'B', 'C'], cols: [1, 2, 3, 4] },
+    6:  { label: '6 giếng (2×3)', rows: ['A', 'B'], cols: [1, 2, 3] },
+  };
+
+  const colorPalette = [
+    { id: 'emerald', name: 'Xanh ngọc', bg: 'bg-emerald-500 text-white border-emerald-600', soft: 'bg-emerald-100 text-emerald-950 border-emerald-300', dot: 'bg-emerald-500' },
+    { id: 'teal',    name: 'Xanh cổ vịt', bg: 'bg-teal-600 text-white border-teal-700', soft: 'bg-teal-100 text-teal-950 border-teal-300', dot: 'bg-teal-600' },
+    { id: 'sky',     name: 'Xanh dương', bg: 'bg-sky-500 text-white border-sky-600', soft: 'bg-sky-100 text-sky-950 border-sky-300', dot: 'bg-sky-500' },
+    { id: 'amber',   name: 'Hổ phách', bg: 'bg-amber-500 text-white border-amber-600', soft: 'bg-amber-100 text-amber-950 border-amber-300', dot: 'bg-amber-500' },
+    { id: 'rose',    name: 'Hồng đỏ', bg: 'bg-rose-500 text-white border-rose-600', soft: 'bg-rose-100 text-rose-950 border-rose-300', dot: 'bg-rose-500' },
+    { id: 'indigo',  name: 'Tím than', bg: 'bg-indigo-500 text-white border-indigo-600', soft: 'bg-indigo-100 text-indigo-950 border-indigo-300', dot: 'bg-indigo-500' },
   ];
 
-  const [activeBrush, setActiveBrush] = useState('sample');
-  const [wellLabel, setWellLabel] = useState('M1');
-  const [wells, setWells] = useState({});
+  const [plateTitle, setPlateTitle] = useState('Sơ đồ khay thí nghiệm #01');
+  const [plateType, setPlateType] = useState(96); // 96 | 24 | 12 | 6
+  const [displayMode, setDisplayMode] = useState('wells'); // 'wells' | 'table'
+  const [multiSelect, setMultiSelect] = useState(false);
 
-  const handleWellClick = (wellId) => {
-    if (activeBrush === 'clear') {
-      const next = { ...wells };
-      delete next[wellId];
-      setWells(next);
-    } else {
-      setWells({ ...wells, [wellId]: { type: activeBrush, text: wellLabel } });
+  // Dữ liệu từng giếng: { [wellId]: { title, sub, colorId, components: [{ name, volUl }] } }
+  const [wells, setWells] = useState({});
+  const [selectedIds, setSelectedIds] = useState(['A1']);
+  const [clipboardWell, setClipboardWell] = useState(null);
+
+  // Form chỉnh sửa cho giếng / nhóm giếng đang chọn
+  const [editTitle, setEditTitle] = useState('Mẫu 1');
+  const [editSub, setEditSub] = useState('100 ng/µL');
+  const [editColorId, setEditColorId] = useState('emerald');
+  const [newCompName, setNewCompName] = useState('');
+  const [newCompVol, setNewCompVol] = useState('10');
+
+  // Chế độ Hút Pipet từng giếng (Pipette Mode)
+  const [pipetteMode, setPipetteMode] = useState(false);
+  const [pipetteOrder, setPipetteOrder] = useState('row'); // 'row' | 'col'
+  const [pipettedSet, setPipettedSet] = useState({});
+  const [pipetteCursor, setPipetteCursor] = useState(0);
+
+  // Nhập sơ đồ bằng AI & Lưu Cloud
+  const [showAiBox, setShowAiBox] = useState(false);
+  const [aiPromptText, setAiPromptText] = useState('');
+  const [isGeneratingAi, setIsGeneratingAi] = useState(false);
+  const [savedLayouts, setSavedLayouts] = useState([]);
+
+  useEffect(() => {
+    if (!user) { setSavedLayouts([]); return; }
+    const q = query(collection(db, 'plate_layouts'), where('uid', '==', user.uid));
+    return onSnapshot(q, snap => {
+      setSavedLayouts(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    });
+  }, [user]);
+
+  const currentCfg = plateConfigs[plateType] || plateConfigs[96];
+
+  // Danh sách thứ tự các giếng theo hàng hoặc theo cột
+  const orderedWellIds = [];
+  if (pipetteOrder === 'row') {
+    currentCfg.rows.forEach(r => currentCfg.cols.forEach(c => orderedWellIds.push(`${r}${c}`)));
+  } else {
+    currentCfg.cols.forEach(c => currentCfg.rows.forEach(r => orderedWellIds.push(`${r}${c}`)));
+  }
+
+  // Đồng bộ khung chỉnh sửa khi chọn 1 giếng có sẵn dữ liệu
+  const selectWells = (ids) => {
+    setSelectedIds(ids);
+    if (ids.length === 1 && wells[ids[0]]) {
+      const w = wells[ids[0]];
+      setEditTitle(w.title || '');
+      setEditSub(w.sub || '');
+      setEditColorId(w.colorId || 'emerald');
     }
   };
 
-  const getWellStyle = (well) => {
-    if (!well) return 'bg-slate-50 border-slate-200 text-slate-400 hover:bg-slate-100';
-    const found = brushes.find(b => b.id === well.type);
-    return found ? found.bg : 'bg-emerald-500 text-white';
+  const handleWellClick = (wellId) => {
+    if (multiSelect) {
+      if (selectedIds.includes(wellId)) {
+        const next = selectedIds.filter(id => id !== wellId);
+        selectWells(next.length ? next : [wellId]);
+      } else {
+        selectWells([...selectedIds, wellId]);
+      }
+    } else {
+      selectWells([wellId]);
+    }
   };
 
-  return (
-    <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm max-w-4xl">
-      <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
-        <h2 className="text-xl font-bold flex items-center gap-2">
-          <LayoutGrid className="text-indigo-600" /> Sơ đồ khay 96 giếng (qPCR / ELISA)
-        </h2>
-        <button onClick={() => setWells({})} className="px-3 py-1.5 text-xs bg-slate-100 hover:bg-slate-200 rounded-lg flex items-center gap-1">
-          <RotateCcw size={13} /> Xóa toàn bộ khay
-        </button>
-      </div>
+  const selectEntireRow = (r) => {
+    const rowIds = currentCfg.cols.map(c => `${r}${c}`);
+    setMultiSelect(true);
+    selectWells(rowIds);
+  };
 
-      <div className="flex flex-wrap items-center gap-2 mb-4 p-3 bg-slate-50 rounded-xl border border-slate-200">
-        {brushes.map(b => (
+  const selectEntireCol = (c) => {
+    const colIds = currentCfg.rows.map(r => `${r}${c}`);
+    setMultiSelect(true);
+    selectWells(colIds);
+  };
+
+  // Áp dụng thông tin đang nhập cho toàn bộ giếng đang chọn
+  const applyToSelected = () => {
+    if (selectedIds.length === 0) return;
+    setWells(prev => {
+      const next = { ...prev };
+      selectedIds.forEach(id => {
+        const existingComps = next[id]?.components || [];
+        next[id] = {
+          title: editTitle.trim() || id,
+          sub: editSub.trim(),
+          colorId: editColorId,
+          components: existingComps
+        };
+      });
+      return next;
+    });
+  };
+
+  const clearSelectedWells = () => {
+    setWells(prev => {
+      const next = { ...prev };
+      selectedIds.forEach(id => delete next[id]);
+      return next;
+    });
+  };
+
+  const copySelectedWell = () => {
+    if (selectedIds.length === 0) return;
+    const first = wells[selectedIds[0]];
+    if (first) setClipboardWell(JSON.parse(JSON.stringify(first)));
+  };
+
+  const pasteToSelectedWells = () => {
+    if (!clipboardWell || selectedIds.length === 0) return;
+    setWells(prev => {
+      const next = { ...prev };
+      selectedIds.forEach(id => {
+        next[id] = JSON.parse(JSON.stringify(clipboardWell));
+      });
+      return next;
+    });
+  };
+
+  const addComponentToSelected = (e) => {
+    e.preventDefault();
+    if (!newCompName.trim() || selectedIds.length === 0) return;
+    const vol = parseFloat(newCompVol) || 0;
+    setWells(prev => {
+      const next = { ...prev };
+      selectedIds.forEach(id => {
+        const cur = next[id] || { title: editTitle || id, sub: editSub, colorId: editColorId, components: [] };
+        next[id] = {
+          ...cur,
+          components: [...(cur.components || []), { name: newCompName.trim(), volUl: vol }]
+        };
+      });
+      return next;
+    });
+    setNewCompName('');
+  };
+
+  const removeComponentFromSelected = (compIdx) => {
+    setWells(prev => {
+      const next = { ...prev };
+      selectedIds.forEach(id => {
+        if (!next[id]) return;
+        next[id] = {
+          ...next[id],
+          components: (next[id].components || []).filter((_, i) => i !== compIdx)
+        };
+      });
+      return next;
+    });
+  };
+
+  // Nạp mẫu bố trí chuẩn
+  const loadDemoLayout = (preset) => {
+    setPipettedSet({});
+    setPipetteCursor(0);
+    if (preset === 'dose24') {
+      setPlateType(24);
+      setPlateTitle('Sàng lọc liều đáp ứng (Dose-Response 24 giếng)');
+      const concs = ['0.1% DMSO', '1 µM', '3 µM', '10 µM', '30 µM', '100 µM'];
+      const next = {};
+      ['A', 'B'].forEach(r => {
+        concs.forEach((c, idx) => {
+          next[`${r}${idx + 1}`] = {
+            title: idx === 0 ? 'Đối chứng' : 'Thuốc X',
+            sub: c,
+            colorId: 'indigo',
+            components: [{ name: 'Môi trường tế bào', volUl: 180 }, { name: idx === 0 ? 'DMSO' : 'Dung dịch Thuốc X', volUl: 20 }]
+          };
+        });
+      });
+      ['C', 'D'].forEach(r => {
+        concs.forEach((c, idx) => {
+          next[`${r}${idx + 1}`] = {
+            title: idx === 0 ? 'Đối chứng' : 'Thuốc Y',
+            sub: c,
+            colorId: 'emerald',
+            components: [{ name: 'Môi trường tế bào', volUl: 180 }, { name: idx === 0 ? 'DMSO' : 'Dung dịch Thuốc Y', volUl: 20 }]
+          };
+        });
+      });
+      setWells(next);
+      selectWells(['A1']);
+    } else {
+      setPlateType(96);
+      setPlateTitle('Sơ đồ chạy Real-time PCR (96 giếng)');
+      const next = {};
+      // Cột 1-2: Thang chuẩn STD1 -> STD4 (lặp 2 lần)
+      ['10^6', '10^5', '10^4', '10^3'].forEach((val, rIdx) => {
+        const r = ['A', 'B', 'C', 'D'][rIdx];
+        [1, 2].forEach(c => {
+          next[`${r}${c}`] = {
+            title: `STD ${rIdx + 1}`,
+            sub: `${val} copies`,
+            colorId: 'amber',
+            components: [{ name: '2X Master Mix', volUl: 10 }, { name: 'Primer F+R', volUl: 1.6 }, { name: 'Chuẩn Plasmid', volUl: 2 }]
+          };
+        });
+      });
+      // Cột 3-5: Mẫu thí nghiệm M1 -> M4 (lặp 3 lần)
+      ['A', 'B', 'C', 'D'].forEach((r, rIdx) => {
+        [3, 4, 5].forEach(c => {
+          next[`${r}${c}`] = {
+            title: `Mẫu ${rIdx + 1}`,
+            sub: 'cDNA 50ng',
+            colorId: 'emerald',
+            components: [{ name: '2X Master Mix', volUl: 10 }, { name: 'Primer F+R', volUl: 1.6 }, { name: 'Mẫu cDNA', volUl: 2 }]
+          };
+        });
+      });
+      // Giếng E1-E2: Đối chứng dương (+), F1-F2: NTC
+      [1, 2].forEach(c => {
+        next[`E${c}`] = { title: 'ĐC (+)', sub: 'Pos Ctrl', colorId: 'sky', components: [{ name: '2X Master Mix', volUl: 10 }, { name: 'ĐC Dương', volUl: 2 }] };
+        next[`F${c}`] = { title: 'NTC', sub: 'H₂O', colorId: 'rose', components: [{ name: '2X Master Mix', volUl: 10 }, { name: 'Nuclease-free H₂O', volUl: 2 }] };
+      });
+      setWells(next);
+      selectWells(['A1']);
+    }
+  };
+
+  // Bắt phím tắt trong Chế độ Hút Pipet (Space = đã hút, Mũi tên = di chuyển, Backspace = hoàn tác)
+  useEffect(() => {
+    if (!pipetteMode) return;
+    const handleKey = (e) => {
+      if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        const curId = orderedWellIds[pipetteCursor];
+        if (curId) {
+          setPipettedSet(prev => ({ ...prev, [curId]: true }));
+          setPipetteCursor(prev => Math.min(orderedWellIds.length - 1, prev + 1));
+        }
+      } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        setPipetteCursor(prev => Math.min(orderedWellIds.length - 1, prev + 1));
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        setPipetteCursor(prev => Math.max(0, prev - 1));
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        const prevIdx = Math.max(0, pipetteCursor - 1);
+        const prevId = orderedWellIds[prevIdx];
+        setPipettedSet(prev => {
+          const next = { ...prev };
+          delete next[prevId];
+          return next;
+        });
+        setPipetteCursor(prevIdx);
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  });
+
+  // Tổng hợp hóa chất cần dùng trên toàn khay (Component Summary)
+  const componentTotals = {};
+  Object.values(wells).forEach(w => {
+    (w.components || []).forEach(c => {
+      if (!c.name) return;
+      componentTotals[c.name] = (componentTotals[c.name] || 0) + (parseFloat(c.volUl) || 0);
+    });
+  });
+
+  // Tạo sơ đồ khay tự động bằng AI
+  const generatePlateWithAi = async () => {
+    if (!aiPromptText.trim()) return;
+    const activeKey = (import.meta.env.VITE_GEMINI_API_KEY || localStorage.getItem('zolab_gemini_key') || '').trim();
+    if (!activeKey) return alert('Vui lòng cài đặt Gemini API Key ở mục Đếm khuẩn lạc hoặc biến môi trường trước.');
+
+    setIsGeneratingAi(true);
+    try {
+      const prompt = `Tạo sơ đồ khay ${plateType} giếng từ mô tả thí nghiệm sau:
+"${aiPromptText}"
+Trả về DUY NHẤT JSON hợp lệ (không markdown) dạng:
+{
+  "title": "Tên sơ đồ",
+  "wells": {
+    "A1": {"title": "Tên ngắn", "sub": "Nồng độ/Ghi chú", "colorId": "emerald hoặc sky hoặc rose hoặc amber hoặc indigo"}
+  }
+}`;
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${activeKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.2 }
+          })
+        }
+      );
+      const data = await res.json();
+      if (data.error) throw new Error(data.error.message);
+      const raw = data.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+      const parsed = JSON.parse(raw.replace(/```json|```/g, '').trim());
+      if (parsed.title) setPlateTitle(parsed.title);
+      if (parsed.wells && typeof parsed.wells === 'object') {
+        const formatted = {};
+        Object.entries(parsed.wells).forEach(([k, v]) => {
+          formatted[k] = {
+            title: v.title || k,
+            sub: v.sub || '',
+            colorId: v.colorId || 'emerald',
+            components: []
+          };
+        });
+        setWells(formatted);
+      }
+      setShowAiBox(false);
+      setAiPromptText('');
+    } catch (err) {
+      alert('Lỗi tạo sơ đồ bằng AI: ' + err.message);
+    } finally {
+      setIsGeneratingAi(false);
+    }
+  };
+
+  const exportPlateCsv = () => {
+    const header = 'Vi tri gieng,Ten mau,Nong do / Mo ta,Thanh phan hoa chat\n';
+    const rows = orderedWellIds
+      .filter(id => wells[id])
+      .map(id => {
+        const w = wells[id];
+        const comps = (w.components || []).map(c => `${c.name} (${c.volUl} uL)`).join(' + ');
+        return `"${id}","${w.title}","${w.sub || ''}","${comps}"`;
+      })
+      .join('\n');
+    const blob = new Blob(['\uFEFF' + header + rows], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${plateTitle.replace(/\s+/g, '_')}.csv`;
+    a.click();
+  };
+
+  const saveLayoutToCloud = async () => {
+    if (!user) return alert('Hãy đăng nhập Google ở thanh bên trái để lưu sơ đồ khay lên Cloud!');
+    await addDoc(collection(db, 'plate_layouts'), {
+      uid: user.uid,
+      title: plateTitle,
+      plateType,
+      markedCount: Object.keys(wells).length,
+      wellsJson: JSON.stringify(wells),
+      createdAt: serverTimestamp()
+    });
+    alert(`Đã lưu sơ đồ "${plateTitle}" lên Cloud!`);
+  };
+
+  const loadCloudLayout = (item) => {
+    try {
+      setPlateTitle(item.title);
+      setPlateType(item.plateType || 96);
+      setWells(JSON.parse(item.wellsJson || '{}'));
+      setPipettedSet({});
+      setPipetteCursor(0);
+    } catch (e) {}
+  };
+
+  const getColorObj = (cId) => colorPalette.find(c => c.id === cId) || colorPalette[0];
+  const primarySelectedWell = selectedIds.length > 0 ? wells[selectedIds[0]] : null;
+  const activePipetteWellId = orderedWellIds[pipetteCursor] || 'A1';
+  const activePipetteData = wells[activePipetteWellId];
+  const pipettedCount = Object.keys(pipettedSet).length;
+
+  return (
+    <div className="space-y-5 max-w-5xl">
+      {/* Thanh tiêu đề & Mẫu nạp nhanh */}
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+            <LayoutGrid className="text-emerald-600" /> Trạm thiết kế Sơ đồ khay & Trợ lý Pipet
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">Bố trí khay 6/12/24/96 giếng, tính tổng lượng hóa chất và chạy chế độ hút pipet từng giếng.</p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <button
-            key={b.id}
-            onClick={() => setActiveBrush(b.id)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
-              activeBrush === b.id ? 'ring-2 ring-offset-1 ring-slate-400 ' + b.bg : 'bg-white text-slate-700 border-slate-200'
-            }`}
+            onClick={() => setShowAiBox(!showAiBox)}
+            className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm transition"
           >
-            {b.label}
+            ✨ Bố trí khay bằng AI
           </button>
-        ))}
-        <div className="flex items-center gap-1.5 ml-auto">
-          <span className="text-xs font-semibold text-slate-600">Nhãn giếng:</span>
-          <input value={wellLabel} onChange={e => setWellLabel(e.target.value)} maxLength={5} className="w-20 p-1.5 border rounded-lg text-xs font-bold text-center bg-white" />
+          <button
+            onClick={() => loadDemoLayout('qpcr96')}
+            className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 font-bold"
+          >
+            Mẫu qPCR (96)
+          </button>
+          <button
+            onClick={() => loadDemoLayout('dose24')}
+            className="px-3 py-1.5 rounded-xl bg-teal-50 text-teal-700 border border-teal-200 hover:bg-teal-100 font-bold"
+          >
+            Mẫu thử thuốc (24)
+          </button>
         </div>
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="border-collapse mx-auto">
-          <thead>
-            <tr>
-              <th className="w-7"></th>
-              {cols.map(c => <th key={c} className="text-xs font-bold text-slate-500 pb-1.5 text-center w-11">{c}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(r => (
-              <tr key={r}>
-                <td className="text-xs font-bold text-slate-500 pr-2 text-center">{r}</td>
-                {cols.map(c => {
-                  const id = `${r}${c}`;
-                  const w = wells[id];
-                  return (
-                    <td key={id} className="p-0.5">
-                      <button onClick={() => handleWellClick(id)} title={`Giếng ${id}`} className={`w-10 h-10 rounded-full border text-[10px] font-bold flex items-center justify-center transition ${getWellStyle(w)}`}>
-                        {w ? w.text : id}
-                      </button>
-                    </td>
-                  );
-                })}
-              </tr>
+      {/* Hộp tạo sơ đồ bằng AI */}
+      {showAiBox && (
+        <div className="bg-white p-5 rounded-2xl border-2 border-emerald-200 shadow-sm space-y-3">
+          <div className="flex justify-between items-center">
+            <span className="text-xs font-bold text-emerald-900">Mô tả cách bố trí các mẫu và đối chứng trên khay {plateType} giếng:</span>
+            <button onClick={() => setShowAiBox(false)} className="text-xs text-slate-400">Đóng</button>
+          </div>
+          <textarea
+            rows="2"
+            value={aiPromptText}
+            onChange={e => setAiPromptText(e.target.value)}
+            placeholder="Ví dụ: A1-A3 là đối chứng dương, B1-B3 là NTC, hàng C và D là mẫu chiết xuất nồng độ 500 ppm và 1000 ppm..."
+            className="w-full p-2.5 border rounded-xl text-xs"
+          />
+          <button
+            onClick={generatePlateWithAi}
+            disabled={isGeneratingAi}
+            className="px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold"
+          >
+            {isGeneratingAi ? 'AI đang xếp giếng...' : 'Tự động điền sơ đồ khay'}
+          </button>
+        </div>
+      )}
+
+      {/* CHẾ ĐỘ HÚT PIPET TỪNG GIẾNG (GUIDED PIPETTE MODE) */}
+      {pipetteMode ? (
+        <div className="bg-white p-6 rounded-2xl border-2 border-emerald-500 shadow-sm space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+            <div className="flex items-center gap-3">
+              <span className="px-3 py-1 rounded-xl bg-emerald-100 text-emerald-900 text-xs font-extrabold">
+                Đã hút: {pipettedCount} / {orderedWellIds.length} giếng
+              </span>
+              <div className="flex bg-slate-100 p-0.5 rounded-lg text-xs font-bold">
+                <button
+                  onClick={() => { setPipetteOrder('row'); setPipetteCursor(0); }}
+                  className={`px-2.5 py-1 rounded-md ${pipetteOrder === 'row' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}
+                >
+                  Theo hàng (A1 → A12)
+                </button>
+                <button
+                  onClick={() => { setPipetteOrder('col'); setPipetteCursor(0); }}
+                  className={`px-2.5 py-1 rounded-md ${pipetteOrder === 'col' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}
+                >
+                  Theo cột (A1 → H1)
+                </button>
+              </div>
+            </div>
+
+            <button
+              onClick={() => setPipetteMode(false)}
+              className="px-4 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold"
+            >
+              ✕ Thoát chế độ Pipet
+            </button>
+          </div>
+
+          {/* Lưới khay hiển thị giếng đang hút */}
+          <div className="overflow-x-auto">
+            <table className="mx-auto border-collapse">
+              <thead>
+                <tr>
+                  <th className="w-6"></th>
+                  {currentCfg.cols.map(c => (
+                    <th key={c} className="text-[11px] font-bold text-slate-400 pb-1 text-center w-10">{c}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {currentCfg.rows.map(r => (
+                  <tr key={r}>
+                    <td className="text-[11px] font-bold text-slate-400 pr-2 text-center">{r}</td>
+                    {currentCfg.cols.map(c => {
+                      const id = `${r}${c}`;
+                      const w = wells[id];
+                      const isCurrent = id === activePipetteWellId;
+                      const isDone = !!pipettedSet[id];
+                      const colObj = w ? getColorObj(w.colorId) : null;
+                      return (
+                        <td key={id} className="p-0.5">
+                          <button
+                            onClick={() => setPipetteCursor(orderedWellIds.indexOf(id))}
+                            className={`w-9 h-9 rounded-full border-2 text-[10px] font-bold flex items-center justify-center transition ${
+                              isCurrent
+                                ? 'ring-4 ring-emerald-400 border-slate-950 scale-110 z-10 ' + (colObj ? colObj.bg : 'bg-slate-800 text-white')
+                                : isDone
+                                ? 'bg-slate-200 border-slate-300 text-slate-500'
+                                : colObj
+                                ? colObj.soft
+                                : 'bg-slate-50 border-slate-200 text-slate-300'
+                            }`}
+                          >
+                            {isDone ? '✓' : id}
+                          </button>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Thẻ chỉ dẫn giếng hiện tại */}
+          <div className="max-w-xl mx-auto p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <span className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white font-mono text-lg font-extrabold">
+                  {activePipetteWellId}
+                </span>
+                <div>
+                  <h4 className="font-bold text-base text-slate-900">
+                    {activePipetteData ? activePipetteData.title : 'Giếng trống (Không nạp mẫu)'}
+                  </h4>
+                  <p className="text-xs text-slate-500">{activePipetteData?.sub || 'Bấm Space để bỏ qua sang giếng tiếp theo'}</p>
+                </div>
+              </div>
+
+              {activePipetteData?.components?.length > 0 && (
+                <div className="text-right text-xs">
+                  {activePipetteData.components.map((c, i) => (
+                    <div key={i} className="font-semibold text-emerald-800">
+                      {c.name}: <strong>{c.volUl} µL</strong>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-center gap-3">
+              <button
+                onClick={() => setPipetteCursor(Math.max(0, pipetteCursor - 1))}
+                className="px-4 py-2.5 rounded-xl border bg-white hover:bg-slate-100 text-xs font-bold"
+              >
+                ← Lùi
+              </button>
+              <button
+                onClick={() => {
+                  setPipettedSet(prev => ({ ...prev, [activePipetteWellId]: true }));
+                  setPipetteCursor(Math.min(orderedWellIds.length - 1, pipetteCursor + 1));
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold shadow-sm"
+              >
+                ✓ Đã hút xong giếng {activePipetteWellId} (Phím Space)
+              </button>
+              <button
+                onClick={() => setPipetteCursor(Math.min(orderedWellIds.length - 1, pipetteCursor + 1))}
+                className="px-4 py-2.5 rounded-xl border bg-white hover:bg-slate-100 text-xs font-bold"
+              >
+                Tiếp →
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : (
+        /* CHẾ ĐỘ THIẾT KẾ SƠ ĐỒ KHAY (2 CỘT) */
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Cột trái (8/12): Khay giếng tương tác */}
+          <div className="lg:col-span-8 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+            {/* Thanh điều khiển khay */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  value={plateTitle}
+                  onChange={e => setPlateTitle(e.target.value)}
+                  className="font-bold text-sm text-slate-900 outline-none border-b border-transparent focus:border-emerald-500"
+                />
+                <select
+                  value={plateType}
+                  onChange={e => { setPlateType(Number(e.target.value)); setSelectedIds(['A1']); }}
+                  className="p-1.5 border rounded-xl bg-slate-50 font-bold text-slate-700"
+                >
+                  {Object.entries(plateConfigs).map(([k, cfg]) => (
+                    <option key={k} value={k}>{cfg.label}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex bg-slate-100 p-0.5 rounded-lg font-bold">
+                  <button
+                    onClick={() => setDisplayMode('wells')}
+                    className={`px-2.5 py-1 rounded ${displayMode === 'wells' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}
+                  >
+                    Giếng tròn
+                  </button>
+                  <button
+                    onClick={() => setDisplayMode('table')}
+                    className={`px-2.5 py-1 rounded ${displayMode === 'table' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}
+                  >
+                    Bảng chữ
+                  </button>
+                </div>
+
+                <button
+                  onClick={() => setMultiSelect(!multiSelect)}
+                  className={`px-2.5 py-1.5 rounded-xl font-bold border transition ${
+                    multiSelect ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-50 text-slate-700 border-slate-200'
+                  }`}
+                >
+                  {multiSelect ? '✓ Đang chọn nhiều' : 'Chọn nhiều giếng'}
+                </button>
+
+                <button
+                  onClick={() => { setPipetteMode(true); setPipetteCursor(0); }}
+                  className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold"
+                >
+                  ▶ Chế độ Hút Pipet
+                </button>
+              </div>
+            </div>
+
+            <p className="text-[11px] text-slate-400">
+              *Mẹo: Bấm vào chữ cái hàng (A–H) hoặc số cột (1–12) để chọn nhanh cả hàng/cột cùng lúc.
+            </p>
+
+            {/* Lưới giếng */}
+            <div className="overflow-x-auto pb-2">
+              <table className="mx-auto border-collapse">
+                <thead>
+                  <tr>
+                    <th className="w-7"></th>
+                    {currentCfg.cols.map(c => (
+                      <th key={c} className="pb-1.5 text-center">
+                        <button
+                          onClick={() => selectEntireCol(c)}
+                          title={`Chọn cả cột ${c}`}
+                          className="text-xs font-bold text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 px-2 py-0.5 rounded"
+                        >
+                          {c}
+                        </button>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {currentCfg.rows.map(r => (
+                    <tr key={r}>
+                      <td className="pr-1.5 text-center">
+                        <button
+                          onClick={() => selectEntireRow(r)}
+                          title={`Chọn cả hàng ${r}`}
+                          className="text-xs font-bold text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 px-1.5 py-1 rounded"
+                        >
+                          {r}
+                        </button>
+                      </td>
+                      {currentCfg.cols.map(c => {
+                        const id = `${r}${c}`;
+                        const w = wells[id];
+                        const isSelected = selectedIds.includes(id);
+                        const colObj = w ? getColorObj(w.colorId) : null;
+
+                        if (displayMode === 'table') {
+                          return (
+                            <td key={id} className="p-0.5">
+                              <button
+                                onClick={() => handleWellClick(id)}
+                                className={`min-w-[68px] h-11 px-1.5 rounded-lg border text-left transition flex flex-col justify-center ${
+                                  isSelected ? 'ring-2 ring-slate-900 border-slate-900 ' : ''
+                                }${colObj ? colObj.soft : 'bg-slate-50 border-slate-200 text-slate-400 hover:bg-slate-100'}`}
+                              >
+                                <span className="text-[10px] font-extrabold leading-tight truncate w-full">
+                                  {w ? w.title : id}
+                                </span>
+                                {w?.sub && (
+                                  <span className="text-[9px] opacity-80 leading-tight truncate w-full">{w.sub}</span>
+                                )}
+                              </button>
+                            </td>
+                          );
+                        }
+
+                        const sizeClass = plateType === 96 ? 'w-9 h-9 text-[9px]' : 'w-14 h-14 text-[11px]';
+                        return (
+                          <td key={id} className="p-0.5">
+                            <button
+                              onClick={() => handleWellClick(id)}
+                              title={w ? `${id}: ${w.title} (${w.sub || ''})` : `Giếng ${id}`}
+                              className={`${sizeClass} rounded-full border-2 font-bold flex flex-col items-center justify-center transition overflow-hidden px-0.5 ${
+                                isSelected ? 'ring-2 ring-offset-1 ring-slate-900 border-slate-900 ' : ''
+                              }${colObj ? colObj.soft : 'bg-slate-50 border-slate-200 text-slate-400 hover:bg-slate-100'}`}
+                            >
+                              <span className="truncate w-full text-center leading-tight">{w ? w.title : id}</span>
+                              {plateType !== 96 && w?.sub && (
+                                <span className="text-[9px] font-normal opacity-80 truncate w-full text-center">{w.sub}</span>
+                              )}
+                            </button>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
+              <span className="text-slate-500">
+                Đã gán nhãn: <strong>{Object.keys(wells).length}</strong> / {plateType} giếng
+              </span>
+              <div className="flex gap-2">
+                <button onClick={exportPlateCsv} className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
+                  Xuất bảng .CSV
+                </button>
+                <button onClick={() => { setWells({}); setPipettedSet({}); }} className="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-600 font-semibold">
+                  Xóa trắng khay
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Cột phải (4/12): Bảng chỉnh sửa giếng đang chọn & Thành phần */}
+          <div className="lg:col-span-4 space-y-4">
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-extrabold text-sm text-emerald-700">
+                  Đang chọn: {selectedIds.length === 1 ? selectedIds[0] : `${selectedIds.length} giếng`}
+                </span>
+                <div className="flex gap-1">
+                  <button onClick={copySelectedWell} className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 font-semibold">
+                    Copy
+                  </button>
+                  <button onClick={pasteToSelectedWells} disabled={!clipboardWell} className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 disabled:opacity-40 font-semibold">
+                    Paste
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-600 mb-1">Tên mẫu / Nhãn giếng</label>
+                <input
+                  value={editTitle}
+                  onChange={e => setEditTitle(e.target.value)}
+                  placeholder="VD: Mẫu 1, ĐC (+), NTC..."
+                  className="w-full p-2 border rounded-xl font-bold text-slate-900"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-600 mb-1">Nồng độ / Mô tả phụ</label>
+                <input
+                  value={editSub}
+                  onChange={e => setEditSub(e.target.value)}
+                  placeholder="VD: 100 ng/µL, 1:10, 0.1% DMSO..."
+                  className="w-full p-2 border rounded-xl"
+                />
+              </div>
+
+              <div>
+                <span className="block font-semibold text-slate-600 mb-1.5">Màu phân nhóm:</span>
+                <div className="flex gap-2">
+                  {colorPalette.map(c => (
+                    <button
+                      key={c.id}
+                      onClick={() => setEditColorId(c.id)}
+                      title={c.name}
+                      className={`w-6 h-6 rounded-full ${c.dot} ${editColorId === c.id ? 'ring-2 ring-offset-2 ring-slate-900' : 'opacity-60'}`}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex gap-2 pt-1">
+                <button
+                  onClick={applyToSelected}
+                  className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold shadow-sm"
+                >
+                  ✓ Áp dụng cho {selectedIds.length} giếng
+                </button>
+                <button
+                  onClick={clearSelectedWells}
+                  className="px-3 py-2.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-xl font-bold"
+                >
+                  Xóa
+                </button>
+              </div>
+
+              {/* Thành phần hóa chất trong giếng */}
+              <div className="pt-3 border-t border-slate-100 space-y-2">
+                <span className="font-bold text-slate-800 block">Thành phần hóa chất mỗi giếng (µL):</span>
+                {primarySelectedWell?.components?.length > 0 && (
+                  <div className="space-y-1">
+                    {primarySelectedWell.components.map((c, idx) => (
+                      <div key={idx} className="flex items-center justify-between bg-slate-50 px-2.5 py-1.5 rounded-lg border">
+                        <span className="font-medium text-slate-700">{c.name}</span>
+                        <div className="flex items-center gap-2">
+                          <strong className="font-mono text-emerald-700">{c.volUl} µL</strong>
+                          <button onClick={() => removeComponentFromSelected(idx)} className="text-slate-400 hover:text-rose-500">×</button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <form onSubmit={addComponentToSelected} className="flex gap-1.5">
+                  <input
+                    value={newCompName}
+                    onChange={e => setNewCompName(e.target.value)}
+                    placeholder="VD: Master Mix..."
+                    className="flex-1 min-w-0 p-1.5 border rounded-lg"
+                  />
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={newCompVol}
+                    onChange={e => setNewCompVol(e.target.value)}
+                    className="w-14 p-1.5 border rounded-lg text-center font-bold"
+                  />
+                  <button type="submit" className="px-2.5 py-1.5 bg-slate-900 text-white rounded-lg font-bold">
+                    +
+                  </button>
+                </form>
+              </div>
+            </div>
+
+            <button
+              onClick={saveLayoutToCloud}
+              className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm"
+            >
+              <Plus size={14} /> Lưu sơ đồ khay lên Cloud
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Bảng tổng hợp lượng hóa chất cần pha cho cả khay */}
+      {Object.keys(componentTotals).length > 0 && (
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <h3 className="font-bold text-sm text-slate-900 mb-3">Tổng lượng hóa chất ước tính cho toàn bộ khay</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+            {Object.entries(componentTotals).map(([name, totalUl]) => (
+              <div key={name} className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between">
+                <span className="font-bold text-slate-800 truncate pr-2">{name}</span>
+                <strong className="font-mono text-emerald-800 shrink-0">
+                  {totalUl >= 1000 ? `${(totalUl / 1000).toFixed(2)} mL` : `${totalUl.toFixed(1)} µL`}
+                </strong>
+              </div>
             ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="text-xs text-slate-400 mt-3 text-center">Đã đánh dấu: <strong>{Object.keys(wells).length}/96</strong> giếng</p>
+          </div>
+        </div>
+      )}
+
+      {/* Lịch sử sơ đồ khay đã lưu trên Cloud */}
+      {savedLayouts.length > 0 && (
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <h3 className="font-bold text-sm text-slate-900 mb-3">Sơ đồ khay đã lưu ({savedLayouts.length})</h3>
+          <div className="space-y-2">
+            {savedLayouts.map(item => (
+              <div key={item.id} className="flex items-center justify-between p-3 rounded-xl border bg-slate-50 text-xs">
+                <div>
+                  <strong className="text-slate-900 mr-2">{item.title}</strong>
+                  <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold mr-2">{item.plateType} giếng</span>
+                  <span className="text-slate-500">Đã đánh dấu {item.markedCount} giếng</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button onClick={() => loadCloudLayout(item)} className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">
+                    Mở sơ đồ
+                  </button>
+                  <button onClick={() => deleteDoc(doc(db, 'plate_layouts', item.id))} className="text-slate-400 hover:text-rose-600">
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

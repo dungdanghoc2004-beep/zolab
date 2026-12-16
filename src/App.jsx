@@ -10,7 +10,6 @@ import {
 Hash, Ruler, CalendarDays, Scale, Search, Settings
 } from 'lucide-react';
 
-export default function App() {
  export default function App() {
   const [user, setUser] = useState(null);
   const [activeTab, setActiveTab] = useState('home');

@@ -867,152 +867,122 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
 
 /* ==================== 0. PHA MẪU DNA/RNA TỪ NANODROP ==================== */
 function NanoDropTool() {
-  const [sampleType, setSampleType] = useState('RNA');
-  const [targetMass, setTargetMass] = useState('500');
-  const [maxTemplateVol, setMaxTemplateVol] = useState('8');
-  const [a260_280, setA260_280] = useState('2.02');
-  const [a260_230, setA260_230] = useState('2.10');
+  const [mode, setMode] = useState("RNA"); // RNA | DNA
+  const [targetNg, setTargetNg] = useState(500);
+  const [maxVol, setMaxVol] = useState(8);
   const [samples, setSamples] = useState([
-    { id: 1, name: 'Mẫu 1 (Đối chứng)', conc: '145.6', checked: false },
-    { id: 2, name: 'Mẫu 2 (500 ppm)', conc: '82.4', checked: false },
-    { id: 3, name: 'Mẫu 3 (1000 ppm)', conc: '54.0', checked: false },
+    { id: 1, name: "Mẫu 1", conc: 145.6, done: false },
+    { id: 2, name: "Mẫu 2", conc: 82.4, done: false },
+    { id: 3, name: "Mẫu 3", conc: 54.0, done: false },
   ]);
 
-  const targetNg = parseFloat(targetMass) || 0;
-  const maxVol = parseFloat(maxTemplateVol) || 0;
-  const r280 = parseFloat(a260_280) || 0;
-  const r230 = parseFloat(a260_230) || 0;
+  const updateSample = (id, key, val) => setSamples((prev) => prev.map((s) => (s.id === id ? { ...s, [key]: val } : s)));
+  const addSample = () => setSamples((prev) => [...prev, { id: Date.now(), name: "Mẫu " + (prev.length + 1), conc: "", done: false }]);
+  const removeSample = (id) => setSamples((prev) => prev.filter((s) => s.id !== id));
 
-  const ideal280 = sampleType === 'RNA' ? [1.95, 2.15] : [1.75, 1.95];
-  const is280Good = r280 >= ideal280[0] && r280 <= ideal280[1];
-  const is230Good = r230 >= 1.8 && r230 <= 2.2;
-
-  const updateSample = (id, field, val) => {
-    setSamples(samples.map(s => s.id === id ? { ...s, [field]: val } : s));
-  };
+  const tNg = parseFloat(targetNg) || 0;
+  const mVol = parseFloat(maxVol) || 0;
 
   return (
-    <div className="space-y-6 max-w-4xl">
-      <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-        <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
-          <h2 className="text-xl font-bold flex items-center gap-2">
-            <Microscope className="text-teal-600" /> Chuẩn hóa mẫu DNA / RNA từ NanoDrop
-          </h2>
-          <div className="flex bg-slate-100 p-1 rounded-xl text-xs font-semibold">
-            {['RNA', 'DNA'].map(type => (
-              <button
-                key={type}
-                onClick={() => {
-                  setSampleType(type);
-                  setA260_280(type === 'RNA' ? '2.02' : '1.85');
-                }}
-                className={`px-3.5 py-1.5 rounded-lg transition ${sampleType === type ? 'bg-white text-teal-700 shadow-sm' : 'text-slate-500'}`}
-              >
-                {type}
-              </button>
-            ))}
-          </div>
+    <div className="max-w-xl mx-auto px-3 sm:px-4 py-4 space-y-4">
+      <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3 shadow-sm">
+        <div className="text-base font-bold text-slate-900 dark:text-white">
+          Chuẩn hóa mẫu DNA / RNA từ NanoDrop
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Tổng lượng {sampleType} đầu vào cần lấy (ng)</label>
-            <input type="number" value={targetMass} onChange={e => setTargetMass(e.target.value)} className="w-full p-2.5 border rounded-xl text-sm font-semibold" />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Thể tích khuôn mẫu + H₂O tối đa (µL)</label>
-            <input type="number" value={maxTemplateVol} onChange={e => setMaxTemplateVol(e.target.value)} className="w-full p-2.5 border rounded-xl text-sm font-semibold" />
-          </div>
+        <div className="inline-flex p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700">
+          {["RNA", "DNA"].map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setMode(m)}
+              className={"px-5 py-1.5 rounded-xl text-xs font-bold transition " + (mode === m ? "bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-sm" : "text-slate-500")}
+            >
+              {m}
+            </button>
+          ))}
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left border-collapse">
-            <thead>
-              <tr className="bg-slate-100 text-slate-600 text-xs">
-                <th className="p-2.5 w-14 text-center rounded-tl-lg">Đã pha</th>
-                <th className="p-2.5">Tên / Ký hiệu mẫu</th>
-                <th className="p-2.5 w-32">Nồng độ (ng/µL)</th>
-                <th className="p-2.5 w-32 bg-teal-50 text-teal-800">Hút mẫu (µL)</th>
-                <th className="p-2.5 w-32 bg-sky-50 text-sky-800">Thêm H₂O (µL)</th>
-                <th className="p-2.5 w-10 rounded-tr-lg"></th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {samples.map(s => {
-                const c = parseFloat(s.conc) || 0;
-                const volSample = c > 0 ? targetNg / c : 0;
-                const isOverMax = maxVol > 0 && volSample > maxVol;
-                const volWater = maxVol > 0 ? Math.max(0, maxVol - volSample) : 0;
+        <label className="block space-y-1">
+          <span className="text-xs font-semibold text-slate-500">Tổng lượng {mode} đầu vào cần lấy (ng)</span>
+          <input type="number" inputMode="decimal" value={targetNg} onChange={(e) => setTargetNg(e.target.value)} className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-base font-bold text-slate-900 dark:text-white" />
+        </label>
 
-                return (
-                  <tr key={s.id} className={s.checked ? 'bg-emerald-50/70' : isOverMax ? 'bg-rose-50/50' : ''}>
-                    <td className="p-2 text-center">
-                      <input type="checkbox" checked={!!s.checked} onChange={e => updateSample(s.id, 'checked', e.target.checked)} className="w-4 h-4 accent-emerald-600 cursor-pointer" />
-                    </td>
-                    <td className="p-2">
-                      <input value={s.name} onChange={e => updateSample(s.id, 'name', e.target.value)} className={`w-full p-1.5 border rounded-lg text-sm bg-white ${s.checked ? 'line-through text-slate-400' : ''}`} />
-                    </td>
-                    <td className="p-2">
-                      <input type="number" step="0.1" value={s.conc} onChange={e => updateSample(s.id, 'conc', e.target.value)} className="w-full p-1.5 border rounded-lg text-sm font-medium bg-white" />
-                    </td>
-                    <td className="p-2 font-bold text-teal-700 bg-teal-50/40">
-                      {c > 0 ? `${volSample.toFixed(2)} µL` : '—'}
-                      {isOverMax && (
-                        <span className="block text-[10px] font-normal text-rose-600 flex items-center gap-0.5 mt-0.5">
-                          <AlertTriangle size={10} /> Vượt {maxVol} µL
-                        </span>
-                      )}
-                    </td>
-                    <td className="p-2 font-bold text-sky-700 bg-sky-50/40">
-                      {c > 0 && maxVol > 0 ? `${volWater.toFixed(2)} µL` : '—'}
-                    </td>
-                    <td className="p-2 text-center">
-                      <button onClick={() => setSamples(samples.filter(item => item.id !== s.id))} className="text-slate-400 hover:text-rose-500">
-                        <Trash2 size={15} />
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="mt-4 flex flex-wrap justify-between items-center gap-3">
-          <button
-            onClick={() => setSamples([...samples, { id: Date.now(), name: `Mẫu ${samples.length + 1}`, conc: '100', checked: false }])}
-            className="px-3.5 py-2 text-xs font-semibold bg-teal-600 hover:bg-teal-700 text-white rounded-xl flex items-center gap-1.5 shadow-sm"
-          >
-            <Plus size={14} /> Thêm mẫu đo
-          </button>
-          <p className="text-xs text-slate-500">
-            Công thức: <code className="bg-slate-100 px-1.5 py-0.5 rounded">V_mẫu = Lượng cần lấy (ng) / Nồng độ (ng/µL)</code>
-          </p>
-        </div>
+        <label className="block space-y-1">
+          <span className="text-xs font-semibold text-slate-500">Thể tích khuôn mẫu + H₂O tối đa (µL)</span>
+          <input type="number" inputMode="decimal" value={maxVol} onChange={(e) => setMaxVol(e.target.value)} className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-base font-bold text-slate-900 dark:text-white" />
+        </label>
       </div>
 
-      <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-        <h3 className="font-bold text-base text-slate-900 mb-3">Kiểm tra nhanh độ tinh sạch ({sampleType})</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className={`p-4 rounded-xl border ${is280Good ? 'bg-emerald-50/60 border-emerald-200' : 'bg-amber-50 border-amber-200'}`}>
-            <div className="flex justify-between items-center mb-2">
-              <span className="text-xs font-bold text-slate-700">Tỷ số A260 / A280</span>
-              <input type="number" step="0.01" value={a260_280} onChange={e => setA260_280(e.target.value)} className="w-20 p-1 border rounded-lg text-sm font-bold text-center bg-white" />
-            </div>
-            <p className="text-xs text-slate-600">
-              {is280Good ? `Đạt chuẩn tinh sạch cho ${sampleType}.` : 'Lệch chuẩn: Kiểm tra nguy cơ nhiễm protein hoặc phenol.'}
-            </p>
-          </div>
+      <div className="space-y-2.5">
+        {samples.map((s) => {
+          const c = parseFloat(s.conc) || 0;
+          const vSample = c > 0 ? tNg / c : 0;
+          const vWater = c > 0 ? Math.max(0, mVol - vSample) : 0;
+          const over = c > 0 && vSample > mVol;
+          return (
+            <div key={s.id} className={"rounded-2xl border p-3.5 space-y-2.5 shadow-sm transition " + (over ? "bg-rose-50/70 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900" : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800")}>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => updateSample(s.id, "done", !s.done)}
+                  className={"w-6 h-6 rounded-full border-2 flex items-center justify-center text-xs shrink-0 transition " + (s.done ? "bg-emerald-600 border-emerald-600 text-white" : "border-slate-300 bg-white dark:bg-slate-800")}
+                >
+                  {s.done ? "✓" : ""}
+                </button>
+                <input
+                  type="text"
+                  value={s.name}
+                  onChange={(e) => updateSample(s.id, "name", e.target.value)}
+                  placeholder="Tên / Ký hiệu mẫu..."
+                  className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-900 dark:text-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => removeSample(s.id)}
+                  className="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-500 border border-rose-200/70 dark:border-rose-900 flex items-center justify-center shrink-0"
+                >
+                  <Trash2 size={15} />
+                </button>
+              </div>
 
-          <div className={`p-4 rounded-xl border ${is230Good ? 'bg-emerald-50/60 border-emerald-200' : 'bg-amber-50 border-amber-200'}`}>
-            <div className="flex justify-between items-center mb-2">
-              <span className="text-xs font-bold text-slate-700">Tỷ số A260 / A230</span>
-              <input type="number" step="0.01" value={a260_230} onChange={e => setA260_230(e.target.value)} className="w-20 p-1 border rounded-lg text-sm font-bold text-center bg-white" />
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-xs text-slate-500">Nồng độ (ng/µL)</span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  value={s.conc}
+                  onChange={(e) => updateSample(s.id, "conc", e.target.value)}
+                  placeholder="0"
+                  className="w-28 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-right text-base font-bold text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+                <div className="rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 p-2.5">
+                  <div className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">Hút mẫu</div>
+                  <div className="text-lg font-bold text-emerald-800 dark:text-emerald-200">{c > 0 ? vSample.toFixed(2) + " µL" : "—"}</div>
+                  {over && <div className="text-[11px] font-semibold text-rose-600 whitespace-nowrap">⚠ Vượt {mVol} µL</div>}
+                </div>
+                <div className="rounded-xl bg-sky-50/80 dark:bg-sky-950/30 p-2.5">
+                  <div className="text-[11px] font-medium text-sky-700 dark:text-sky-300">Thêm H₂O</div>
+                  <div className="text-lg font-bold text-sky-800 dark:text-sky-200">{c > 0 ? vWater.toFixed(2) + " µL" : "—"}</div>
+                </div>
+              </div>
             </div>
-            <p className="text-xs text-slate-600">
-              {is230Good ? 'Đạt chuẩn (1.8 – 2.2), ít tạp chất muối/dung môi.' : 'Thấp hơn 1.8: Có thể còn sót muối guanidine hoặc ethanol.'}
-            </p>
-          </div>
+          );
+        })}
+
+        <button
+          type="button"
+          onClick={addSample}
+          className="w-full py-3 rounded-2xl bg-emerald-700 hover:bg-emerald-600 text-white text-sm font-bold shadow-sm transition"
+        >
+          + Thêm mẫu đo
+        </button>
+
+        <div className="text-xs text-slate-500 text-center pt-1">
+          Công thức: <span className="font-mono">V_mẫu = Lượng cần lấy (ng) / Nồng độ (ng/µL)</span>
         </div>
       </div>
     </div>

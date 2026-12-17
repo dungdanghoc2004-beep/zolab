@@ -22,6 +22,97 @@ function getActiveAiConfig() {
   };
 }
 
+
+// ZOLAB_MINI_CALC: Widget máy tính bỏ túi mini có nút %
+function MiniCalculatorWidget() {
+  const [open, setOpen] = useState(false);
+  const [expr, setExpr] = useState("");
+  const [res, setRes] = useState("0");
+
+  const safeEval = (raw) => {
+    try {
+      const cleaned = raw
+        .replace(/×/g, "*")
+        .replace(/÷/g, "/")
+        .replace(/(\d+(?:\.\d+)?)%/g, "($1/100)");
+      if (!cleaned.trim()) return "0";
+      const val = Function('"use strict";return (' + cleaned + ')')();
+      if (!isFinite(val)) return "Lỗi";
+      return String(Math.round(val * 1e8) / 1e8);
+    } catch {
+      return "Lỗi";
+    }
+  };
+
+  const press = (k) => {
+    if (k === "AC") { setExpr(""); setRes("0"); return; }
+    if (k === "⌫") { setExpr((p) => p.slice(0, -1)); return; }
+    if (k === "=") {
+      const out = safeEval(expr);
+      setRes(out);
+      if (out !== "Lỗi") setExpr(out);
+      return;
+    }
+    setExpr((p) => p + k);
+  };
+
+  const keys = [
+    "AC", "⌫", "%", "÷",
+    "7", "8", "9", "×",
+    "4", "5", "6", "-",
+    "1", "2", "3", "+",
+    "0", "00", ".", "="
+  ];
+
+  return (
+    <div className="fixed bottom-5 right-[84px] z-50 flex flex-col items-end gap-2">
+      {open && (
+        <div className="w-[240px] rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-[11px] font-bold text-slate-600">Máy tính nhanh</span>
+            <button onClick={() => setOpen(false)} className="text-xs text-slate-400 hover:text-slate-700">✕</button>
+          </div>
+          <div className="mb-2 rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-right font-mono">
+            <div className="min-h-[16px] text-[11px] text-slate-500 truncate">{expr || " "}</div>
+            <div className="text-lg font-bold text-slate-900 truncate">{res}</div>
+          </div>
+          <div className="grid grid-cols-4 gap-1.5">
+            {keys.map((k) => {
+              const isOp = ["÷", "×", "-", "+", "="].includes(k);
+              const isTop = ["AC", "⌫", "%"].includes(k);
+              return (
+                <button
+                  key={k}
+                  onClick={() => press(k)}
+                  className={
+                    "rounded-xl py-2 text-xs font-bold transition " +
+                    (k === "="
+                      ? "bg-teal-600 text-white hover:bg-teal-700"
+                      : isOp
+                      ? "bg-teal-50 text-teal-700 hover:bg-teal-100"
+                      : isTop
+                      ? "bg-slate-200 text-slate-700 hover:bg-slate-300"
+                      : "bg-slate-100 text-slate-800 hover:bg-slate-200")
+                  }
+                >
+                  {k}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      <button
+        onClick={() => setOpen((o) => !o)}
+        title="Mở máy tính nhanh"
+        className="flex h-11 w-11 items-center justify-center rounded-full bg-teal-600 text-white shadow-lg hover:bg-teal-700 transition font-bold text-base"
+      >
+        {open ? "×" : "%"}
+      </button>
+    </div>
+  );
+}
+
 export default function App() {
   const [user, setUser] = useState(null);
   const [activeTab, setActiveTab] = useState('home');
@@ -148,9 +239,9 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
 
   const toolGroups = [
     { key: 'mol', label: 'Sinh học phân tử', ids: ['nanodrop', 'qpcr', 'plate', 'curve', 'gel'] },
-    { key: 'cell', label: 'Tế bào & Hình ảnh', ids: ['blood', 'culture', 'neubauer', 'colony', 'measurer'] },
-    { key: 'chem', label: 'Pha chế & Tính toán', ids: ['buffer', 'molarity', 'dilution', 'converter', 'equation'] },
-    { key: 'manage', label: 'Đếm, Hẹn giờ & Sổ tay', ids: ['counter', 'timer', 'calendar', 'protocols', 'notes'] },
+    { key: 'cell', label: 'Tế bào và Hình ảnh', ids: ['blood', 'culture', 'neubauer', 'colony', 'measurer'] },
+    { key: 'chem', label: 'Pha chế và Tính toán', ids: ['buffer', 'molarity', 'dilution', 'converter', 'equation'] },
+    { key: 'manage', label: 'Đếm, Hẹn giờ và Sổ tay', ids: ['counter', 'timer', 'calendar', 'protocols', 'notes'] },
   ];
 
   useEffect(() => {
@@ -188,26 +279,26 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
 
   const tools = [
     { id: 'home', name: 'Trang chủ', desc: 'Tổng quan công cụ phòng Lab', icon: Home, color: 'bg-emerald-50 text-emerald-600 border-emerald-200' },
-    { id: 'nanodrop', name: 'Pha mẫu NanoDrop', desc: 'Chuẩn hóa ng/µL & độ tinh sạch DNA/RNA', detail: 'Tính nhanh thể tích mẫu và nước bù cho nhiều mẫu cùng lúc, kèm đánh giá tỷ số A260/A280 và A260/A230.', icon: Microscope, color: 'bg-teal-50 text-teal-600 border-teal-200' },
-    { id: 'qpcr', name: 'Master Mix PCR', desc: 'Tính thể tích phản ứng & đánh dấu đã hút', detail: 'Tự động nhân thể tích theo số mẫu, bù hao hụt % và tích chọn từng hóa chất đã hút vào tube.', icon: Dna, color: 'bg-emerald-50 text-emerald-600 border-emerald-200' },
-    { id: 'plate', name: 'Sơ đồ khay 96 giếng', desc: 'Bố trí mẫu & đối chứng qPCR / ELISA', detail: 'Chấm màu phân loại mẫu thí nghiệm, đối chứng dương (+), NTC và thang chuẩn trực quan trên khay 8×12.', icon: LayoutGrid, color: 'bg-indigo-50 text-indigo-600 border-indigo-200' },
-    { id: 'curve', name: 'Đường chuẩn (qPCR/OD)', desc: 'Hồi quy tuyến tính, R² & hiệu suất E%', detail: 'Tính phương trình tuyến tính từ các điểm chuẩn, kiểm tra R², hiệu suất E% và suy ra nồng độ mẫu.', icon: TrendingUp, color: 'bg-cyan-50 text-cyan-600 border-cyan-200' },
-    { id: 'gel', name: 'Gel Agarose & Ladder', desc: 'Tính cân Agarose & bản đồ thang DNA', detail: 'Tính khối lượng bột Agarose, thể tích thuốc nhuộm và đối chiếu vạch thang chuẩn 100bp / 1kb.', icon: Layers, color: 'bg-fuchsia-50 text-fuchsia-600 border-fuchsia-200' },
-    { id: 'buffer', name: 'Pha đệm & Môi trường', desc: 'Công thức TAE, TBE, PBS, môi trường LB', detail: 'Quy đổi tự động khối lượng hóa chất theo thể tích thực tế cần pha cho các dung dịch chuẩn.', icon: Beaker, color: 'bg-green-50 text-green-600 border-green-200' },
+    { id: 'nanodrop', name: 'Pha mẫu NanoDrop', desc: 'Chuẩn hóa ng/µL và độ tinh sạch DNA/RNA', detail: 'Tính nhanh thể tích mẫu và nước bù cho nhiều mẫu cùng lúc, kèm đánh giá tỷ số A260/A280 và A260/A230.', icon: Microscope, color: 'bg-teal-50 text-teal-600 border-teal-200' },
+    { id: 'qpcr', name: 'Master Mix PCR', desc: 'Tính thể tích phản ứng và đánh dấu đã hút', detail: 'Tự động nhân thể tích theo số mẫu, bù hao hụt % và tích chọn từng hóa chất đã hút vào tube.', icon: Dna, color: 'bg-emerald-50 text-emerald-600 border-emerald-200' },
+    { id: 'plate', name: 'Sơ đồ khay 96 giếng', desc: 'Bố trí mẫu và đối chứng qPCR / ELISA', detail: 'Chấm màu phân loại mẫu thí nghiệm, đối chứng dương (+), NTC và thang chuẩn trực quan trên khay 8×12.', icon: LayoutGrid, color: 'bg-indigo-50 text-indigo-600 border-indigo-200' },
+    { id: 'curve', name: 'Đường chuẩn (qPCR/OD)', desc: 'Hồi quy tuyến tính, R² và hiệu suất E%', detail: 'Tính phương trình tuyến tính từ các điểm chuẩn, kiểm tra R², hiệu suất E% và suy ra nồng độ mẫu.', icon: TrendingUp, color: 'bg-cyan-50 text-cyan-600 border-cyan-200' },
+    { id: 'gel', name: 'Gel Agarose và Ladder', desc: 'Tính cân Agarose và bản đồ thang DNA', detail: 'Tính khối lượng bột Agarose, thể tích thuốc nhuộm và đối chiếu vạch thang chuẩn 100bp / 1kb.', icon: Layers, color: 'bg-fuchsia-50 text-fuchsia-600 border-fuchsia-200' },
+    { id: 'buffer', name: 'Pha đệm và Môi trường', desc: 'Công thức TAE, TBE, PBS, môi trường LB', detail: 'Quy đổi tự động khối lượng hóa chất theo thể tích thực tế cần pha cho các dung dịch chuẩn.', icon: Beaker, color: 'bg-green-50 text-green-600 border-green-200' },
     { id: 'blood', name: 'Đếm tế bào máu', desc: 'Phân loại công thức bạch cầu (100 TB)', detail: 'Bấm phím tắt đếm nhanh 5 dòng bạch cầu (Neu, Lym, Mono, Eos, Baso) với giới hạn tự động dừng ở 100 tế bào.', icon: HeartPulse, color: 'bg-red-50 text-red-600 border-red-200' },
-    { id: 'culture', name: 'Nuôi cấy tế bào', desc: 'Tính cấy chuyền & mật độ gieo hạt', detail: 'Tính thể tích dịch huyền phù tế bào cần lấy và môi trường mới cần thêm cho đĩa/chai nuôi cấy.', icon: Sprout, color: 'bg-pink-50 text-pink-600 border-pink-200' },
+    { id: 'culture', name: 'Nuôi cấy tế bào', desc: 'Tính cấy chuyền và mật độ gieo hạt', detail: 'Tính thể tích dịch huyền phù tế bào cần lấy và môi trường mới cần thêm cho đĩa/chai nuôi cấy.', icon: Sprout, color: 'bg-pink-50 text-pink-600 border-pink-200' },
     { id: 'neubauer', name: 'Buồng đếm Neubauer', desc: 'Đếm tế bào / bào tử kính hiển vi', detail: 'Bấm đếm bằng phím số 1–5 và tự động tính mật độ tế bào hoặc bào tử trên mL theo hệ số pha loãng.', icon: Grid, color: 'bg-lime-50 text-lime-600 border-lime-200' },
     { id: 'colony', name: 'Đếm khuẩn lạc', desc: 'Chấm đếm khuẩn lạc trên ảnh đĩa', detail: 'Tải ảnh đĩa Petri và chấm trực tiếp lên từng khuẩn lạc để đếm chính xác không trùng lặp.', icon: Camera, color: 'bg-blue-50 text-blue-600 border-blue-200' },
-    { id: 'measurer', name: 'Đo kích thước ảnh', desc: 'Đo vòng kháng khuẩn & băng điện di', detail: 'Hiệu chuẩn thước đo (mm/µm) trên ảnh mẫu vật và kéo đường thẳng để đo đường kính/khoảng cách.', icon: Ruler, color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+    { id: 'measurer', name: 'Đo kích thước ảnh', desc: 'Đo vòng kháng khuẩn và băng điện di', detail: 'Hiệu chuẩn thước đo (mm/µm) trên ảnh mẫu vật và kéo đường thẳng để đo đường kính/khoảng cách.', icon: Ruler, color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
     { id: 'molarity', name: 'Nồng độ Mol', desc: 'Tính khối lượng chất cần cân', detail: 'Quy đổi khối lượng chất rắn (g/mg) từ khối lượng phân tử MW, nồng độ M/mM/µM và thể tích.', icon: FlaskConical, color: 'bg-orange-50 text-orange-600 border-orange-200' },
     { id: 'dilution', name: 'Pha loãng', desc: 'Công thức C1V1 = C2V2', detail: 'Tính nhanh thể tích dung dịch gốc cần hút và lượng dung môi cần thêm để đạt nồng độ mong muốn.', icon: Droplets, color: 'bg-sky-50 text-sky-600 border-sky-200' },
     { id: 'counter', name: 'Bộ đếm đa mục tiêu', desc: 'Đếm số lượng có đặt ngưỡng giới hạn', detail: 'Tạo nhiều bộ đếm độc lập với giới hạn mục tiêu (Limit) và báo hiệu khi đếm đủ số lượng.', icon: Hash, color: 'bg-indigo-50 text-indigo-600 border-indigo-200' },
-    { id: 'timer', name: 'Multi-Timer', desc: 'Đếm ngược đa nhiệm & báo chuông', detail: 'Chạy song song nhiều bộ đếm thời gian cho các bước ủ enzyme, ly tâm, điện di và phát chuông báo.', icon: Timer, color: 'bg-amber-50 text-amber-600 border-amber-200' },
-    { id: 'calendar', name: 'Lịch thí nghiệm', desc: 'Lập kế hoạch & mốc thời gian theo dõi', detail: 'Lên lịch theo dõi thí nghiệm nhiều ngày, đồng bộ trực tiếp lên Cloud theo tài khoản Google.', icon: CalendarDays, color: 'bg-cyan-50 text-cyan-700 border-cyan-200' },
+    { id: 'timer', name: 'Multi-Timer', desc: 'Đếm ngược đa nhiệm và báo chuông', detail: 'Chạy song song nhiều bộ đếm thời gian cho các bước ủ enzyme, ly tâm, điện di và phát chuông báo.', icon: Timer, color: 'bg-amber-50 text-amber-600 border-amber-200' },
+    { id: 'calendar', name: 'Lịch thí nghiệm', desc: 'Lập kế hoạch và mốc thời gian theo dõi', detail: 'Lên lịch theo dõi thí nghiệm nhiều ngày, đồng bộ trực tiếp lên Cloud theo tài khoản Google.', icon: CalendarDays, color: 'bg-cyan-50 text-cyan-700 border-cyan-200' },
     { id: 'protocols', name: 'Quy trình (Protocols)', desc: 'Lưu trữ protocol thí nghiệm', detail: 'Lưu trữ các bước quy trình chuẩn trên Cloud để tra cứu nhanh trên cả Máy tính và Điện thoại.', icon: FileText, color: 'bg-violet-50 text-violet-600 border-violet-200' },
     { id: 'notes', name: 'Ghi chú thí nghiệm', desc: 'Sổ tay điện tử đồng bộ Cloud', detail: 'Ghi chép nhật ký thí nghiệm, thông số chạy máy và kết quả quan sát đồng bộ theo tài khoản Google.', icon: BookOpen, color: 'bg-rose-50 text-rose-600 border-rose-200' },
-{ id: 'converter', name: 'Đổi đơn vị & Ly tâm', desc: 'Quy đổi µL, mM, °C và rpm ↔ RCF (×g)', detail: 'Chuyển đổi nhanh các đơn vị nồng độ, thể tích, khối lượng và quy đổi tốc độ máy ly tâm rpm sang RCF.', icon: ArrowLeftRight, color: 'bg-amber-50 text-amber-700 border-amber-200' },
-    { id: 'equation', name: 'Công thức & Máy tính', desc: 'Máy tính khoa học & lưu công thức riêng', detail: 'Tạo công thức thí nghiệm tùy biến với nhiều biến số và máy tính biểu thức khoa học trực tiếp.', icon: Calculator, color: 'bg-slate-100 text-slate-700 border-slate-300' },
+{ id: 'converter', name: 'Đổi đơn vị và Ly tâm', desc: 'Quy đổi µL, mM, °C và rpm ↔ RCF (×g)', detail: 'Chuyển đổi nhanh các đơn vị nồng độ, thể tích, khối lượng và quy đổi tốc độ máy ly tâm rpm sang RCF.', icon: ArrowLeftRight, color: 'bg-amber-50 text-amber-700 border-amber-200' },
+    { id: 'equation', name: 'Công thức và Máy tính', desc: 'Máy tính khoa học và lưu công thức riêng', detail: 'Tạo công thức thí nghiệm tùy biến với nhiều biến số và máy tính biểu thức khoa học trực tiếp.', icon: Calculator, color: 'bg-slate-100 text-slate-700 border-slate-300' },
   ];
 
   const toolItemsOnly = tools.filter(t => t.id !== 'home');
@@ -426,19 +517,19 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
      style={{ paddingTop: '36px', paddingBottom: '130px' }}
      className="flex-1 px-4 md:p-8 max-w-5xl mx-auto w-full"
    >
-        {/* THANH TÀI KHOẢN & CÀI ĐẶT Ở GÓC TRÊN BÊN PHẢI (DESKTOP) */}
+        {/* THANH TÀI KHOẢN và CÀI ĐẶT Ở GÓC TRÊN BÊN PHẢI (DESKTOP) */}
         <div className="hidden md:flex items-center justify-end gap-2.5 mb-6">
           {user ? (
             <div className="flex items-center gap-3.5 bg-white border border-slate-200 rounded-2xl p-1.5 pl-3 shadow-xs">
               <button
                 onClick={() => setActiveTab('settings')}
-                title="Mở Tài khoản & Cài đặt"
+                title="Mở Tài khoản và Cài đặt"
                 className="flex items-center gap-2.5 text-left hover:opacity-85 transition cursor-pointer"
               >
                 <div className="text-right">
                   <p className="text-base font-bold text-slate-900 leading-tight">{syncedName || user.displayName}</p>
                   <p className="text-xs text-emerald-600 font-semibold flex items-center justify-end gap-1">
-                    <CheckCircle2 size={10} /> Tài khoản & Cài đặt
+                    <CheckCircle2 size={10} /> Tài khoản và Cài đặt
                   </p>
                 </div>
                 <img src={customAvatar || user.photoURL} alt="avatar" className="w-12 h-12 rounded-xl border border-emerald-300 object-cover" />
@@ -494,7 +585,7 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
                   const slides = [
                     {
                       badge: 'AI SOP Builder',
-                      title: 'Biến ghi chú & PDF thành Quy trình!',
+                      title: 'Biến ghi chú và PDF thành Quy trình!',
                       desc: 'AI tự động tách các bước thao tác, thời gian ủ và danh mục hóa chất.',
                       action: () => setActiveTab('protocols'),
                       icon: FileText,
@@ -502,7 +593,7 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
                     },
                     {
                       badge: 'Đồng bộ Cloud',
-                      title: 'Phiên bản Web & Mobile liền mạch',
+                      title: 'Phiên bản Web và Mobile liền mạch',
                       desc: 'Toàn bộ quy trình, sơ đồ khay và sổ tay tự động đồng bộ.',
                       action: () => setActiveTab('all_tools'),
                       icon: LayoutGrid,
@@ -510,7 +601,7 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
                     },
                     {
                       badge: 'AI Vision',
-                      title: 'Đếm khuẩn lạc & Đọc bản Gel AI',
+                      title: 'Đếm khuẩn lạc và Đọc bản Gel AI',
                       desc: 'Chụp ảnh đĩa Petri hoặc điện di để phân tích tự động.',
                       action: () => setActiveTab('colony'),
                       icon: Camera,
@@ -682,7 +773,7 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
                               <FileText size={20} />
                             </div>
                             <div>
-                              <h3 className="font-extrabold text-base">Quy trình tách chiết & PCR</h3>
+                              <h3 className="font-extrabold text-base">Quy trình tách chiết và PCR</h3>
                               <p className="text-xs text-emerald-100 mt-0.5">
                                 Tạo quy trình từng bước kèm đồng hồ đếm ngược trực tiếp
                               </p>
@@ -709,7 +800,7 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
               <p className="text-sm text-slate-500 mt-1">Di chuột vào từng công cụ để xem trước giao diện bên trong hoặc bấm để mở.</p>
             </div>
 
-            {/* Lưới công cụ chỉ hiện trên Desktop (trên Mobile đã có mục Công cụ Lab & Kho công cụ riêng) */}
+            {/* Lưới công cụ chỉ hiện trên Desktop (trên Mobile đã có mục Công cụ Lab và Kho công cụ riêng) */}
             <div className="hidden md:grid md:grid-cols-2 lg:grid-cols-3 gap-4">
               {filteredMobileTools.map((t, index) => {
                 const Icon = t.icon;
@@ -813,9 +904,9 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
             <div className="flex flex-wrap gap-1.5">
               {[
                 { id: 'all', label: `Tất cả (${toolItemsOnly.length})` },
-                { id: 'bio', label: 'SH Phân tử & Tế bào' },
-                { id: 'chem', label: 'Hóa chất & Tính toán' },
-                { id: 'ops', label: 'Đếm, Giờ & Sổ tay' },
+                { id: 'bio', label: 'SH Phân tử và Tế bào' },
+                { id: 'chem', label: 'Hóa chất và Tính toán' },
+                { id: 'ops', label: 'Đếm, Giờ và Sổ tay' },
               ].map(tab => (
                 <button
                   key={tab.id}
@@ -835,9 +926,9 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
             <div className="space-y-5">
               {[
                 { cat: 'bio', title: 'Sinh học phân tử', ids: ['nanodrop', 'qpcr', 'plate', 'curve', 'gel'] },
-                { cat: 'bio', title: 'Tế bào & Phân tích hình ảnh', ids: ['blood', 'culture', 'neubauer', 'colony', 'measurer'] },
-                { cat: 'chem', title: 'Pha chế dung dịch & Tính toán', ids: ['buffer', 'molarity', 'dilution', 'converter', 'equation'] },
-                { cat: 'ops', title: 'Bộ đếm, Đồng hồ & Quản lý Lab', ids: ['counter', 'timer', 'calendar', 'protocols', 'notes'] },
+                { cat: 'bio', title: 'Tế bào và Phân tích hình ảnh', ids: ['blood', 'culture', 'neubauer', 'colony', 'measurer'] },
+                { cat: 'chem', title: 'Pha chế dung dịch và Tính toán', ids: ['buffer', 'molarity', 'dilution', 'converter', 'equation'] },
+                { cat: 'ops', title: 'Bộ đếm, Đồng hồ và Quản lý Lab', ids: ['counter', 'timer', 'calendar', 'protocols', 'notes'] },
               ]
                 .filter(sec => mobileToolFilter === 'all' || sec.cat === mobileToolFilter)
                 .map(sec => {
@@ -905,7 +996,7 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
           </div>
         )}
 
-        {/* TRANG CÀI ĐẶT & TÀI KHOẢN */}
+        {/* TRANG CÀI ĐẶT và TÀI KHOẢN */}
         {activeTab === 'settings' && (
           <MobileSettingsWorkspace user={user} handleLogin={handleLogin} handleLogout={handleLogout} />
         )}
@@ -939,8 +1030,9 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
         })}
       </nav>
 
-      {/* LINH VẬT CÁO GÓP Ý & HƯỚNG DẪN */}
+      {/* LINH VẬT CÁO GÓP Ý và HƯỚNG DẪN */}
       <FoxFeedbackWidget activeTab={activeTab} tools={tools} user={user} />
+          <MiniCalculatorWidget />
     </div>
   );
 }
@@ -1186,7 +1278,7 @@ function QpcrTool() {
         </button>
       </div>
 
-      {/* Khối tổng hợp & Bảng hút mẫu */}
+      {/* Khối tổng hợp và Bảng hút mẫu */}
       <div className="grid grid-cols-2 gap-2.5">
         <div className="rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900 p-3.5">
           <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">Tổng Master Mix</div>
@@ -1241,7 +1333,7 @@ function QpcrTool() {
   );
 }
 
-/* ==================== TRẠM SƠ ĐỒ KHAY GIẾNG & TRỢ LÝ PIPET (PLATE STUDIO) ==================== */
+/* ==================== TRẠM SƠ ĐỒ KHAY GIẾNG và TRỢ LÝ PIPET (PLATE STUDIO) ==================== */
 function PlateLabellingWorkspace({ user }) {
   const formats = {
     6: { label: "6 giếng", rows: ["A", "B"], cols: [1, 2, 3] },
@@ -1434,7 +1526,7 @@ function PlateLabellingWorkspace({ user }) {
   );
 }
 
-/* ==================== TRẠM DỰNG ĐƯỜNG CHUẨN & NỘI SUY NỒNG ĐỘ (CALIBRATION STUDIO) ==================== */
+/* ==================== TRẠM DỰNG ĐƯỜNG CHUẨN và NỘI SUY NỒNG ĐỘ (CALIBRATION STUDIO) ==================== */
 function CalibrationCurveWorkspace({ user }) {
   const presets = {
     protein: {
@@ -1766,11 +1858,11 @@ function CalibrationCurveWorkspace({ user }) {
 
   return (
     <div className="space-y-5 max-w-5xl">
-      {/* Header & Mẫu nhanh */}
+      {/* Header và Mẫu nhanh */}
       <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <TrendingUp className="text-emerald-600" /> Trạm dựng Đường chuẩn & Nội suy Nồng độ
+            <TrendingUp className="text-emerald-600" /> Trạm dựng Đường chuẩn và Nội suy Nồng độ
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">Hỗ trợ hồi quy Tuyến tính, qPCR (log₁₀), Hàm mũ và ELISA 4PL — tự động tính mẫu chưa biết.</p>
         </div>
@@ -1810,7 +1902,7 @@ function CalibrationCurveWorkspace({ user }) {
 
       {/* Bố cục 2 cột chính */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Cột trái (5/12): Bảng điểm chuẩn & Danh sách mẫu đo */}
+        {/* Cột trái (5/12): Bảng điểm chuẩn và Danh sách mẫu đo */}
         <div className="lg:col-span-5 space-y-4">
           {/* Card 1: Điểm chuẩn (Standards) */}
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3 text-xs">
@@ -1925,7 +2017,7 @@ function CalibrationCurveWorkspace({ user }) {
           </div>
         </div>
 
-        {/* Cột phải (7/12): Đồ thị SVG & Phương trình kết quả */}
+        {/* Cột phải (7/12): Đồ thị SVG và Phương trình kết quả */}
         <div className="lg:col-span-7 space-y-4">
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1955,7 +2047,7 @@ function CalibrationCurveWorkspace({ user }) {
               </div>
             </div>
 
-            {/* Tùy chọn trục & đi qua gốc tọa độ */}
+            {/* Tùy chọn trục và đi qua gốc tọa độ */}
             <div className="flex flex-wrap items-center justify-between gap-3 text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-200">
               <div className="flex items-center gap-4">
                 {model === 'linear' && (
@@ -2030,7 +2122,7 @@ function CalibrationCurveWorkspace({ user }) {
             </div>
           </div>
 
-          {/* Thẻ Phương trình & Đánh giá độ khớp */}
+          {/* Thẻ Phương trình và Đánh giá độ khớp */}
           <div className="bg-gradient-to-br from-emerald-600 to-teal-700 text-white p-5 rounded-2xl shadow-sm space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs uppercase tracking-wider font-bold opacity-85">Phương trình đường chuẩn</span>
@@ -2113,7 +2205,7 @@ function CalibrationCurveWorkspace({ user }) {
   );
 }
 
-/* ==================== TRẠM PHÂN TÍCH GEL / BLOT & THANG CHUẨN (GEL STUDIO) ==================== */
+/* ==================== TRẠM PHÂN TÍCH GEL / BLOT và THANG CHUẨN (GEL STUDIO) ==================== */
 function GelLadderWorkspace({ user }) {
   const ladders = {
     "dsRNA Ladder (NEB)": { unit: "bp", bands: [500, 300, 150, 80, 50, 30, 21] },
@@ -2149,7 +2241,7 @@ function GelLadderWorkspace({ user }) {
     <div className="max-w-xl mx-auto px-3 sm:px-4 py-4 space-y-4">
       <div className="flex p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700">
         {[
-          { id: "analyzer", label: "Thang chuẩn & Ảnh gel" },
+          { id: "analyzer", label: "Thang chuẩn và Ảnh gel" },
           { id: "recipe", label: "Pha gel Agarose" },
         ].map((tab) => {
           const active = workspaceTab === tab.id;
@@ -2294,7 +2386,7 @@ function GelLadderWorkspace({ user }) {
   );
 }
 
-/* ==================== TRẠM PHA CHẾ DUNG DỊCH ĐỆM & MÔI TRƯỜNG (MEDIUM / BUFFER STUDIO) ==================== */
+/* ==================== TRẠM PHA CHẾ DUNG DỊCH ĐỆM và MÔI TRƯỜNG (MEDIUM / BUFFER STUDIO) ==================== */
 function BufferRecipeWorkspace({ user }) {
   const recipePresets = {
     dmem: {
@@ -2553,11 +2645,11 @@ Trả về object dạng:
 
   return (
     <div className="space-y-5 max-w-5xl">
-      {/* Header & Công thức mẫu */}
+      {/* Header và Công thức mẫu */}
       <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <FlaskConical className="text-emerald-600" /> Trạm pha chế Dung dịch Đệm & Môi trường
+            <FlaskConical className="text-emerald-600" /> Trạm pha chế Dung dịch Đệm và Môi trường
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">Phối trộn linh hoạt hóa chất rắn và dung dịch stock, tự động tính lượng dung môi định mức.</p>
         </div>
@@ -2610,9 +2702,9 @@ Trả về object dạng:
         </div>
       )}
 
-      {/* Không gian 2 cột: Bảng tổng hợp & Bình pha (Trái/Trên) + Danh sách thành phần chi tiết */}
+      {/* Không gian 2 cột: Bảng tổng hợp và Bình pha (Trái/Trên) + Danh sách thành phần chi tiết */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Cột trái (2/3): Thiết lập thể tích đích & Danh sách thành phần */}
+        {/* Cột trái (2/3): Thiết lập thể tích đích và Danh sách thành phần */}
         <div className="lg:col-span-2 space-y-4">
           {/* Card thông tin chung */}
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3 text-xs">
@@ -2806,7 +2898,7 @@ Trả về object dạng:
           </div>
         </div>
 
-        {/* Cột phải (1/3): Bảng định mức & Bình pha chế trực quan */}
+        {/* Cột phải (1/3): Bảng định mức và Bình pha chế trực quan */}
         <div className="space-y-4">
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
             <div className="flex items-center justify-between">
@@ -2877,7 +2969,7 @@ Trả về object dạng:
       {/* Lịch sử công thức đã lưu */}
       {savedRecipes.length > 0 && (
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-          <h3 className="font-bold text-sm text-slate-900 mb-3">Sổ tay công thức đệm & môi trường đã lưu ({savedRecipes.length})</h3>
+          <h3 className="font-bold text-sm text-slate-900 mb-3">Sổ tay công thức đệm và môi trường đã lưu ({savedRecipes.length})</h3>
           <div className="space-y-2">
             {savedRecipes.map(r => (
               <div key={r.id} className="flex items-center justify-between p-3 rounded-xl border bg-slate-50 text-xs">
@@ -3062,7 +3154,7 @@ function MultiCounterWorkspace({ user }) {
   );
 }
 
-/* ==================== TRẠM NUÔI CẤY TẾ BÀO & TÍNH CẤY CHUYỀN (CELL CULTURE STUDIO) ==================== */
+/* ==================== TRẠM NUÔI CẤY TẾ BÀO và TÍNH CẤY CHUYỀN (CELL CULTURE STUDIO) ==================== */
 function CellCultureWorkspace({ user }) {
   const vesselOptions = [
     { id: "T25", name: "Bình T25 (25 cm²)", area: 25, vol: 5 },
@@ -3179,7 +3271,7 @@ function CellCultureWorkspace({ user }) {
         </div>
       </div>
 
-      {/* Chọn dụng cụ nuôi & thông số */}
+      {/* Chọn dụng cụ nuôi và thông số */}
       <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 space-y-3.5 shadow-sm">
         <div className="space-y-1">
           <label className="text-xs font-medium text-slate-500 dark:text-slate-400">Loại đĩa / bình nuôi</label>
@@ -3333,7 +3425,7 @@ function NeubauerWorkspace({ user }) {
     return () => window.removeEventListener('keydown', handleKey);
   });
 
-  // Tính toán mật độ & độ sống
+  // Tính toán mật độ và độ sống
   const totalLive = activeList.reduce((sum, s) => sum + s.live, 0);
   const totalDead = viabilityMode ? activeList.reduce((sum, s) => sum + s.dead, 0) : 0;
   const totalAll = totalLive + totalDead;
@@ -3461,7 +3553,7 @@ function NeubauerWorkspace({ user }) {
         </div>
       </div>
 
-      {/* Không gian 2 cột: Sơ đồ buồng đếm bên trái + Thiết lập & Kết quả bên phải */}
+      {/* Không gian 2 cột: Sơ đồ buồng đếm bên trái + Thiết lập và Kết quả bên phải */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Cột trái (2/3): Sơ đồ lưới buồng đếm trực quan */}
         <div className="lg:col-span-2 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
@@ -3534,7 +3626,7 @@ function NeubauerWorkspace({ user }) {
           )}
         </div>
 
-        {/* Cột phải (1/3): Cấu hình buồng đếm, Pha loãng & Bảng kết quả */}
+        {/* Cột phải (1/3): Cấu hình buồng đếm, Pha loãng và Bảng kết quả */}
         <div className="space-y-4">
           {/* Card 1: Cấu hình chế độ đếm */}
           <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3 text-xs">
@@ -3567,7 +3659,7 @@ function NeubauerWorkspace({ user }) {
 
           {/* Card 2: Tham số pha loãng */}
           <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3 text-xs">
-            <h3 className="font-bold text-slate-800 uppercase tracking-wider text-[11px]">2. Hệ số pha loãng & Thể tích</h3>
+            <h3 className="font-bold text-slate-800 uppercase tracking-wider text-[11px]">2. Hệ số pha loãng và Thể tích</h3>
             <div className="flex items-center gap-2">
               <select
                 value={dilutionType}
@@ -3703,7 +3795,7 @@ function ColonyTool({ user }) {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [aiStatus, setAiStatus] = useState('');
 
-  // Thông số tính CFU/mL & Lưu Project
+  // Thông số tính CFU/mL và Lưu Project
   const [plateName, setPlateName] = useState('Đĩa Petri #1');
   const [dilutionExp, setDilutionExp] = useState('-4'); // 10^-4
   const [platedVol, setPlatedVol] = useState('0.1'); // 0.1 mL (100 µL)
@@ -3837,7 +3929,7 @@ Trả về DUY NHẤT một mảng JSON hợp lệ (không giải thích thêm, 
       <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
         <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
           <h2 className="text-xl font-bold flex items-center gap-2">
-            <Camera className="text-blue-600" /> Đếm khuẩn lạc bằng AI & Tính CFU/mL
+            <Camera className="text-blue-600" /> Đếm khuẩn lạc bằng AI và Tính CFU/mL
           </h2>
           <div className="flex items-center gap-2">
             <button
@@ -3937,7 +4029,7 @@ Trả về DUY NHẤT một mảng JSON hợp lệ (không giải thích thêm, 
           </div>
         )}
 
-        {/* Bảng quy đổi CFU/mL & Lưu kết quả */}
+        {/* Bảng quy đổi CFU/mL và Lưu kết quả */}
         <div className="mt-6 pt-5 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1">Tên mẫu / Đĩa Petri</label>
@@ -3993,7 +4085,7 @@ Trả về DUY NHẤT một mảng JSON hợp lệ (không giải thích thêm, 
   );
 }
 
-/* ==================== TRẠM ĐO ĐẠC HÌNH THÁI & KÍCH THƯỚC MẪU VẬT (IMAGE MEASURER STUDIO) ==================== */
+/* ==================== TRẠM ĐO ĐẠC HÌNH THÁI và KÍCH THƯỚC MẪU VẬT (IMAGE MEASURER STUDIO) ==================== */
 function ImageMeasurerWorkspace({ user }) {
   const unitFactorsToMm = {
     um: 0.001,
@@ -4009,7 +4101,7 @@ function ImageMeasurerWorkspace({ user }) {
     m: 'm'
   };
 
-  // State ảnh & hiển thị
+  // State ảnh và hiển thị
   const [projectTitle, setProjectTitle] = useState('Đo kích thước mẫu #01');
   const [imageSrc, setImageSrc] = useState(null);
   const [naturalSize, setNaturalSize] = useState({ w: 0, h: 0 });
@@ -4131,7 +4223,7 @@ function ImageMeasurerWorkspace({ user }) {
 
     const url = canvas.toDataURL('image/png');
     setImageSrc(url);
-    setProjectTitle('Mẫu đo vòng vô khuẩn & chiều dài mầm (Demo)');
+    setProjectTitle('Mẫu đo vòng vô khuẩn và chiều dài mầm (Demo)');
     setRefLine({ x1: 22.22, y1: 78.5, x2: 77.78, y2: 78.5 });
     setRefRealLen('100');
     setUnit('mm');
@@ -4410,7 +4502,7 @@ function ImageMeasurerWorkspace({ user }) {
       <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Ruler className="text-emerald-600" /> Trạm đo kích thước & Hình thái mẫu vật
+            <Ruler className="text-emerald-600" /> Trạm đo kích thước và Hình thái mẫu vật
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">Hiệu chuẩn thước tỷ lệ (µm, mm, cm) và đo chiều dài, đường kính, diện tích trực tiếp trên ảnh.</p>
         </div>
@@ -4444,7 +4536,7 @@ function ImageMeasurerWorkspace({ user }) {
         </label>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* Cột trái (7/12): Bảng vẽ tương tác & Chỉnh ảnh */}
+          {/* Cột trái (7/12): Bảng vẽ tương tác và Chỉnh ảnh */}
           <div className="lg:col-span-7 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <input
@@ -4512,7 +4604,7 @@ function ImageMeasurerWorkspace({ user }) {
               </div>
             )}
 
-            {/* Vùng ảnh & Lớp SVG vẽ vector */}
+            {/* Vùng ảnh và Lớp SVG vẽ vector */}
             <div className="bg-slate-950 rounded-2xl p-3 flex justify-center overflow-hidden">
               <div
                 onPointerDown={handlePointerDown}
@@ -4670,7 +4762,7 @@ function ImageMeasurerWorkspace({ user }) {
             </div>
           </div>
 
-          {/* Cột phải (5/12): Hiệu chuẩn thước & Bảng kết quả đo */}
+          {/* Cột phải (5/12): Hiệu chuẩn thước và Bảng kết quả đo */}
           <div className="lg:col-span-5 space-y-4">
             {/* Card 1: Hiệu chuẩn tỷ lệ thước */}
             <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3 text-xs">
@@ -4823,7 +4915,7 @@ function ImageMeasurerWorkspace({ user }) {
   );
 }
 
-/* ==================== TRẠM TÍNH NỒNG ĐỘ MOL & KHỐI LƯỢNG CÂN (MOLARITY STUDIO) ==================== */
+/* ==================== TRẠM TÍNH NỒNG ĐỘ MOL và KHỐI LƯỢNG CÂN (MOLARITY STUDIO) ==================== */
 function MolarityWorkspace({ user }) {
   const reagentLibrary = [
     { name: 'NaCl (Natri clorua)', mw: 58.44, note: 'Đệm PBS, LB Broth' },
@@ -4938,7 +5030,7 @@ function MolarityWorkspace({ user }) {
       <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Scale className="text-emerald-600" /> Trạm tính Nồng độ Mol & Khối lượng pha chế
+            <Scale className="text-emerald-600" /> Trạm tính Nồng độ Mol và Khối lượng pha chế
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">Tính nhanh lượng hóa chất cần cân, quy đổi nồng độ mol và tra cứu khối lượng phân tử chuẩn.</p>
         </div>
@@ -5014,7 +5106,7 @@ function MolarityWorkspace({ user }) {
         ))}
       </div>
 
-      {/* Không gian 2 cột: Nhập thông số (Trái) + Kết quả & Quy đổi đơn vị (Phải) */}
+      {/* Không gian 2 cột: Nhập thông số (Trái) + Kết quả và Quy đổi đơn vị (Phải) */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
         {/* Cột trái (3/5): Biểu mẫu nhập thông số */}
         <div className="lg:col-span-3 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
@@ -5026,7 +5118,7 @@ function MolarityWorkspace({ user }) {
 
               <div className="space-y-3 text-xs">
                 <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Nồng độ Mol mong muốn ($M$)</label>
+                  <label className="block font-semibold text-slate-600 mb-1">Nồng độ Mol mong muốn (M)</label>
                   <div className="flex items-center gap-2">
                     <input
                       type="number"
@@ -5068,7 +5160,7 @@ function MolarityWorkspace({ user }) {
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Thể tích dung dịch cần pha ($V$)</label>
+                  <label className="block font-semibold text-slate-600 mb-1">Thể tích dung dịch cần pha (V)</label>
                   <div className="flex items-center gap-2">
                     <input
                       type="number"
@@ -5099,7 +5191,7 @@ function MolarityWorkspace({ user }) {
               </h3>
               <div className="space-y-3 text-xs">
                 <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Số mol chất tan ($n$)</label>
+                  <label className="block font-semibold text-slate-600 mb-1">Số mol chất tan (n)</label>
                   <div className="flex items-center gap-2">
                     <input
                       type="number"
@@ -5121,7 +5213,7 @@ function MolarityWorkspace({ user }) {
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Thể tích dung dịch ($V$)</label>
+                  <label className="block font-semibold text-slate-600 mb-1">Thể tích dung dịch (V)</label>
                   <div className="flex items-center gap-2">
                     <input
                       type="number"
@@ -5152,7 +5244,7 @@ function MolarityWorkspace({ user }) {
               </h3>
               <div className="space-y-3 text-xs">
                 <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Nồng độ khối lượng ($c$)</label>
+                  <label className="block font-semibold text-slate-600 mb-1">Nồng độ khối lượng (c)</label>
                   <div className="flex items-center gap-2">
                     <input
                       type="number"
@@ -5307,7 +5399,7 @@ function MolarityWorkspace({ user }) {
   );
 }
 
-/* ==================== TRẠM PHA LOÃNG & DÃY PHA LOÃNG BẬC THANG (DILUTION STUDIO) ==================== */
+/* ==================== TRẠM PHA LOÃNG và DÃY PHA LOÃNG BẬC THANG (DILUTION STUDIO) ==================== */
 function DilutionWorkspace({ user }) {
   const unitGroups = {
     molar: [
@@ -5483,7 +5575,7 @@ function DilutionWorkspace({ user }) {
       <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Droplets className="text-emerald-600" /> Trạm tính Pha loãng & Dãy pha loãng bậc thang
+            <Droplets className="text-emerald-600" /> Trạm tính Pha loãng và Dãy pha loãng bậc thang
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">Tính nhanh thể tích hút pipet, dãy pha loãng nhiều ống và lượng chất rắn cần cân.</p>
         </div>
@@ -5525,7 +5617,7 @@ function DilutionWorkspace({ user }) {
         ))}
       </div>
 
-      {/* Không gian 2 cột: Nhập thông số (Trái) + Kết quả & Sơ đồ ống nghiệm (Phải) */}
+      {/* Không gian 2 cột: Nhập thông số (Trái) + Kết quả và Sơ đồ ống nghiệm (Phải) */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
         {/* Cột trái (3/5): Thông số đầu vào */}
         <div className="lg:col-span-3 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4 text-xs">
@@ -5534,7 +5626,7 @@ function DilutionWorkspace({ user }) {
               <h3 className="font-bold text-sm text-slate-900 border-b border-slate-100 pb-2">Thông số pha loãng từ dung dịch gốc</h3>
               <div className="space-y-3">
                 <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Nồng độ dung dịch gốc ($C_1$)</label>
+                  <label className="block font-semibold text-slate-600 mb-1">Nồng độ dung dịch gốc (C₁)</label>
                   <div className="flex items-center gap-2">
                     <input type="number" step="any" value={c1Val} onChange={e => setC1Val(e.target.value)} className="flex-1 min-w-0 p-2.5 border rounded-xl text-sm font-bold" />
                     <select value={c1Unit} onChange={e => setC1Unit(e.target.value)} className="shrink-0 p-2.5 border rounded-xl bg-slate-50 font-bold">
@@ -5544,7 +5636,7 @@ function DilutionWorkspace({ user }) {
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Nồng độ mong muốn ($C_2$)</label>
+                  <label className="block font-semibold text-slate-600 mb-1">Nồng độ mong muốn (C₂)</label>
                   <div className="flex items-center gap-2">
                     <input type="number" step="any" value={c2Val} onChange={e => setC2Val(e.target.value)} className="flex-1 min-w-0 p-2.5 border rounded-xl text-sm font-bold" />
                     <select value={c2Unit} onChange={e => setC2Unit(e.target.value)} className="shrink-0 p-2.5 border rounded-xl bg-slate-50 font-bold">
@@ -5554,7 +5646,7 @@ function DilutionWorkspace({ user }) {
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Thể tích cuối cùng cần pha ($V_2$)</label>
+                  <label className="block font-semibold text-slate-600 mb-1">Thể tích cuối cùng cần pha (V₂)</label>
                   <div className="flex items-center gap-2">
                     <input type="number" step="any" value={v2Val} onChange={e => setV2Val(e.target.value)} className="flex-1 min-w-0 p-2.5 border rounded-xl text-sm font-bold" />
                     <select value={v2Unit} onChange={e => setV2Unit(e.target.value)} className="shrink-0 p-2.5 border rounded-xl bg-slate-50 font-bold">
@@ -5646,7 +5738,7 @@ function DilutionWorkspace({ user }) {
               <h3 className="font-bold text-sm text-slate-900 border-b border-slate-100 pb-2">Tính nồng độ sau khi trộn dung dịch gốc và dung môi</h3>
               <div className="space-y-3">
                 <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Nồng độ dung dịch gốc ban đầu ($C_1$)</label>
+                  <label className="block font-semibold text-slate-600 mb-1">Nồng độ dung dịch gốc ban đầu (C₁)</label>
                   <div className="flex items-center gap-2">
                     <input type="number" step="any" value={revC1Val} onChange={e => setRevC1Val(e.target.value)} className="flex-1 min-w-0 p-2.5 border rounded-xl text-sm font-bold" />
                     <select value={revC1Unit} onChange={e => setRevC1Unit(e.target.value)} className="shrink-0 p-2.5 border rounded-xl bg-slate-50 font-bold">
@@ -5656,7 +5748,7 @@ function DilutionWorkspace({ user }) {
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Thể tích dung dịch gốc đã lấy ($V_1$)</label>
+                  <label className="block font-semibold text-slate-600 mb-1">Thể tích dung dịch gốc đã lấy (V₁)</label>
                   <div className="flex items-center gap-2">
                     <input type="number" step="any" value={revStockVol} onChange={e => setRevStockVol(e.target.value)} className="flex-1 min-w-0 p-2.5 border rounded-xl text-sm font-bold" />
                     <select value={revStockUnit} onChange={e => setRevStockUnit(e.target.value)} className="shrink-0 p-2.5 border rounded-xl bg-slate-50 font-bold">
@@ -5711,7 +5803,7 @@ function DilutionWorkspace({ user }) {
           )}
         </div>
 
-        {/* Cột phải (2/5): Bảng kết quả & Minh họa ống nghiệm */}
+        {/* Cột phải (2/5): Bảng kết quả và Minh họa ống nghiệm */}
         <div className="lg:col-span-2 space-y-4">
           <div className="bg-gradient-to-br from-emerald-600 to-teal-700 text-white p-5 rounded-2xl shadow-sm space-y-3">
             <span className="text-xs uppercase tracking-wider font-bold opacity-85">Hướng dẫn thao tác pha chế</span>
@@ -5719,12 +5811,12 @@ function DilutionWorkspace({ user }) {
             {mode === 'simple' && (
               isInvalidSimple ? (
                 <div className="p-3 rounded-xl bg-rose-500/90 text-xs font-bold">
-                  ⚠ Nồng độ đích ($C_2$) đang lớn hơn nồng độ gốc ($C_1$). Không thể pha loãng!
+                  ⚠ Nồng độ đích (C₂) đang lớn hơn nồng độ gốc (C₁). Không thể pha loãng!
                 </div>
               ) : (
                 <div className="space-y-2.5">
                   <div className="p-3 rounded-xl bg-white/15">
-                    <span className="text-[11px] opacity-85 block">1. Hút dung dịch gốc ($V_1$):</span>
+                    <span className="text-[11px] opacity-85 block">1. Hút dung dịch gốc (V₁):</span>
                     <strong className="text-2xl font-mono font-extrabold">{formatSmartVol(v1InMl)}</strong>
                   </div>
                   <div className="p-3 rounded-xl bg-white/15">
@@ -5757,11 +5849,11 @@ function DilutionWorkspace({ user }) {
             {mode === 'reverse' && (
               <div className="space-y-2.5">
                 <div className="p-3 rounded-xl bg-white/15">
-                  <span className="text-[11px] opacity-85 block">Nồng độ sau khi pha loãng ($C_2$):</span>
+                  <span className="text-[11px] opacity-85 block">Nồng độ sau khi pha loãng (C₂):</span>
                   <strong className="text-2xl font-mono font-extrabold">{fmt(revFinalC2)} {revC1Unit}</strong>
                 </div>
                 <div className="p-3 rounded-xl bg-white/15 text-xs flex justify-between">
-                  <span className="opacity-85">Tổng thể tích thu được ($V_2$):</span>
+                  <span className="opacity-85">Tổng thể tích thu được (V₂):</span>
                   <strong>{formatSmartVol(revTotalMl)}</strong>
                 </div>
               </div>
@@ -5909,7 +6001,7 @@ function MultiTimerWorkspace() {
     { id: 2, label: 'Ly tâm tách pha', totalSec: 300, leftSec: 300, running: false, colorIdx: 1 },
   ]);
 
-  // 2. STATE BẤM GIỜ & GHI MỐC (STOPWATCH)
+  // 2. STATE BẤM GIỜ và GHI MỐC (STOPWATCH)
   const [swRunning, setSwRunning] = useState(false);
   const [swMs, setSwMs] = useState(0);
   const [laps, setLaps] = useState([]);
@@ -6036,7 +6128,7 @@ function MultiTimerWorkspace() {
 
   return (
     <div className="space-y-5 max-w-5xl">
-      {/* Thanh điều hướng chế độ & Cài đặt */}
+      {/* Thanh điều hướng chế độ và Cài đặt */}
       <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
@@ -6078,7 +6170,7 @@ function MultiTimerWorkspace() {
         </div>
       </div>
 
-      {/* Bảng cài đặt âm thanh & nhắc nhở định kỳ */}
+      {/* Bảng cài đặt âm thanh và nhắc nhở định kỳ */}
       {showSettings && (
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-4 text-xs">
           <div className="flex flex-wrap items-center gap-2">
@@ -6249,7 +6341,7 @@ function MultiTimerWorkspace() {
         </div>
       )}
 
-      {/* TAB 2: BẤM GIỜ THỂ THAO & GHI MỐC (STOPWATCH) */}
+      {/* TAB 2: BẤM GIỜ THỂ THAO và GHI MỐC (STOPWATCH) */}
       {subTab === 'stopwatch' && (
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm max-w-2xl mx-auto text-center space-y-5">
           <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200">
@@ -6360,7 +6452,7 @@ function MultiTimerWorkspace() {
     </div>
   );
 }
-/* ==================== TRẠM ĐIỀU PHỐI & LẬP KẾ HOẠCH THÍ NGHIỆM (LAB SCHEDULER) ==================== */
+/* ==================== TRẠM ĐIỀU PHỐI và LẬP KẾ HOẠCH THÍ NGHIỆM (LAB SCHEDULER) ==================== */
 function LabCalendarWorkspace({ user }) {
   const categories = {
     experiment: { label: "Thí nghiệm", dot: "#059669" },
@@ -6597,7 +6689,7 @@ function LabCalendarWorkspace({ user }) {
   );
 }
 
-/* ==================== 17 & 18. SỔ TAY PROTOCOL & GHI CHÚ ĐỒNG BỘ CLOUD ==================== */
+/* ==================== 17 và 18. SỔ TAY PROTOCOL và GHI CHÚ ĐỒNG BỘ CLOUD ==================== */
 function CloudNotesTool({ user, type, title, placeholder }) {
   const [items, setItems] = useState([]);
   const [heading, setHeading] = useState('');
@@ -6664,88 +6756,63 @@ function CloudNotesTool({ user, type, title, placeholder }) {
 function ToolPreviewMockup({ id }) {
   switch (id) {
     case 'nanodrop':
-      return (
-        <div className="space-y-1.5 text-[10px]">
-          <div className="flex justify-between font-bold text-teal-800 bg-teal-100/70 px-2 py-1 rounded">
-            <span>Mẫu RNA</span><span>Hút (µL)</span><span>H₂O (µL)</span>
-          </div>
-          <div className="flex justify-between bg-white px-2 py-1 rounded border border-slate-100">
-            <span>Mẫu 1 (145 ng/µL)</span><span className="font-bold text-teal-600">3.43</span><span className="text-sky-600">4.57</span>
-          </div>
-          <div className="flex justify-between bg-emerald-50 px-2 py-1 rounded border border-emerald-200 text-emerald-800 font-semibold">
-            <span>A260/280: 2.02</span><span>Đạt chuẩn RNA</span>
-          </div>
-        </div>
-      );
-    case 'qpcr':
-      return (
-        <div className="space-y-1.5 text-[10px]">
-          <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 px-2 py-1 rounded">
-            <span className="line-through text-slate-400">✓ 2X Master Mix</span>
-            <span className="font-bold text-emerald-700">110.00 µL</span>
-          </div>
-          <div className="flex items-center justify-between bg-white border border-slate-200 px-2 py-1 rounded">
-            <span className="text-slate-700">☐ Nuclease-free H₂O</span>
-            <span className="font-bold text-emerald-700">70.40 µL</span>
-          </div>
-        </div>
-      );
-    case 'plate':
-      return (
-        <div className="grid grid-cols-8 gap-1 p-1">
-          {Array.from({ length: 24 }).map((_, i) => {
-            const colors = ['bg-emerald-500', 'bg-emerald-500', 'bg-sky-500', 'bg-rose-500', 'bg-amber-400', 'bg-slate-200'];
-            return <div key={i} className={`h-3.5 rounded-full ${colors[i % colors.length]}`} />;
-          })}
-        </div>
-      );
-    case 'curve':
-      return (
-        <div className="space-y-1.5 text-[10px]">
-          <div className="h-10 bg-white rounded border border-cyan-100 p-1 flex items-end justify-between gap-1">
-            {[25, 45, 68, 92].map((h, i) => <div key={i} style={{ height: `${h}%` }} className="flex-1 bg-cyan-500/80 rounded-t" />)}
-          </div>
-          <div className="flex justify-between font-bold text-cyan-800 px-1">
-            <span>R² = 0.9985</span><span className="text-emerald-600">E = 98.4%</span>
-          </div>
-        </div>
-      );
-    case 'gel':
-      return (
-        <div className="bg-slate-900 p-2 rounded-lg space-y-1">
-          {[1500, 1000, 500, 200].map(bp => (
-            <div key={bp} className="flex items-center justify-between">
-              <div className={`w-20 rounded ${bp === 500 ? 'h-1 bg-emerald-400' : 'h-0.5 bg-emerald-500/60'}`} />
-              <span className="text-[9px] font-mono text-emerald-300">{bp} bp</span>
+      case 'qpcr':
+      case 'plate':
+      case 'curve':
+      case 'gel':
+      case 'buffer':
+      case 'blood':
+      case 'culture':
+      case 'neubauer':
+      case 'colony':
+      case 'measurer':
+      case 'molarity':
+      case 'dilution':
+      case 'counter':
+      case 'timer':
+      case 'calendar':
+      case 'protocols':
+      case 'notes':
+      case 'converter':
+      case 'equation': {
+        const previewMap = {
+          nanodrop: <NanoDropTool />,
+          qpcr: <QpcrTool />,
+          plate: <PlateLabellingWorkspace user={null} />,
+          curve: <CalibrationCurveWorkspace user={null} />,
+          gel: <GelLadderWorkspace user={null} />,
+          buffer: <BufferRecipeWorkspace user={null} />,
+          blood: <BloodCellWorkspace user={null} />,
+          culture: <CellCultureWorkspace user={null} />,
+          neubauer: <NeubauerWorkspace user={null} />,
+          colony: <ColonyWorkspace user={null} />,
+          measurer: <ImageMeasurerWorkspace user={null} />,
+          molarity: <MolarityWorkspace user={null} />,
+          dilution: <DilutionWorkspace user={null} />,
+          counter: <MultiCounterWorkspace user={null} />,
+          timer: <MultiTimerWorkspace />,
+          calendar: <LabCalendarWorkspace user={null} />,
+          protocols: <ProtocolsWorkspace user={null} />,
+          notes: <LabNotesWorkspace user={null} />,
+          converter: <UnitConverterWorkspace />,
+          equation: <CustomEquationWorkspace />,
+        };
+        return (
+          <div className="relative w-full h-[155px] overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
+            <div
+              className="pointer-events-none select-none origin-top-left p-4"
+              style={{
+                width: "900px",
+                transform: "scale(0.32)",
+                transformOrigin: "top left",
+              }}
+            >
+              {previewMap[id] || null}
             </div>
-          ))}
-        </div>
-      );
-    case 'blood':
-      return (
-        <div className="grid grid-cols-5 gap-1 text-center text-[9px] font-bold">
-          {[['NEU', '58%'], ['LYM', '32%'], ['MON', '6%'], ['EOS', '3%'], ['BAS', '1%']].map(([k, v]) => (
-            <div key={k} className="bg-red-50 border border-red-200 rounded py-1 text-red-800">
-              <div>{k}</div><div className="text-slate-900">{v}</div>
-            </div>
-          ))}
-        </div>
-      );
-    case 'culture':
-      return (
-        <div className="text-[10px] space-y-1">
-          <div className="bg-pink-100/80 text-pink-900 font-bold px-2 py-1 rounded">Hút dịch tế bào: 2.08 mL</div>
-          <div className="bg-white border px-2 py-1 rounded">Thêm môi trường: 7.92 mL</div>
-        </div>
-      );
-    case 'measurer':
-      return (
-        <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 p-2 rounded text-[10px]">
-          <span className="font-semibold text-emerald-800">Vòng vô khuẩn #1</span>
-          <strong className="text-emerald-950">18.45 mm</strong>
-        </div>
-      );
-    default:
+          </div>
+        );
+      }
+      default:
       return (
         <div className="space-y-1 text-[10px]">
           <div className="bg-white border border-slate-200 p-1.5 rounded font-bold text-slate-800">ZoLab Lab Assistant</div>
@@ -6755,7 +6822,7 @@ function ToolPreviewMockup({ id }) {
   }
 }
 
-/* ==================== TRÌNH QUẢN LÝ & CHẠY QUY TRÌNH TƯƠNG TÁC (PROTOCOLS) ==================== */
+/* ==================== TRÌNH QUẢN LÝ và CHẠY QUY TRÌNH TƯƠNG TÁC (PROTOCOLS) ==================== */
 function ProtocolsWorkspace({ user }) {
   const [protocols, setProtocols] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
@@ -6830,17 +6897,17 @@ function ProtocolsWorkspace({ user }) {
     setTitle('Tách chiết RNA tổng số (Trizol / Cột lọc)');
     setDescription('Quy trình tách chiết RNA độ tinh sạch cao phục vụ phản ứng One-step Real-time RT-PCR.');
     setSteps([
-      { id: 10, kind: 'group', text: 'Giai đoạn 1: Ly giải mô & Tách pha', minutes: 0, done: false },
+      { id: 10, kind: 'group', text: 'Giai đoạn 1: Ly giải mô và Tách pha', minutes: 0, done: false },
       { id: 1, kind: 'step', text: 'Nghiền đồng nhất 30–50 mg mẫu mô trong 500 µL dung dịch ly giải, ủ ở nhiệt độ phòng.', minutes: 5, done: false },
       { id: 2, kind: 'step', text: 'Thêm 100 µL Chloroform, vortex mạnh 15 giây, ủ yên rồi ly tâm 12.000 rpm ở 4°C.', minutes: 15, done: false },
-      { id: 11, kind: 'group', text: 'Giai đoạn 2: Rửa cột & Thu hồi RNA', minutes: 0, done: false },
+      { id: 11, kind: 'group', text: 'Giai đoạn 2: Rửa cột và Thu hồi RNA', minutes: 0, done: false },
       { id: 3, kind: 'step', text: 'Hút pha nổi trong suốt sang tube mới, thêm Ethanol 70% tỷ lệ 1:1 và nạp lên cột lọc.', minutes: 2, done: false },
       { id: 4, kind: 'step', text: 'Rửa cột 2 lần bằng đệm Wash Buffer, ly tâm khô cột 2 phút và thu hồi RNA bằng 30 µL nước không RNase.', minutes: 3, done: false },
     ]);
     setReagents([
       { id: 1, name: 'Dung dịch ly giải RNA / Trizol', checked: false },
-      { id: 2, name: 'Chloroform tinh khiết & Ethanol 70%', checked: false },
-      { id: 3, name: 'Cột lọc RNA & Tube 1.5 mL không RNase', checked: false },
+      { id: 2, name: 'Chloroform tinh khiết và Ethanol 70%', checked: false },
+      { id: 3, name: 'Cột lọc RNA và Tube 1.5 mL không RNase', checked: false },
       { id: 4, name: 'Nuclease-free Water (làm lạnh)', checked: false },
     ]);
   };
@@ -6937,13 +7004,13 @@ ${rawNotes}`;
 
   return (
     <div className="space-y-5 max-w-5xl">
-      {/* Thanh tiêu đề & Nút hành động */}
+      {/* Thanh tiêu đề và Nút hành động */}
       <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
             <FileText className="text-emerald-600" /> Quy trình thí nghiệm tương tác (SOPs)
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">Thiết kế từng bước theo nhóm giai đoạn, chạy đồng hồ đếm ngược & bảng kiểm vật tư.</p>
+          <p className="text-xs text-slate-500 mt-0.5">Thiết kế từng bước theo nhóm giai đoạn, chạy đồng hồ đếm ngược và bảng kiểm vật tư.</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -6994,7 +7061,7 @@ ${rawNotes}`;
             disabled={isParsing}
             className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold"
           >
-            {isParsing ? 'AI đang tách bước & vật tư...' : 'Tự động chia bước & danh sách hóa chất'}
+            {isParsing ? 'AI đang tách bước và vật tư...' : 'Tự động chia bước và danh sách hóa chất'}
           </button>
         </div>
       )}
@@ -7161,10 +7228,10 @@ ${rawNotes}`;
             )}
           </div>
 
-          {/* Cột phải (1/3): Ghi chú, Cài đặt Timer & Bảng kiểm vật tư */}
+          {/* Cột phải (1/3): Ghi chú, Cài đặt Timer và Bảng kiểm vật tư */}
           <div className="space-y-4">
             <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Ghi chú & Cài đặt</h4>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Ghi chú và Cài đặt</h4>
               {isCreating ? (
                 <textarea
                   rows="3"
@@ -7192,7 +7259,7 @@ ${rawNotes}`;
             </div>
 
             <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">Hóa chất & Vật tư cần chuẩn bị</h4>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">Hóa chất và Vật tư cần chuẩn bị</h4>
               <div className="space-y-2">
                 {reagents.map(r => (
                   <div key={r.id} className="flex items-center gap-2">
@@ -7289,7 +7356,7 @@ ${rawNotes}`;
   );
 }
 
-/* ==================== TRUNG TÂM TÀI KHOẢN & CÀI ĐẶT (DESKTOP & MOBILE) ==================== */
+/* ==================== TRUNG TÂM TÀI KHOẢN và CÀI ĐẶT (DESKTOP và MOBILE) ==================== */
 function MobileSettingsWorkspace({ user, handleLogin, handleLogout }) {
   const [customName, setCustomName] = useState(
     () => localStorage.getItem("zolab_display_name") || user?.displayName || "Thành viên ZoLab"
@@ -7524,10 +7591,10 @@ function MobileSettingsWorkspace({ user, handleLogin, handleLogout }) {
         )}
       </div>
 
-      {/* Nhóm 1: Giao diện & Cá nhân hóa */}
+      {/* Nhóm 1: Giao diện và Cá nhân hóa */}
       <div className="space-y-2">
         <div className="px-1 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-          Giao diện & Cá nhân hóa
+          Giao diện và Cá nhân hóa
         </div>
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 shadow-sm overflow-hidden">
           <div className="p-4 space-y-2.5">
@@ -7575,10 +7642,10 @@ function MobileSettingsWorkspace({ user, handleLogin, handleLogout }) {
         </div>
       </div>
 
-      {/* Nhóm 2: Thao tác & Hẹn giờ */}
+      {/* Nhóm 2: Thao tác và Hẹn giờ */}
       <div className="space-y-2">
         <div className="px-1 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-          Thao tác & Hẹn giờ
+          Thao tác và Hẹn giờ
         </div>
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 shadow-sm overflow-hidden">
           <div className="p-4 flex items-center justify-between gap-3">
@@ -7620,16 +7687,16 @@ function MobileSettingsWorkspace({ user, handleLogin, handleLogout }) {
         </div>
       </div>
 
-      {/* Nhóm 3: Dữ liệu & Tài khoản */}
+      {/* Nhóm 3: Dữ liệu và Tài khoản */}
       <div className="space-y-2">
         <div className="px-1 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-          Dữ liệu & Tài khoản
+          Dữ liệu và Tài khoản
         </div>
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 shadow-sm overflow-hidden">
           <div className="p-4 flex items-center justify-between gap-3">
             <div>
               <div className="text-sm font-semibold text-slate-900 dark:text-white">Đồng bộ Cloud</div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">Tự động lưu ghi chú & lịch thí nghiệm</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">Tự động lưu ghi chú và lịch thí nghiệm</div>
             </div>
             <Toggle checked={cloudSyncEnabled} onChange={toggleCloudSync} />
           </div>
@@ -7701,9 +7768,9 @@ function LabNotesWorkspace({ user }) {
     setTag("Sinh học phân tử");
     setExpDate(new Date().toISOString().split("T")[0]);
     setBlocks([
-      { id: Date.now(), type: "heading", content: "1. Mục tiêu & Mẫu thí nghiệm" },
+      { id: Date.now(), type: "heading", content: "1. Mục tiêu và Mẫu thí nghiệm" },
       { id: Date.now() + 1, type: "text", content: "" },
-      { id: Date.now() + 2, type: "heading", content: "2. Kết quả quan sát & Thông số đo" },
+      { id: Date.now() + 2, type: "heading", content: "2. Kết quả quan sát và Thông số đo" },
       { id: Date.now() + 3, type: "callout", content: "" },
     ]);
   };
@@ -7973,14 +8040,14 @@ function LabNotesWorkspace({ user }) {
 }
 
 
-/* ==================== TRẠM ĐẾM KHUẨN LẠC AI & PHÂN TÍCH CFU (COLONY STUDIO) ==================== */
+/* ==================== TRẠM ĐẾM KHUẨN LẠC AI và PHÂN TÍCH CFU (COLONY STUDIO) ==================== */
 function ColonyWorkspace({ user }) {
   const [imageSrc, setImageSrc] = useState(null);
   const [imageBase64, setImageBase64] = useState(null);
   const [imageMime, setImageMime] = useState('image/jpeg');
   const [points, setPoints] = useState([]);
 
-  // Cài đặt hiển thị & API Key
+  // Cài đặt hiển thị và API Key
   const [apiKey, setApiKey] = useState(
     () => import.meta.env.VITE_GEMINI_API_KEY || localStorage.getItem('zolab_gemini_key') || ''
   );
@@ -7991,7 +8058,7 @@ function ColonyWorkspace({ user }) {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [aiStatus, setAiStatus] = useState('');
 
-  // Thông số vi sinh & Lưu trữ
+  // Thông số vi sinh và Lưu trữ
   const [plateName, setPlateName] = useState('Đĩa mẫu #01');
   const [dilutionExp, setDilutionExp] = useState('-4');
   const [platedVol, setPlatedVol] = useState('0.1');
@@ -8143,7 +8210,7 @@ Trả về DUY NHẤT một mảng JSON hợp lệ (không giải thích, không
     }
   };
 
-  // Thống kê tách bạch AI vs Thủ công & Tính CFU/mL
+  // Thống kê tách bạch AI vs Thủ công và Tính CFU/mL
   const aiCount = points.filter(p => p.source === 'ai').length;
   const manualCount = points.filter(p => p.source === 'manual').length;
   const totalCount = points.length;
@@ -8189,7 +8256,7 @@ Trả về DUY NHẤT một mảng JSON hợp lệ (không giải thích, không
       <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Camera className="text-emerald-600" /> Trạm đếm khuẩn lạc AI & Phân tích CFU
+            <Camera className="text-emerald-600" /> Trạm đếm khuẩn lạc AI và Phân tích CFU
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">Nhận diện tự động bằng Gemini Vision, hiệu chỉnh thủ công và quy đổi mật độ vi sinh.</p>
         </div>
@@ -8230,7 +8297,7 @@ Trả về DUY NHẤT một mảng JSON hợp lệ (không giải thích, không
 
       {/* Bố cục 2 cột: Khung soi ảnh bên trái + Bảng chỉ số bên phải */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Cột trái (2/3): Vùng ảnh & công cụ chấm */}
+        {/* Cột trái (2/3): Vùng ảnh và công cụ chấm */}
         <div className="lg:col-span-2 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
           {!imageSrc ? (
             <label
@@ -8319,7 +8386,7 @@ Trả về DUY NHẤT một mảng JSON hợp lệ (không giải thích, không
                 </div>
               </div>
 
-              {/* Thanh chỉnh kích thước điểm chấm & chú thích */}
+              {/* Thanh chỉnh kích thước điểm chấm và chú thích */}
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 pt-1">
                 <div>
                   <span className="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 mr-1" /> AI nhận diện ({aiCount})
@@ -8334,7 +8401,7 @@ Trả về DUY NHẤT một mảng JSON hợp lệ (không giải thích, không
           )}
         </div>
 
-        {/* Cột phải (1/3): Bảng chỉ số thời gian thực & Tính CFU/mL */}
+        {/* Cột phải (1/3): Bảng chỉ số thời gian thực và Tính CFU/mL */}
         <div className="space-y-4">
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
             <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-700 text-white">
@@ -8428,7 +8495,7 @@ Trả về DUY NHẤT một mảng JSON hợp lệ (không giải thích, không
   );
 }
 
-/* ==================== TRẠM ĐẾM & PHÂN LOẠI TẾ BÀO MÁU (HEMATOLOGY STUDIO) ==================== */
+/* ==================== TRẠM ĐẾM và PHÂN LOẠI TẾ BÀO MÁU (HEMATOLOGY STUDIO) ==================== */
 function BloodCellWorkspace({ user }) {
   const presets = {
     differential: {
@@ -8663,7 +8730,7 @@ Trả về DUY NHẤT mảng JSON hợp lệ (không markdown):
       <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <HeartPulse className="text-emerald-600" /> Trạm đếm & phân loại tế bào máu
+            <HeartPulse className="text-emerald-600" /> Trạm đếm và phân loại tế bào máu
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">Đếm công thức bạch cầu bằng phím tắt khi soi kính hoặc phân loại tự động trên ảnh lam máu.</p>
         </div>
@@ -8918,11 +8985,56 @@ Trả về DUY NHẤT mảng JSON hợp lệ (không markdown):
   );
 }
 
-/* ==================== LINH VẬT CÁO GÓP Ý, BÁO LỖI & HỘP THƯ ADMIN (FOX FEEDBACK) ==================== */
+/* ==================== LINH VẬT CÁO GÓP Ý, BÁO LỖI và HỘP THƯ ADMIN (FOX FEEDBACK) ==================== */
 function FoxFeedbackWidget({ activeTab, tools, user }) {
   // Thay đúng địa chỉ Gmail quản trị của bạn tại đây:
   const ADMIN_EMAIL = 'dungdanghoc2004@gmail.com';
   const isAdmin = user?.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
+  const [usersView, setUsersView] = useState(false);
+  const [usersList, setUsersList] = useState([]);
+  const [nowTick, setNowTick] = useState(Date.now());
+
+  // Heartbeat: cập nhật trạng thái hoạt động của người dùng đã đăng nhập
+  useEffect(() => {
+    if (!user?.uid) return;
+    const ping = () => {
+      setDoc(doc(db, 'zolab_users', user.uid), {
+        uid: user.uid,
+        email: user.email || '',
+        displayName: user.displayName || user.email?.split('@')[0] || 'Người dùng',
+        photoURL: user.photoURL || '',
+        lastTab: activeTab || 'home',
+        lastActiveAt: Date.now(),
+        updatedAt: serverTimestamp(),
+      }, { merge: true }).catch(() => {});
+    };
+    ping();
+    const timer = setInterval(ping, 60000);
+    return () => clearInterval(timer);
+  }, [user?.uid, user?.email, activeTab]);
+
+  // Chỉ Admin: lắng nghe danh sách người dùng realtime
+  useEffect(() => {
+    if (!isAdmin) return;
+    const qUsers = query(collection(db, 'zolab_users'));
+    const unsub = onSnapshot(qUsers, (snap) => {
+      const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      list.sort((a, b) => (b.lastActiveAt || 0) - (a.lastActiveAt || 0));
+      setUsersList(list);
+    }, () => {});
+    const tick = setInterval(() => setNowTick(Date.now()), 30000);
+    return () => { unsub(); clearInterval(tick); };
+  }, [isAdmin]);
+
+  const onlineCount = usersList.filter(u => (nowTick - (u.lastActiveAt || 0)) < 120000).length;
+  const formatLastSeen = (ts) => {
+    if (!ts) return 'Chưa rõ';
+    const diff = Math.floor((nowTick - ts) / 1000);
+    if (diff < 120) return 'Đang online';
+    if (diff < 3600) return Math.floor(diff / 60) + ' phút trước';
+    if (diff < 86400) return Math.floor(diff / 3600) + ' giờ trước';
+    return new Date(ts).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
+  };
 
   const [isOpen, setIsOpen] = useState(false);
   const [adminView, setAdminView] = useState(false);
@@ -8931,6 +9043,29 @@ function FoxFeedbackWidget({ activeTab, tools, user }) {
   const [sending, setSending] = useState(false);
   const [sentSuccess, setSentSuccess] = useState(false);
   const [feedbackList, setFeedbackList] = useState([]);
+  const [readIds, setReadIds] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('zolab_read_feedback_ids') || '[]'); } catch { return []; }
+  });
+  const unreadCount = feedbackList.filter(item => !readIds.includes(item.id)).length;
+  const markRead = (id) => {
+    setReadIds(prev => {
+      if (prev.includes(id)) return prev;
+      const next = [...prev, id];
+      try { localStorage.setItem('zolab_read_feedback_ids', JSON.stringify(next)); } catch {}
+      return next;
+    });
+  };
+  useEffect(() => {
+    if (adminView && unreadCount > 0 && unreadCount > 0) {
+      markAllRead();
+    }
+  }, [adminView, feedbackList.length]);
+
+  const markAllRead = () => {
+    const allIds = feedbackList.map(i => i.id).filter(Boolean);
+    setReadIds(allIds);
+    try { localStorage.setItem('zolab_read_feedback_ids', JSON.stringify(allIds)); } catch {}
+  };
 
   // Tự động lắng nghe danh sách phản hồi từ Firestore nếu là tài khoản Admin
   useEffect(() => {
@@ -8999,11 +9134,11 @@ function FoxFeedbackWidget({ activeTab, tools, user }) {
     <div className="fixed bottom-20 md:bottom-5 right-4 md:right-5 z-50 flex flex-col items-end">
       {/* Hộp thoại bật lên khi bấm vào chú cáo */}
       {isOpen && (
-        <div className={`mb-3 ${adminView && isAdmin ? 'w-96' : 'w-80'} bg-white rounded-2xl border border-slate-200 shadow-2xl p-4 space-y-3 transition-all`}>
+        <div className={`mb-3 ${(adminView || usersView) && isAdmin ? 'w-96' : 'w-80'} bg-white rounded-2xl border border-slate-200 shadow-2xl p-4 space-y-3 transition-all`}>
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
             <div>
               <h4 className="font-bold text-sm text-slate-900">
-                {adminView && isAdmin ? `Hộp thư phản hồi (${feedbackList.length})` : 'Gửi tin nhắn cho ZoLab'}
+                {usersView && isAdmin ? `Người dùng (${onlineCount} online / ${usersList.length})` : (adminView && isAdmin ? `Hộp thư phản hồi (${unreadCount})` : 'Gửi tin nhắn cho ZoLab')}
               </h4>
               {!adminView && (
                 <span className="text-[11px] text-emerald-700 font-semibold">
@@ -9015,6 +9150,14 @@ function FoxFeedbackWidget({ activeTab, tools, user }) {
             <div className="flex items-center gap-1.5">
               {/* Nút chuyển sang Hộp thư chỉ hiện với tài khoản Admin */}
               {isAdmin && (
+                  <button
+                    onClick={() => { setUsersView(v => !v); setAdminView(false); }}
+                    className="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold transition-colors"
+                  >
+                    {usersView ? 'Đóng DS' : `Online (${onlineCount})`}
+                  </button>
+                )}
+                {isAdmin && (
                 <button
                   onClick={() => setAdminView(!adminView)}
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
@@ -9023,7 +9166,7 @@ function FoxFeedbackWidget({ activeTab, tools, user }) {
                       : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
                   }`}
                 >
-                  {adminView ? '← Soạn tin' : `Hộp thư (${feedbackList.length})`}
+                  {adminView ? '← Soạn tin' : `Hộp thư (${unreadCount})`}
                 </button>
               )}
 
@@ -9037,7 +9180,32 @@ function FoxFeedbackWidget({ activeTab, tools, user }) {
           </div>
 
           {/* CHẾ ĐỘ XEM HỘP THƯ DÀNH RIÊNG CHO ADMIN */}
-          {adminView && isAdmin ? (
+          {usersView && isAdmin ? (
+              <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                {usersList.length === 0 ? (
+                  <div className="text-center text-xs text-slate-400 py-6">Chưa có người dùng nào được ghi nhận.</div>
+                ) : (
+                  usersList.map(u => {
+                    const isOnline = (nowTick - (u.lastActiveAt || 0)) < 120000;
+                    return (
+                      <div key={u.id} className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className={`w-2 h-2 rounded-full shrink-0 ${isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-slate-300'}`} />
+                            <span className="text-xs font-bold text-slate-800 truncate">{u.displayName || 'Người dùng'}</span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate mt-0.5">{u.email || '(Không có email)'}</div>
+                          <div className="text-[10px] text-slate-400 mt-0.5">Tab: {u.lastTab || 'home'}</div>
+                        </div>
+                        <span className={`text-[10px] font-semibold shrink-0 px-2 py-0.5 rounded-full ${isOnline ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
+                          {formatLastSeen(u.lastActiveAt)}
+                        </span>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            ) : adminView && isAdmin ? (
             <div className="max-h-80 overflow-y-auto space-y-2.5 pr-1">
               {feedbackList.length === 0 ? (
                 <p className="text-xs text-slate-400 text-center py-8">Chưa có phản hồi nào từ người dùng.</p>
@@ -9129,12 +9297,12 @@ function FoxFeedbackWidget({ activeTab, tools, user }) {
       {/* Nút linh vật Cáo ở góc dưới phải (kèm huy hiệu đếm số thư nếu là Admin) */}
       <button
         onClick={() => setIsOpen(!isOpen)}
-        title={isAdmin ? `Hộp thư phản hồi (${feedbackList.length})` : 'Góp ý tính năng / Báo lỗi cho ZoLab'}
+        title={isAdmin ? `Hộp thư phản hồi (${unreadCount})` : 'Góp ý tính năng / Báo lỗi cho ZoLab'}
         className="group relative w-14 h-14 rounded-full bg-white border-2 border-emerald-200 shadow-lg hover:shadow-xl hover:scale-105 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
       >
-        {isAdmin && feedbackList.length > 0 && (
+        {isAdmin && unreadCount > 0 && (
           <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[10px] font-extrabold flex items-center justify-center shadow">
-            {feedbackList.length}
+            {unreadCount}
           </span>
         )}
 
@@ -9162,7 +9330,7 @@ function FoxFeedbackWidget({ activeTab, tools, user }) {
   );
 }
 
-/* ==================== 19. CHUYỂN ĐỔI ĐƠN VỊ LAB & LY TÂM (UNIT CONVERTER) ==================== */
+/* ==================== 19. CHUYỂN ĐỔI ĐƠN VỊ LAB và LY TÂM (UNIT CONVERTER) ==================== */
 function UnitConverterWorkspace() {
   const [category, setCategory] = useState("volume"); // volume | mass | conc | molar | pct | temp | centrifuge
   const [inputVal, setInputVal] = useState("100");
@@ -9525,7 +9693,7 @@ function UnitConverterWorkspace() {
   );
 }
 
-/* ==================== 20. CÔNG THỨC TÙY CHỈNH & MÁY TÍNH KHOA HỌC ==================== */
+/* ==================== 20. CÔNG THỨC TÙY CHỈNH và MÁY TÍNH KHOA HỌC ==================== */
 function CustomEquationWorkspace() {
   const [mode, setMode] = useState("quick"); // quick (fx-580) | formulas
   const [expr, setExpr] = useState("");
@@ -9951,7 +10119,7 @@ function CustomEquationWorkspace() {
           )}
         </>
       )}
-    </div>
+</div>
   );
 }
 

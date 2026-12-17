@@ -242,6 +242,24 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
   
   
   // ZOLAB_CUSTOM_AVATAR: Lưu ảnh đại diện tùy chỉnh từ thiết bị
+  // ZOLAB_SYNCED_NAME: Đồng bộ tên hiển thị giữa Cài đặt và Header
+  const [syncedName, setSyncedName] = useState(() => {
+    try { return localStorage.getItem("zolab_display_name") || ""; } catch { return ""; }
+  });
+  useEffect(() => {
+    const onProfileUpdate = () => {
+      try {
+        setSyncedName(localStorage.getItem("zolab_display_name") || "");
+        setCustomAvatar(localStorage.getItem("zolab_custom_avatar") || "");
+      } catch {}
+    };
+    window.addEventListener("zolab-profile-updated", onProfileUpdate);
+    window.addEventListener("storage", onProfileUpdate);
+    return () => {
+      window.removeEventListener("zolab-profile-updated", onProfileUpdate);
+      window.removeEventListener("storage", onProfileUpdate);
+    };
+  }, []);
   const [customAvatar, setCustomAvatar] = useState(() => {
     try { return localStorage.getItem("zolab_custom_avatar") || ""; } catch { return ""; }
   });
@@ -269,7 +287,7 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
         ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
         const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
         setCustomAvatar(dataUrl);
-        try { localStorage.setItem("zolab_custom_avatar", dataUrl); } catch {}
+        try { localStorage.setItem("zolab_custom_avatar", dataUrl); window.dispatchEvent(new Event("zolab-profile-updated")); } catch {}
       };
       img.src = ev.target.result;
     };
@@ -418,13 +436,12 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
                 className="flex items-center gap-2.5 text-left hover:opacity-85 transition cursor-pointer"
               >
                 <div className="text-right">
-                  <p className="text-base font-bold text-slate-900 leading-tight">{user.displayName}</p>
+                  <p className="text-base font-bold text-slate-900 leading-tight">{syncedName || user.displayName}</p>
                   <p className="text-xs text-emerald-600 font-semibold flex items-center justify-end gap-1">
                     <CheckCircle2 size={10} /> Tài khoản & Cài đặt
                   </p>
                 </div>
-                <img title="Bấm để đổi ảnh đại diện" onClick={(e) => { e.stopPropagation(); avatarInputRef.current?.click(); }} style={{ cursor: "pointer" }} src={customAvatar || user.photoURL} alt="avatar" className="w-12 h-12 rounded-xl border border-emerald-300 object-cover" />
-                      <input ref={avatarInputRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarChange} />
+                <img src={customAvatar || user.photoURL} alt="avatar" className="w-12 h-12 rounded-xl border border-emerald-300 object-cover" />
               </button>
               <button
                 onClick={handleLogout}
@@ -7277,6 +7294,56 @@ function MobileSettingsWorkspace({ user, handleLogin, handleLogout }) {
   const [customName, setCustomName] = useState(
     () => localStorage.getItem("zolab_display_name") || user?.displayName || "Thành viên ZoLab"
   );
+  
+  // ZOLAB_SETTINGS_AVATAR: Đổi và đồng bộ ảnh đại diện trong trang Cài đặt
+  const [settingsAvatar, setSettingsAvatar] = useState(() => {
+    try { return localStorage.getItem("zolab_custom_avatar") || ""; } catch { return ""; }
+  });
+  const settingsAvatarInputRef = useRef(null);
+
+  useEffect(() => {
+    const syncAv = () => {
+      try { setSettingsAvatar(localStorage.getItem("zolab_custom_avatar") || ""); } catch {}
+    };
+    window.addEventListener("zolab-profile-updated", syncAv);
+    window.addEventListener("storage", syncAv);
+    return () => {
+      window.removeEventListener("zolab-profile-updated", syncAv);
+      window.removeEventListener("storage", syncAv);
+    };
+  }, []);
+
+  const handleSettingsAvatarChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      alert("Vui lòng chọn tệp hình ảnh (JPG, PNG, WebP...).");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 256;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+        setSettingsAvatar(dataUrl);
+        try { localStorage.setItem("zolab_custom_avatar", dataUrl); } catch {}
+        window.dispatchEvent(new Event("zolab-profile-updated"));
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  };
+
   const [editingName, setEditingName] = useState(false);
   const [uiTheme, setUiTheme] = useState(
     () => localStorage.getItem("zolab_ui_theme") || "light"
@@ -7350,7 +7417,7 @@ function MobileSettingsWorkspace({ user, handleLogin, handleLogout }) {
   const saveDisplayName = () => {
     const clean = customName.trim() || "Thành viên ZoLab";
     setCustomName(clean);
-    localStorage.setItem("zolab_display_name", clean);
+    localStorage.setItem("zolab_display_name", clean); window.dispatchEvent(new Event("zolab-profile-updated"));
     setEditingName(false);
     toast("Đã lưu tên hiển thị");
   };
@@ -7408,11 +7475,19 @@ function MobileSettingsWorkspace({ user, handleLogin, handleLogout }) {
       {/* Hồ sơ gọn */}
       <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 flex items-center gap-3.5 shadow-sm">
         <div
-          className="w-12 h-12 rounded-full flex items-center justify-center text-white font-bold text-lg shrink-0"
+          className="w-12 h-12 rounded-full flex items-center justify-center text-white font-bold text-lg shrink-0 overflow-hidden"
           style={{ backgroundColor: "var(--zolab-accent, #059669)" }}
         >
-          {(customName || "Z")[0].toUpperCase()}
+          {settingsAvatar ? <img src={settingsAvatar} alt="avatar" className="w-full h-full rounded-full object-cover" /> : (customName || "Z")[0].toUpperCase()}
         </div>
+            <input ref={settingsAvatarInputRef} type="file" accept="image/*" className="hidden" onChange={handleSettingsAvatarChange} />
+            <button
+              type="button"
+              onClick={() => settingsAvatarInputRef.current?.click()}
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition shrink-0"
+            >
+              Thay ảnh
+            </button>
         <div className="flex-1 min-w-0">
           {editingName ? (
             <div className="flex gap-2">

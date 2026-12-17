@@ -1,3 +1,136 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* === ZOLAB THEME & ACCENT PATCH === */
+:root {
+  --zolab-accent: #059669;
+}
+[data-accent="emerald"] { --zolab-accent: #059669; }
+[data-accent="teal"] { --zolab-accent: #0d9488; }
+[data-accent="blue"] { --zolab-accent: #2563eb; }
+[data-accent="indigo"] { --zolab-accent: #4f46e5; }
+[data-accent="violet"] { --zolab-accent: #7c3aed; }
+[data-accent="amber"] { --zolab-accent: #d97706; }
+[data-accent="orange"] { --zolab-accent: #ea580c; }
+[data-accent="rose"] { --zolab-accent: #e11d48; }
+
+html[data-theme="dim"],
+html[data-theme="dim"] body {
+  background-color: #0f172a !important;
+  color: #e2e8f0 !important;
+}
+html[data-theme="dim"] .bg-white,
+html[data-theme="dim"] .bg-slate-50 {
+  background-color: #1e293b !important;
+  color: #f1f5f9 !important;
+  border-color: #334155 !important;
+}
+html[data-theme="dim"] .text-slate-900,
+html[data-theme="dim"] .text-slate-800,
+html[data-theme="dim"] .text-slate-700 {
+  color: #f1f5f9 !important;
+}
+html[data-theme="dim"] .text-slate-600,
+html[data-theme="dim"] .text-slate-500 {
+  color: #94a3b8 !important;
+}
+html[data-theme="dim"] .border-slate-100,
+html[data-theme="dim"] .border-slate-200 {
+  border-color: #334155 !important;
+}
+
+html[data-theme="contrast"],
+html[data-theme="contrast"] body {
+  background-color: #022c22 !important;
+  color: #ecfdf5 !important;
+}
+html[data-theme="contrast"] .bg-white,
+html[data-theme="contrast"] .bg-slate-50 {
+  background-color: #064e3b !important;
+  color: #ecfdf5 !important;
+  border-color: #10b981 !important;
+}
+html[data-theme="contrast"] .text-slate-900,
+html[data-theme="contrast"] .text-slate-800,
+html[data-theme="contrast"] .text-slate-700 {
+  color: #ecfdf5 !important;
+}
+html[data-theme="contrast"] .text-slate-600,
+html[data-theme="contrast"] .text-slate-500 {
+  color: #a7f3d0 !important;
+}
+html[data-theme="contrast"] .border-slate-100,
+html[data-theme="contrast"] .border-slate-200 {
+  border-color: #10b981 !important;
+}
+
+
+/* === ZOLAB ACCENT OVERRIDE === */
+html[data-accent] .bg-emerald-600,
+html[data-accent] .bg-emerald-700,
+html[data-accent] .bg-teal-600 {
+  background-color: var(--zolab-accent) !important;
+}
+html[data-accent] .hover\:bg-emerald-700:hover,
+html[data-accent] .hover\:bg-emerald-600:hover {
+  filter: brightness(0.92);
+  background-color: var(--zolab-accent) !important;
+}
+html[data-accent] .text-emerald-600,
+html[data-accent] .text-emerald-700,
+html[data-accent] .text-teal-600 {
+  color: var(--zolab-accent) !important;
+}
+html[data-accent] .border-emerald-500,
+html[data-accent] .border-emerald-600,
+html[data-accent] .ring-emerald-500 {
+  border-color: var(--zolab-accent) !important;
+}
+html[data-accent] .bg-emerald-50 {
+  background-color: color-mix(in srgb, var(--zolab-accent) 12%, transparent) !important;
+}
+
+/* === ZOLAB UNIFIED MOBILE POLISH (FLAT & 1-HAND ERGONOMICS) === */
+@media (max-width: 640px) {
+  /* Giảm viền dày, đồng bộ bo góc phẳng hiện đại */
+  main [class*="rounded-xl"],
+  main [class*="rounded-2xl"],
+  main [class*="rounded-3xl"] {
+    border-radius: 16px !important;
+  }
+
+  /* Loại bỏ viền quá dày kiểu cũ, ưu tiên viền mảnh 1px */
+  main [class*="border-2"] {
+    border-width: 1px !important;
+  }
+
+  /* Tối ưu thao tác 1 tay: nút bấm & ô nhập tối thiểu 44px */
+  main button,
+  main select,
+  main input[type="text"],
+  main input[type="number"],
+  main input[type="date"],
+  main input[type="time"] {
+    min-height: 44px;
+  }
+
+  /* Tránh tự phóng to màn hình trên iOS Safari khi bấm vào ô nhập */
+  main input,
+  main select,
+  main textarea {
+    font-size: 16px !important;
+  }
+
+  /* Bảng dữ liệu & sơ đồ giếng cuộn ngang mượt */
+  main table {
+    display: block;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Chừa khoảng trống an toàn cho thanh điều hướng đáy */
+  main {
+    padding-bottom: 88px !important;
+  }
+}

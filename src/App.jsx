@@ -25,6 +25,109 @@ function getActiveAiConfig() {
 export default function App() {
   const [user, setUser] = useState(null);
   const [activeTab, setActiveTab] = useState('home');
+
+  // ZOLAB_SWIPE_BACK
+  useEffect(() => {
+    let startX = 0;
+    let startY = 0;
+    let active = false;
+    let indicator = null;
+
+    const removeIndicator = () => {
+      if (indicator && indicator.parentNode) {
+        indicator.parentNode.removeChild(indicator);
+      }
+      indicator = null;
+    };
+
+    const isRootTab = () =>
+      activeTab === "home" ||
+      activeTab === "all_tools" ||
+      activeTab === "settings";
+
+    const onTouchStart = (e) => {
+      if (isRootTab() || !e.touches || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      // Chỉ nhận vuốt khi bắt đầu sát mép trái <= 28px
+      if (t.clientX > 28) return;
+      const el = e.target;
+      if (el && el.closest && el.closest("input[type=range], canvas, [data-no-swipe]")) return;
+
+      startX = t.clientX;
+      startY = t.clientY;
+      active = true;
+
+      removeIndicator();
+      indicator = document.createElement("div");
+      indicator.style.cssText =
+        "position:fixed;left:0;top:" + (startY - 22) + "px;width:44px;height:44px;border-radius:9999px;" +
+        "display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:9999;" +
+        "background:rgba(15,23,42,0.12);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);" +
+        "color:var(--zolab-accent,#059669);font-size:22px;font-weight:700;" +
+        "transform:translateX(-48px);opacity:0;transition:transform 0.06s linear,opacity 0.1s ease,background 0.15s ease;";
+      indicator.textContent = "‹";
+      document.body.appendChild(indicator);
+    };
+
+    const onTouchMove = (e) => {
+      if (!active || !e.touches || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      const dx = t.clientX - startX;
+      const dy = Math.abs(t.clientY - startY);
+
+      if (dy > 45 && dx < 40) {
+        active = false;
+        removeIndicator();
+        return;
+      }
+      if (dx > 8 && indicator) {
+        const clamped = Math.min(dx, 92);
+        const ready = dx >= 70;
+        indicator.style.transform = "translateX(" + (clamped - 30) + "px)";
+        indicator.style.opacity = String(Math.min(dx / 55, 1));
+        indicator.style.background = ready ? "var(--zolab-accent,#059669)" : "rgba(15,23,42,0.12)";
+        indicator.style.color = ready ? "#ffffff" : "var(--zolab-accent,#059669)";
+      }
+    };
+
+    const onTouchEnd = (e) => {
+      if (!active) return;
+      const dx = e.changedTouches && e.changedTouches[0] ? e.changedTouches[0].clientX - startX : 0;
+      active = false;
+      removeIndicator();
+      if (dx >= 70) {
+        if (navigator.vibrate) navigator.vibrate(15);
+        setActiveTab("all_tools");
+      }
+    };
+
+    
+    // Ghi nhớ vị trí cuộn trước khi vào công cụ và khôi phục khi back về
+    const restoreScroll = () => {
+      const y = parseInt(sessionStorage.getItem("zolab_last_scroll_y") || "0", 10);
+      if (y > 0) requestAnimationFrame(() => window.scrollTo({ top: y, behavior: "instant" }));
+    };
+    window.addEventListener("popstate", restoreScroll);
+    const saveScroll = () => {
+      try { sessionStorage.setItem("zolab_last_scroll_y", String(window.scrollY || 0)); } catch (e) {}
+    };
+    window.addEventListener("scroll", saveScroll, { passive: true });
+
+    window.addEventListener("touchstart", onTouchStart, { passive: true });
+    window.addEventListener("touchmove", onTouchMove, { passive: true });
+    window.addEventListener("touchend", onTouchEnd, { passive: true });
+    window.addEventListener("touchcancel", () => { active = false; removeIndicator(); }, { passive: true });
+
+    return () => {
+      removeIndicator();
+      window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchmove", onTouchMove);
+      window.removeEventListener("touchend", onTouchEnd);
+      window.removeEventListener("popstate", restoreScroll);
+      window.removeEventListener("scroll", saveScroll);
+    };
+  }, [activeTab]);
+
   const [mobileSearch, setMobileSearch] = useState('');
 const [mobileToolFilter, setMobileToolFilter] = useState('all');
   const [heroSlide, setHeroSlide] = useState(0);
@@ -47,7 +150,6 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
     { key: 'mol', label: 'Sinh học phân tử', ids: ['nanodrop', 'qpcr', 'plate', 'curve', 'gel'] },
     { key: 'cell', label: 'Tế bào & Hình ảnh', ids: ['blood', 'culture', 'neubauer', 'colony', 'measurer'] },
     { key: 'chem', label: 'Pha chế & Tính toán', ids: ['buffer', 'molarity', 'dilution', 'converter', 'equation'] },
-    { key: 'library', label: 'Thư viện tra cứu', ids: ['amino', 'codon'] },
     { key: 'manage', label: 'Đếm, Hẹn giờ & Sổ tay', ids: ['counter', 'timer', 'calendar', 'protocols', 'notes'] },
   ];
 
@@ -106,8 +208,6 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
     { id: 'notes', name: 'Ghi chú thí nghiệm', desc: 'Sổ tay điện tử đồng bộ Cloud', detail: 'Ghi chép nhật ký thí nghiệm, thông số chạy máy và kết quả quan sát đồng bộ theo tài khoản Google.', icon: BookOpen, color: 'bg-rose-50 text-rose-600 border-rose-200' },
 { id: 'converter', name: 'Đổi đơn vị & Ly tâm', desc: 'Quy đổi µL, mM, °C và rpm ↔ RCF (×g)', detail: 'Chuyển đổi nhanh các đơn vị nồng độ, thể tích, khối lượng và quy đổi tốc độ máy ly tâm rpm sang RCF.', icon: ArrowLeftRight, color: 'bg-amber-50 text-amber-700 border-amber-200' },
     { id: 'equation', name: 'Công thức & Máy tính', desc: 'Máy tính khoa học & lưu công thức riêng', detail: 'Tạo công thức thí nghiệm tùy biến với nhiều biến số và máy tính biểu thức khoa học trực tiếp.', icon: Calculator, color: 'bg-slate-100 text-slate-700 border-slate-300' },
-    { id: 'amino', name: 'Thư viện Axit Amin', desc: 'Tra 20 axit amin, pI & tính MW chuỗi', detail: 'Tra cứu ký hiệu 1-3 chữ, pI, phân cực và tính khối lượng phân tử chuỗi peptide tức thì.', icon: Dna, color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-    { id: 'codon', name: 'Bảng mã Codon', desc: 'Bảng mã di truyền & dịch mã DNA/RNA', detail: 'Tra cứu 64 bộ ba codon và dịch mã trình tự DNA/mRNA 5′→3′ sang chuỗi axit amin theo 3 khung đọc.', icon: Grid, color: 'bg-purple-50 text-purple-700 border-purple-200' },
   ];
 
   const toolItemsOnly = tools.filter(t => t.id !== 'home');
@@ -602,10 +702,7 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
         {activeTab === 'notes' && <LabNotesWorkspace user={user} />}
 	{activeTab === 'converter' && <UnitConverterWorkspace />}
      {activeTab === 'equation' && <CustomEquationWorkspace />}
-     {activeTab === 'amino' && <AminoAcidWorkspace />}
-     {activeTab === 'codon' && <CodonTableWorkspace />}
-
-        {/* TRANG TAB KHO CÔNG CỤ ĐỘC LẬP */}
+{/* TRANG TAB KHO CÔNG CỤ ĐỘC LẬP */}
         {activeTab === 'all_tools' && (
           <div className="space-y-4 mt-2 pb-12">
             <div>
@@ -638,7 +735,6 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
                 { id: 'all', label: `Tất cả (${toolItemsOnly.length})` },
                 { id: 'bio', label: 'SH Phân tử & Tế bào' },
                 { id: 'chem', label: 'Hóa chất & Tính toán' },
-                { id: 'lib', label: 'Thư viện' },
                 { id: 'ops', label: 'Đếm, Giờ & Sổ tay' },
               ].map(tab => (
                 <button
@@ -661,7 +757,6 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
                 { cat: 'bio', title: 'Sinh học phân tử', ids: ['nanodrop', 'qpcr', 'plate', 'curve', 'gel'] },
                 { cat: 'bio', title: 'Tế bào & Phân tích hình ảnh', ids: ['blood', 'culture', 'neubauer', 'colony', 'measurer'] },
                 { cat: 'chem', title: 'Pha chế dung dịch & Tính toán', ids: ['buffer', 'molarity', 'dilution', 'converter', 'equation'] },
-                { cat: 'lib', title: 'Thư viện tra cứu sinh học', ids: ['amino', 'codon'] },
                 { cat: 'ops', title: 'Bộ đếm, Đồng hồ & Quản lý Lab', ids: ['counter', 'timer', 'calendar', 'protocols', 'notes'] },
               ]
                 .filter(sec => mobileToolFilter === 'all' || sec.cat === mobileToolFilter)
@@ -1028,892 +1123,193 @@ function QpcrTool() {
 
 /* ==================== TRẠM SƠ ĐỒ KHAY GIẾNG & TRỢ LÝ PIPET (PLATE STUDIO) ==================== */
 function PlateLabellingWorkspace({ user }) {
-  const plateConfigs = {
-    96: { label: '96 giếng (8×12)', rows: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'], cols: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] },
-    24: { label: '24 giếng (4×6)', rows: ['A', 'B', 'C', 'D'], cols: [1, 2, 3, 4, 5, 6] },
-    12: { label: '12 giếng (3×4)', rows: ['A', 'B', 'C'], cols: [1, 2, 3, 4] },
-    6:  { label: '6 giếng (2×3)', rows: ['A', 'B'], cols: [1, 2, 3] },
+  const formats = {
+    6: { label: "6 giếng", rows: ["A", "B"], cols: [1, 2, 3] },
+    24: { label: "24 giếng", rows: ["A", "B", "C", "D"], cols: [1, 2, 3, 4, 5, 6] },
+    96: { label: "96 giếng", rows: ["A", "B", "C", "D", "E", "F", "G", "H"], cols: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] },
   };
-
-  const colorPalette = [
-    { id: 'emerald', name: 'Xanh ngọc', bg: 'bg-emerald-500 text-white border-emerald-600', soft: 'bg-emerald-100 text-emerald-950 border-emerald-300', dot: 'bg-emerald-500' },
-    { id: 'teal',    name: 'Xanh cổ vịt', bg: 'bg-teal-600 text-white border-teal-700', soft: 'bg-teal-100 text-teal-950 border-teal-300', dot: 'bg-teal-600' },
-    { id: 'sky',     name: 'Xanh dương', bg: 'bg-sky-500 text-white border-sky-600', soft: 'bg-sky-100 text-sky-950 border-sky-300', dot: 'bg-sky-500' },
-    { id: 'amber',   name: 'Hổ phách', bg: 'bg-amber-500 text-white border-amber-600', soft: 'bg-amber-100 text-amber-950 border-amber-300', dot: 'bg-amber-500' },
-    { id: 'rose',    name: 'Hồng đỏ', bg: 'bg-rose-500 text-white border-rose-600', soft: 'bg-rose-100 text-rose-950 border-rose-300', dot: 'bg-rose-500' },
-    { id: 'indigo',  name: 'Tím than', bg: 'bg-indigo-500 text-white border-indigo-600', soft: 'bg-indigo-100 text-indigo-950 border-indigo-300', dot: 'bg-indigo-500' },
+  const colors = [
+    { id: "sample", label: "Mẫu", bg: "#059669" },
+    { id: "ctrl", label: "Đối chứng", bg: "#2563eb" },
+    { id: "std", label: "Chuẩn", bg: "#d97706" },
+    { id: "blank", label: "Trắng", bg: "#64748b" },
+    { id: "neg", label: "Âm tính", bg: "#e11d48" },
   ];
 
-  const [plateTitle, setPlateTitle] = useState('Sơ đồ khay thí nghiệm #01');
-  const [plateType, setPlateType] = useState(96); // 96 | 24 | 12 | 6
-  const [displayMode, setDisplayMode] = useState('wells'); // 'wells' | 'table'
-  const [multiSelect, setMultiSelect] = useState(false);
-
-  // Dữ liệu từng giếng: { [wellId]: { title, sub, colorId, components: [{ name, volUl }] } }
-  const [wells, setWells] = useState({});
-  const [selectedIds, setSelectedIds] = useState(['A1']);
-  const [clipboardWell, setClipboardWell] = useState(null);
-
-  // Form chỉnh sửa cho giếng / nhóm giếng đang chọn
-  const [editTitle, setEditTitle] = useState('Mẫu 1');
-  const [editSub, setEditSub] = useState('100 ng/µL');
-  const [editColorId, setEditColorId] = useState('emerald');
-  const [newCompName, setNewCompName] = useState('');
-  const [newCompVol, setNewCompVol] = useState('10');
-
-  // Chế độ Hút Pipet từng giếng (Pipette Mode)
-  const [pipetteMode, setPipetteMode] = useState(false);
-  const [pipetteOrder, setPipetteOrder] = useState('row'); // 'row' | 'col'
-  const [pipettedSet, setPipettedSet] = useState({});
-  const [pipetteCursor, setPipetteCursor] = useState(0);
-
-  // Nhập sơ đồ bằng AI & Lưu Cloud
-  const [showAiBox, setShowAiBox] = useState(false);
-  const [aiPromptText, setAiPromptText] = useState('');
-  const [isGeneratingAi, setIsGeneratingAi] = useState(false);
-  const [savedLayouts, setSavedLayouts] = useState([]);
+  const [size, setSize] = useState(24);
+  const [selectedWell, setSelectedWell] = useState("A1");
+  const [wells, setWells] = useState(() => {
+    try { return JSON.parse(localStorage.getItem("zolab_plate_wells") || "{}"); }
+    catch (e) { return {}; }
+  });
+  const [labelInput, setLabelInput] = useState("");
+  const [activeColor, setActiveColor] = useState("#059669");
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    if (!user) { setSavedLayouts([]); return; }
-    const q = query(collection(db, 'plate_layouts'), where('uid', '==', user.uid));
-    return onSnapshot(q, snap => {
-      setSavedLayouts(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-    });
-  }, [user]);
+    try { localStorage.setItem("zolab_plate_wells", JSON.stringify(wells)); } catch (e) {}
+  }, [wells]);
 
-  const currentCfg = plateConfigs[plateType] || plateConfigs[96];
+  const fmt = formats[size];
 
-  // Danh sách thứ tự các giếng theo hàng hoặc theo cột
-  const orderedWellIds = [];
-  if (pipetteOrder === 'row') {
-    currentCfg.rows.forEach(r => currentCfg.cols.forEach(c => orderedWellIds.push(`${r}${c}`)));
-  } else {
-    currentCfg.cols.forEach(c => currentCfg.rows.forEach(r => orderedWellIds.push(`${r}${c}`)));
-  }
-
-  // Đồng bộ khung chỉnh sửa khi chọn 1 giếng có sẵn dữ liệu
-  const selectWells = (ids) => {
-    setSelectedIds(ids);
-    if (ids.length === 1 && wells[ids[0]]) {
-      const w = wells[ids[0]];
-      setEditTitle(w.title || '');
-      setEditSub(w.sub || '');
-      setEditColorId(w.colorId || 'emerald');
-    }
+  const selectWell = (key) => {
+    setSelectedWell(key);
+    const cur = wells[key];
+    setLabelInput(cur?.label || "");
+    if (cur?.color) setActiveColor(cur.color);
   };
 
-  const handleWellClick = (wellId) => {
-    if (multiSelect) {
-      if (selectedIds.includes(wellId)) {
-        const next = selectedIds.filter(id => id !== wellId);
-        selectWells(next.length ? next : [wellId]);
-      } else {
-        selectWells([...selectedIds, wellId]);
-      }
-    } else {
-      selectWells([wellId]);
-    }
+  const applyToWell = () => {
+    if (!selectedWell) return;
+    setWells((prev) => ({
+      ...prev,
+      [selectedWell]: { label: labelInput.trim() || selectedWell, color: activeColor },
+    }));
   };
 
-  const selectEntireRow = (r) => {
-    const rowIds = currentCfg.cols.map(c => `${r}${c}`);
-    setMultiSelect(true);
-    selectWells(rowIds);
-  };
-
-  const selectEntireCol = (c) => {
-    const colIds = currentCfg.rows.map(r => `${r}${c}`);
-    setMultiSelect(true);
-    selectWells(colIds);
-  };
-
-  // Áp dụng thông tin đang nhập cho toàn bộ giếng đang chọn
-  const applyToSelected = () => {
-    if (selectedIds.length === 0) return;
-    setWells(prev => {
+  const clearWell = () => {
+    setWells((prev) => {
       const next = { ...prev };
-      selectedIds.forEach(id => {
-        const existingComps = next[id]?.components || [];
-        next[id] = {
-          title: editTitle.trim() || id,
-          sub: editSub.trim(),
-          colorId: editColorId,
-          components: existingComps
-        };
-      });
+      delete next[selectedWell];
       return next;
     });
+    setLabelInput("");
   };
 
-  const clearSelectedWells = () => {
-    setWells(prev => {
-      const next = { ...prev };
-      selectedIds.forEach(id => delete next[id]);
-      return next;
+  const clearAll = () => {
+    if (Object.keys(wells).length === 0) return;
+    setWells({});
+    setLabelInput("");
+  };
+
+  const exportCsv = () => {
+    const lines = ["Vị trí,Nhãn mẫu"];
+    fmt.rows.forEach((r) => {
+      fmt.cols.forEach((c) => {
+        const k = r + c;
+        if (wells[k]?.label) lines.push(k + "," + wells[k].label);
+      });
     });
+    navigator.clipboard?.writeText(lines.join("\n")).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1600);
   };
-
-  const copySelectedWell = () => {
-    if (selectedIds.length === 0) return;
-    const first = wells[selectedIds[0]];
-    if (first) setClipboardWell(JSON.parse(JSON.stringify(first)));
-  };
-
-  const pasteToSelectedWells = () => {
-    if (!clipboardWell || selectedIds.length === 0) return;
-    setWells(prev => {
-      const next = { ...prev };
-      selectedIds.forEach(id => {
-        next[id] = JSON.parse(JSON.stringify(clipboardWell));
-      });
-      return next;
-    });
-  };
-
-  const addComponentToSelected = (e) => {
-    e.preventDefault();
-    if (!newCompName.trim() || selectedIds.length === 0) return;
-    const vol = parseFloat(newCompVol) || 0;
-    setWells(prev => {
-      const next = { ...prev };
-      selectedIds.forEach(id => {
-        const cur = next[id] || { title: editTitle || id, sub: editSub, colorId: editColorId, components: [] };
-        next[id] = {
-          ...cur,
-          components: [...(cur.components || []), { name: newCompName.trim(), volUl: vol }]
-        };
-      });
-      return next;
-    });
-    setNewCompName('');
-  };
-
-  const removeComponentFromSelected = (compIdx) => {
-    setWells(prev => {
-      const next = { ...prev };
-      selectedIds.forEach(id => {
-        if (!next[id]) return;
-        next[id] = {
-          ...next[id],
-          components: (next[id].components || []).filter((_, i) => i !== compIdx)
-        };
-      });
-      return next;
-    });
-  };
-
-  // Nạp mẫu bố trí chuẩn
-  const loadDemoLayout = (preset) => {
-    setPipettedSet({});
-    setPipetteCursor(0);
-    if (preset === 'dose24') {
-      setPlateType(24);
-      setPlateTitle('Sàng lọc liều đáp ứng (Dose-Response 24 giếng)');
-      const concs = ['0.1% DMSO', '1 µM', '3 µM', '10 µM', '30 µM', '100 µM'];
-      const next = {};
-      ['A', 'B'].forEach(r => {
-        concs.forEach((c, idx) => {
-          next[`${r}${idx + 1}`] = {
-            title: idx === 0 ? 'Đối chứng' : 'Thuốc X',
-            sub: c,
-            colorId: 'indigo',
-            components: [{ name: 'Môi trường tế bào', volUl: 180 }, { name: idx === 0 ? 'DMSO' : 'Dung dịch Thuốc X', volUl: 20 }]
-          };
-        });
-      });
-      ['C', 'D'].forEach(r => {
-        concs.forEach((c, idx) => {
-          next[`${r}${idx + 1}`] = {
-            title: idx === 0 ? 'Đối chứng' : 'Thuốc Y',
-            sub: c,
-            colorId: 'emerald',
-            components: [{ name: 'Môi trường tế bào', volUl: 180 }, { name: idx === 0 ? 'DMSO' : 'Dung dịch Thuốc Y', volUl: 20 }]
-          };
-        });
-      });
-      setWells(next);
-      selectWells(['A1']);
-    } else {
-      setPlateType(96);
-      setPlateTitle('Sơ đồ chạy Real-time PCR (96 giếng)');
-      const next = {};
-      // Cột 1-2: Thang chuẩn STD1 -> STD4 (lặp 2 lần)
-      ['10^6', '10^5', '10^4', '10^3'].forEach((val, rIdx) => {
-        const r = ['A', 'B', 'C', 'D'][rIdx];
-        [1, 2].forEach(c => {
-          next[`${r}${c}`] = {
-            title: `STD ${rIdx + 1}`,
-            sub: `${val} copies`,
-            colorId: 'amber',
-            components: [{ name: '2X Master Mix', volUl: 10 }, { name: 'Primer F+R', volUl: 1.6 }, { name: 'Chuẩn Plasmid', volUl: 2 }]
-          };
-        });
-      });
-      // Cột 3-5: Mẫu thí nghiệm M1 -> M4 (lặp 3 lần)
-      ['A', 'B', 'C', 'D'].forEach((r, rIdx) => {
-        [3, 4, 5].forEach(c => {
-          next[`${r}${c}`] = {
-            title: `Mẫu ${rIdx + 1}`,
-            sub: 'cDNA 50ng',
-            colorId: 'emerald',
-            components: [{ name: '2X Master Mix', volUl: 10 }, { name: 'Primer F+R', volUl: 1.6 }, { name: 'Mẫu cDNA', volUl: 2 }]
-          };
-        });
-      });
-      // Giếng E1-E2: Đối chứng dương (+), F1-F2: NTC
-      [1, 2].forEach(c => {
-        next[`E${c}`] = { title: 'ĐC (+)', sub: 'Pos Ctrl', colorId: 'sky', components: [{ name: '2X Master Mix', volUl: 10 }, { name: 'ĐC Dương', volUl: 2 }] };
-        next[`F${c}`] = { title: 'NTC', sub: 'H₂O', colorId: 'rose', components: [{ name: '2X Master Mix', volUl: 10 }, { name: 'Nuclease-free H₂O', volUl: 2 }] };
-      });
-      setWells(next);
-      selectWells(['A1']);
-    }
-  };
-
-  // Bắt phím tắt trong Chế độ Hút Pipet (Space = đã hút, Mũi tên = di chuyển, Backspace = hoàn tác)
-  useEffect(() => {
-    if (!pipetteMode) return;
-    const handleKey = (e) => {
-      if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
-      if (e.code === 'Space') {
-        e.preventDefault();
-        const curId = orderedWellIds[pipetteCursor];
-        if (curId) {
-          setPipettedSet(prev => ({ ...prev, [curId]: true }));
-          setPipetteCursor(prev => Math.min(orderedWellIds.length - 1, prev + 1));
-        }
-      } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
-        e.preventDefault();
-        setPipetteCursor(prev => Math.min(orderedWellIds.length - 1, prev + 1));
-      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        setPipetteCursor(prev => Math.max(0, prev - 1));
-      } else if (e.key === 'Backspace') {
-        e.preventDefault();
-        const prevIdx = Math.max(0, pipetteCursor - 1);
-        const prevId = orderedWellIds[prevIdx];
-        setPipettedSet(prev => {
-          const next = { ...prev };
-          delete next[prevId];
-          return next;
-        });
-        setPipetteCursor(prevIdx);
-      }
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  });
-
-  // Tổng hợp hóa chất cần dùng trên toàn khay (Component Summary)
-  const componentTotals = {};
-  Object.values(wells).forEach(w => {
-    (w.components || []).forEach(c => {
-      if (!c.name) return;
-      componentTotals[c.name] = (componentTotals[c.name] || 0) + (parseFloat(c.volUl) || 0);
-    });
-  });
-
-  // Tạo sơ đồ khay tự động bằng AI
-  const generatePlateWithAi = async () => {
-    if (!aiPromptText.trim()) return;
-    const activeKey = (import.meta.env.VITE_GEMINI_API_KEY || localStorage.getItem('zolab_gemini_key') || '').trim();
-    if (!activeKey) return alert('Vui lòng cài đặt Gemini API Key ở mục Đếm khuẩn lạc hoặc biến môi trường trước.');
-
-    setIsGeneratingAi(true);
-    try {
-      const prompt = `Tạo sơ đồ khay ${plateType} giếng từ mô tả thí nghiệm sau:
-"${aiPromptText}"
-Trả về DUY NHẤT JSON hợp lệ (không markdown) dạng:
-{
-  "title": "Tên sơ đồ",
-  "wells": {
-    "A1": {"title": "Tên ngắn", "sub": "Nồng độ/Ghi chú", "colorId": "emerald hoặc sky hoặc rose hoặc amber hoặc indigo"}
-  }
-}`;
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${getActiveAiConfig().model}:generateContent?key=${activeKey}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { temperature: 0.2 }
-          })
-        }
-      );
-      const data = await res.json();
-      if (data.error) throw new Error(data.error.message);
-      const raw = data.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-      const parsed = JSON.parse(raw.replace(/```json|```/g, '').trim());
-      if (parsed.title) setPlateTitle(parsed.title);
-      if (parsed.wells && typeof parsed.wells === 'object') {
-        const formatted = {};
-        Object.entries(parsed.wells).forEach(([k, v]) => {
-          formatted[k] = {
-            title: v.title || k,
-            sub: v.sub || '',
-            colorId: v.colorId || 'emerald',
-            components: []
-          };
-        });
-        setWells(formatted);
-      }
-      setShowAiBox(false);
-      setAiPromptText('');
-    } catch (err) {
-      alert('Lỗi tạo sơ đồ bằng AI: ' + err.message);
-    } finally {
-      setIsGeneratingAi(false);
-    }
-  };
-
-  const exportPlateCsv = () => {
-    const header = 'Vi tri gieng,Ten mau,Nong do / Mo ta,Thanh phan hoa chat\n';
-    const rows = orderedWellIds
-      .filter(id => wells[id])
-      .map(id => {
-        const w = wells[id];
-        const comps = (w.components || []).map(c => `${c.name} (${c.volUl} uL)`).join(' + ');
-        return `"${id}","${w.title}","${w.sub || ''}","${comps}"`;
-      })
-      .join('\n');
-    const blob = new Blob(['\uFEFF' + header + rows], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${plateTitle.replace(/\s+/g, '_')}.csv`;
-    a.click();
-  };
-
-  const saveLayoutToCloud = async () => {
-    if (!user) return alert('Hãy đăng nhập Google ở thanh bên trái để lưu sơ đồ khay lên Cloud!');
-    await addDoc(collection(db, 'plate_layouts'), {
-      uid: user.uid,
-      title: plateTitle,
-      plateType,
-      markedCount: Object.keys(wells).length,
-      wellsJson: JSON.stringify(wells),
-      createdAt: serverTimestamp()
-    });
-    alert(`Đã lưu sơ đồ "${plateTitle}" lên Cloud!`);
-  };
-
-  const loadCloudLayout = (item) => {
-    try {
-      setPlateTitle(item.title);
-      setPlateType(item.plateType || 96);
-      setWells(JSON.parse(item.wellsJson || '{}'));
-      setPipettedSet({});
-      setPipetteCursor(0);
-    } catch (e) {}
-  };
-
-  const getColorObj = (cId) => colorPalette.find(c => c.id === cId) || colorPalette[0];
-  const primarySelectedWell = selectedIds.length > 0 ? wells[selectedIds[0]] : null;
-  const activePipetteWellId = orderedWellIds[pipetteCursor] || 'A1';
-  const activePipetteData = wells[activePipetteWellId];
-  const pipettedCount = Object.keys(pipettedSet).length;
 
   return (
-    <div className="space-y-5 max-w-5xl">
-      {/* Thanh tiêu đề & Mẫu nạp nhanh */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <LayoutGrid className="text-emerald-600" /> Trạm thiết kế Sơ đồ khay & Trợ lý Pipet
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">Bố trí khay 6/12/24/96 giếng, tính tổng lượng hóa chất và chạy chế độ hút pipet từng giếng.</p>
+    <div className="max-w-xl mx-auto px-3 sm:px-4 py-4 space-y-4">
+      <div className="flex items-center gap-2">
+        <div className="flex flex-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700">
+          {[6, 24, 96].map((n) => {
+            const active = size === n;
+            return (
+              <button
+                key={n}
+                type="button"
+                onClick={() => setSize(n)}
+                className={"flex-1 py-2 rounded-xl text-xs font-semibold transition " + (active ? "text-white shadow-sm" : "text-slate-600 dark:text-slate-300")}
+                style={active ? { backgroundColor: "var(--zolab-accent, #059669)" } : undefined}
+              >
+                {formats[n].label}
+              </button>
+            );
+          })}
         </div>
+        <button
+          type="button"
+          onClick={exportCsv}
+          className="px-3 py-2.5 rounded-2xl text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 shrink-0"
+        >
+          {copied ? "✓ Đã chép" : "Chép CSV"}
+        </button>
+      </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <button
-            onClick={() => setShowAiBox(!showAiBox)}
-            className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm transition"
-          >
-            ✨ Bố trí khay bằng AI
-          </button>
-          <button
-            onClick={() => loadDemoLayout('qpcr96')}
-            className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 font-bold"
-          >
-            Mẫu qPCR (96)
-          </button>
-          <button
-            onClick={() => loadDemoLayout('dose24')}
-            className="px-3 py-1.5 rounded-xl bg-teal-50 text-teal-700 border border-teal-200 hover:bg-teal-100 font-bold"
-          >
-            Mẫu thử thuốc (24)
-          </button>
+      {/* Lưới khay giếng cuộn ngang mượt */}
+      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3 shadow-sm overflow-x-auto">
+        <div className="inline-block min-w-full">
+          <div className="flex items-center gap-1 mb-1 pl-6">
+            {fmt.cols.map((c) => (
+              <div key={c} className={"text-center text-[10px] font-bold text-slate-400 shrink-0 " + (size === 96 ? "w-7" : "w-11")}>
+                {c}
+              </div>
+            ))}
+          </div>
+          {fmt.rows.map((r) => (
+            <div key={r} className="flex items-center gap-1 mb-1">
+              <div className="w-5 text-center text-[10px] font-bold text-slate-400 shrink-0">{r}</div>
+              {fmt.cols.map((c) => {
+                const k = r + c;
+                const w = wells[k];
+                const isSel = selectedWell === k;
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => selectWell(k)}
+                    className={
+                      "rounded-full border flex items-center justify-center text-[9px] font-bold shrink-0 transition " +
+                      (size === 96 ? "w-7 h-7" : "w-11 h-11") + " " +
+                      (isSel ? "ring-2 ring-slate-900 dark:ring-white ring-offset-1" : "")
+                    }
+                    style={{
+                      backgroundColor: w ? w.color : "transparent",
+                      borderColor: w ? "transparent" : "#cbd5e1",
+                      color: w ? "#fff" : "#64748b",
+                    }}
+                    title={k + (w ? ": " + w.label : "")}
+                  >
+                    {w ? (w.label || k).slice(0, size === 96 ? 2 : 4) : k}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </div>
       </div>
 
-      {/* Hộp tạo sơ đồ bằng AI */}
-      {showAiBox && (
-        <div className="bg-white p-5 rounded-2xl border-2 border-emerald-200 shadow-sm space-y-3">
-          <div className="flex justify-between items-center">
-            <span className="text-xs font-bold text-emerald-900">Mô tả cách bố trí các mẫu và đối chứng trên khay {plateType} giếng:</span>
-            <button onClick={() => setShowAiBox(false)} className="text-xs text-slate-400">Đóng</button>
-          </div>
-          <textarea
-            rows="2"
-            value={aiPromptText}
-            onChange={e => setAiPromptText(e.target.value)}
-            placeholder="Ví dụ: A1-A3 là đối chứng dương, B1-B3 là NTC, hàng C và D là mẫu chiết xuất nồng độ 500 ppm và 1000 ppm..."
-            className="w-full p-2.5 border rounded-xl text-xs"
+      {/* Trình gán nhãn cho giếng đang chọn */}
+      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 space-y-3 shadow-sm">
+        <div className="flex items-center justify-between">
+          <div className="text-sm font-bold text-slate-900 dark:text-white">Giếng {selectedWell}</div>
+          <button type="button" onClick={clearAll} className="text-xs font-semibold text-rose-500">Xóa toàn khay</button>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {colors.map((cl) => (
+            <button
+              key={cl.id}
+              type="button"
+              onClick={() => setActiveColor(cl.bg)}
+              className={"px-3 py-1.5 rounded-full text-xs font-semibold text-white transition " + (activeColor === cl.bg ? "ring-2 ring-offset-1 ring-slate-400" : "opacity-75")}
+              style={{ backgroundColor: cl.bg }}
+            >
+              {cl.label}
+            </button>
+          ))}
+        </div>
+        <div className="flex gap-2">
+          <input
+            type="text"
+            value={labelInput}
+            onChange={(e) => setLabelInput(e.target.value)}
+            placeholder="Nhập nhãn mẫu (vd: S1, NC, PC...)"
+            className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white"
           />
           <button
-            onClick={generatePlateWithAi}
-            disabled={isGeneratingAi}
-            className="px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold"
+            type="button"
+            onClick={applyToWell}
+            className="px-4 py-2.5 rounded-xl text-sm font-semibold text-white shrink-0"
+            style={{ backgroundColor: "var(--zolab-accent, #059669)" }}
           >
-            {isGeneratingAi ? 'AI đang xếp giếng...' : 'Tự động điền sơ đồ khay'}
+            Gán
+          </button>
+          <button
+            type="button"
+            onClick={clearWell}
+            className="px-3 py-2.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0"
+          >
+            Xóa
           </button>
         </div>
-      )}
-
-      {/* CHẾ ĐỘ HÚT PIPET TỪNG GIẾNG (GUIDED PIPETTE MODE) */}
-      {pipetteMode ? (
-        <div className="bg-white p-6 rounded-2xl border-2 border-emerald-500 shadow-sm space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
-            <div className="flex items-center gap-3">
-              <span className="px-3 py-1 rounded-xl bg-emerald-100 text-emerald-900 text-xs font-extrabold">
-                Đã hút: {pipettedCount} / {orderedWellIds.length} giếng
-              </span>
-              <div className="flex bg-slate-100 p-0.5 rounded-lg text-xs font-bold">
-                <button
-                  onClick={() => { setPipetteOrder('row'); setPipetteCursor(0); }}
-                  className={`px-2.5 py-1 rounded-md ${pipetteOrder === 'row' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}
-                >
-                  Theo hàng (A1 → A12)
-                </button>
-                <button
-                  onClick={() => { setPipetteOrder('col'); setPipetteCursor(0); }}
-                  className={`px-2.5 py-1 rounded-md ${pipetteOrder === 'col' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}
-                >
-                  Theo cột (A1 → H1)
-                </button>
-              </div>
-            </div>
-
-            <button
-              onClick={() => setPipetteMode(false)}
-              className="px-4 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold"
-            >
-              ✕ Thoát chế độ Pipet
-            </button>
-          </div>
-
-          {/* Lưới khay hiển thị giếng đang hút */}
-          <div className="overflow-x-auto">
-            <table className="mx-auto border-collapse">
-              <thead>
-                <tr>
-                  <th className="w-6"></th>
-                  {currentCfg.cols.map(c => (
-                    <th key={c} className="text-[11px] font-bold text-slate-400 pb-1 text-center w-10">{c}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {currentCfg.rows.map(r => (
-                  <tr key={r}>
-                    <td className="text-[11px] font-bold text-slate-400 pr-2 text-center">{r}</td>
-                    {currentCfg.cols.map(c => {
-                      const id = `${r}${c}`;
-                      const w = wells[id];
-                      const isCurrent = id === activePipetteWellId;
-                      const isDone = !!pipettedSet[id];
-                      const colObj = w ? getColorObj(w.colorId) : null;
-                      return (
-                        <td key={id} className="p-0.5">
-                          <button
-                            onClick={() => setPipetteCursor(orderedWellIds.indexOf(id))}
-                            className={`w-9 h-9 rounded-full border-2 text-[10px] font-bold flex items-center justify-center transition ${
-                              isCurrent
-                                ? 'ring-4 ring-emerald-400 border-slate-950 scale-110 z-10 ' + (colObj ? colObj.bg : 'bg-slate-800 text-white')
-                                : isDone
-                                ? 'bg-slate-200 border-slate-300 text-slate-500'
-                                : colObj
-                                ? colObj.soft
-                                : 'bg-slate-50 border-slate-200 text-slate-300'
-                            }`}
-                          >
-                            {isDone ? '✓' : id}
-                          </button>
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Thẻ chỉ dẫn giếng hiện tại */}
-          <div className="max-w-xl mx-auto p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <span className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white font-mono text-lg font-extrabold">
-                  {activePipetteWellId}
-                </span>
-                <div>
-                  <h4 className="font-bold text-base text-slate-900">
-                    {activePipetteData ? activePipetteData.title : 'Giếng trống (Không nạp mẫu)'}
-                  </h4>
-                  <p className="text-xs text-slate-500">{activePipetteData?.sub || 'Bấm Space để bỏ qua sang giếng tiếp theo'}</p>
-                </div>
-              </div>
-
-              {activePipetteData?.components?.length > 0 && (
-                <div className="text-right text-xs">
-                  {activePipetteData.components.map((c, i) => (
-                    <div key={i} className="font-semibold text-emerald-800">
-                      {c.name}: <strong>{c.volUl} µL</strong>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="flex items-center justify-center gap-3">
-              <button
-                onClick={() => setPipetteCursor(Math.max(0, pipetteCursor - 1))}
-                className="px-4 py-2.5 rounded-xl border bg-white hover:bg-slate-100 text-xs font-bold"
-              >
-                ← Lùi
-              </button>
-              <button
-                onClick={() => {
-                  setPipettedSet(prev => ({ ...prev, [activePipetteWellId]: true }));
-                  setPipetteCursor(Math.min(orderedWellIds.length - 1, pipetteCursor + 1));
-                }}
-                className="flex-1 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold shadow-sm"
-              >
-                ✓ Đã hút xong giếng {activePipetteWellId} (Phím Space)
-              </button>
-              <button
-                onClick={() => setPipetteCursor(Math.min(orderedWellIds.length - 1, pipetteCursor + 1))}
-                className="px-4 py-2.5 rounded-xl border bg-white hover:bg-slate-100 text-xs font-bold"
-              >
-                Tiếp →
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : (
-        /* CHẾ ĐỘ THIẾT KẾ SƠ ĐỒ KHAY (2 CỘT) */
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* Cột trái (8/12): Khay giếng tương tác */}
-          <div className="lg:col-span-8 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-            {/* Thanh điều khiển khay */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 text-xs">
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  value={plateTitle}
-                  onChange={e => setPlateTitle(e.target.value)}
-                  className="font-bold text-sm text-slate-900 outline-none border-b border-transparent focus:border-emerald-500"
-                />
-                <select
-                  value={plateType}
-                  onChange={e => { setPlateType(Number(e.target.value)); setSelectedIds(['A1']); }}
-                  className="p-1.5 border rounded-xl bg-slate-50 font-bold text-slate-700"
-                >
-                  {Object.entries(plateConfigs).map(([k, cfg]) => (
-                    <option key={k} value={k}>{cfg.label}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                <div className="flex bg-slate-100 p-0.5 rounded-lg font-bold">
-                  <button
-                    onClick={() => setDisplayMode('wells')}
-                    className={`px-2.5 py-1 rounded ${displayMode === 'wells' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}
-                  >
-                    Giếng tròn
-                  </button>
-                  <button
-                    onClick={() => setDisplayMode('table')}
-                    className={`px-2.5 py-1 rounded ${displayMode === 'table' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}
-                  >
-                    Bảng chữ
-                  </button>
-                </div>
-
-                <button
-                  onClick={() => setMultiSelect(!multiSelect)}
-                  className={`px-2.5 py-1.5 rounded-xl font-bold border transition ${
-                    multiSelect ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-50 text-slate-700 border-slate-200'
-                  }`}
-                >
-                  {multiSelect ? '✓ Đang chọn nhiều' : 'Chọn nhiều giếng'}
-                </button>
-
-                <button
-                  onClick={() => { setPipetteMode(true); setPipetteCursor(0); }}
-                  className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold"
-                >
-                  ▶ Chế độ Hút Pipet
-                </button>
-              </div>
-            </div>
-
-            <p className="text-[11px] text-slate-400">
-              *Mẹo: Bấm vào chữ cái hàng (A–H) hoặc số cột (1–12) để chọn nhanh cả hàng/cột cùng lúc.
-            </p>
-
-            {/* Lưới giếng */}
-            <div className="overflow-x-auto pb-2">
-              <table className="mx-auto border-collapse">
-                <thead>
-                  <tr>
-                    <th className="w-7"></th>
-                    {currentCfg.cols.map(c => (
-                      <th key={c} className="pb-1.5 text-center">
-                        <button
-                          onClick={() => selectEntireCol(c)}
-                          title={`Chọn cả cột ${c}`}
-                          className="text-xs font-bold text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 px-2 py-0.5 rounded"
-                        >
-                          {c}
-                        </button>
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {currentCfg.rows.map(r => (
-                    <tr key={r}>
-                      <td className="pr-1.5 text-center">
-                        <button
-                          onClick={() => selectEntireRow(r)}
-                          title={`Chọn cả hàng ${r}`}
-                          className="text-xs font-bold text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 px-1.5 py-1 rounded"
-                        >
-                          {r}
-                        </button>
-                      </td>
-                      {currentCfg.cols.map(c => {
-                        const id = `${r}${c}`;
-                        const w = wells[id];
-                        const isSelected = selectedIds.includes(id);
-                        const colObj = w ? getColorObj(w.colorId) : null;
-
-                        if (displayMode === 'table') {
-                          return (
-                            <td key={id} className="p-0.5">
-                              <button
-                                onClick={() => handleWellClick(id)}
-                                className={`min-w-[68px] h-11 px-1.5 rounded-lg border text-left transition flex flex-col justify-center ${
-                                  isSelected ? 'ring-2 ring-slate-900 border-slate-900 ' : ''
-                                }${colObj ? colObj.soft : 'bg-slate-50 border-slate-200 text-slate-400 hover:bg-slate-100'}`}
-                              >
-                                <span className="text-[10px] font-extrabold leading-tight truncate w-full">
-                                  {w ? w.title : id}
-                                </span>
-                                {w?.sub && (
-                                  <span className="text-[9px] opacity-80 leading-tight truncate w-full">{w.sub}</span>
-                                )}
-                              </button>
-                            </td>
-                          );
-                        }
-
-                        const sizeClass = plateType === 96 ? 'w-9 h-9 text-[9px]' : 'w-14 h-14 text-[11px]';
-                        return (
-                          <td key={id} className="p-0.5">
-                            <button
-                              onClick={() => handleWellClick(id)}
-                              title={w ? `${id}: ${w.title} (${w.sub || ''})` : `Giếng ${id}`}
-                              className={`${sizeClass} rounded-full border-2 font-bold flex flex-col items-center justify-center transition overflow-hidden px-0.5 ${
-                                isSelected ? 'ring-2 ring-offset-1 ring-slate-900 border-slate-900 ' : ''
-                              }${colObj ? colObj.soft : 'bg-slate-50 border-slate-200 text-slate-400 hover:bg-slate-100'}`}
-                            >
-                              <span className="truncate w-full text-center leading-tight">{w ? w.title : id}</span>
-                              {plateType !== 96 && w?.sub && (
-                                <span className="text-[9px] font-normal opacity-80 truncate w-full text-center">{w.sub}</span>
-                              )}
-                            </button>
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
-              <span className="text-slate-500">
-                Đã gán nhãn: <strong>{Object.keys(wells).length}</strong> / {plateType} giếng
-              </span>
-              <div className="flex gap-2">
-                <button onClick={exportPlateCsv} className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
-                  Xuất bảng .CSV
-                </button>
-                <button onClick={() => { setWells({}); setPipettedSet({}); }} className="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-600 font-semibold">
-                  Xóa trắng khay
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Cột phải (4/12): Bảng chỉnh sửa giếng đang chọn & Thành phần */}
-          <div className="lg:col-span-4 space-y-4">
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-extrabold text-sm text-emerald-700">
-                  Đang chọn: {selectedIds.length === 1 ? selectedIds[0] : `${selectedIds.length} giếng`}
-                </span>
-                <div className="flex gap-1">
-                  <button onClick={copySelectedWell} className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 font-semibold">
-                    Copy
-                  </button>
-                  <button onClick={pasteToSelectedWells} disabled={!clipboardWell} className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 disabled:opacity-40 font-semibold">
-                    Paste
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-600 mb-1">Tên mẫu / Nhãn giếng</label>
-                <input
-                  value={editTitle}
-                  onChange={e => setEditTitle(e.target.value)}
-                  placeholder="VD: Mẫu 1, ĐC (+), NTC..."
-                  className="w-full p-2 border rounded-xl font-bold text-slate-900"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-600 mb-1">Nồng độ / Mô tả phụ</label>
-                <input
-                  value={editSub}
-                  onChange={e => setEditSub(e.target.value)}
-                  placeholder="VD: 100 ng/µL, 1:10, 0.1% DMSO..."
-                  className="w-full p-2 border rounded-xl"
-                />
-              </div>
-
-              <div>
-                <span className="block font-semibold text-slate-600 mb-1.5">Màu phân nhóm:</span>
-                <div className="flex gap-2">
-                  {colorPalette.map(c => (
-                    <button
-                      key={c.id}
-                      onClick={() => setEditColorId(c.id)}
-                      title={c.name}
-                      className={`w-6 h-6 rounded-full ${c.dot} ${editColorId === c.id ? 'ring-2 ring-offset-2 ring-slate-900' : 'opacity-60'}`}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex gap-2 pt-1">
-                <button
-                  onClick={applyToSelected}
-                  className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold shadow-sm"
-                >
-                  ✓ Áp dụng cho {selectedIds.length} giếng
-                </button>
-                <button
-                  onClick={clearSelectedWells}
-                  className="px-3 py-2.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-xl font-bold"
-                >
-                  Xóa
-                </button>
-              </div>
-
-              {/* Thành phần hóa chất trong giếng */}
-              <div className="pt-3 border-t border-slate-100 space-y-2">
-                <span className="font-bold text-slate-800 block">Thành phần hóa chất mỗi giếng (µL):</span>
-                {primarySelectedWell?.components?.length > 0 && (
-                  <div className="space-y-1">
-                    {primarySelectedWell.components.map((c, idx) => (
-                      <div key={idx} className="flex items-center justify-between bg-slate-50 px-2.5 py-1.5 rounded-lg border">
-                        <span className="font-medium text-slate-700">{c.name}</span>
-                        <div className="flex items-center gap-2">
-                          <strong className="font-mono text-emerald-700">{c.volUl} µL</strong>
-                          <button onClick={() => removeComponentFromSelected(idx)} className="text-slate-400 hover:text-rose-500">×</button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <form onSubmit={addComponentToSelected} className="flex gap-1.5">
-                  <input
-                    value={newCompName}
-                    onChange={e => setNewCompName(e.target.value)}
-                    placeholder="VD: Master Mix..."
-                    className="flex-1 min-w-0 p-1.5 border rounded-lg"
-                  />
-                  <input
-                    type="number"
-                    step="0.1"
-                    value={newCompVol}
-                    onChange={e => setNewCompVol(e.target.value)}
-                    className="w-14 p-1.5 border rounded-lg text-center font-bold"
-                  />
-                  <button type="submit" className="px-2.5 py-1.5 bg-slate-900 text-white rounded-lg font-bold">
-                    +
-                  </button>
-                </form>
-              </div>
-            </div>
-
-            <button
-              onClick={saveLayoutToCloud}
-              className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm"
-            >
-              <Plus size={14} /> Lưu sơ đồ khay lên Cloud
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Bảng tổng hợp lượng hóa chất cần pha cho cả khay */}
-      {Object.keys(componentTotals).length > 0 && (
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-          <h3 className="font-bold text-sm text-slate-900 mb-3">Tổng lượng hóa chất ước tính cho toàn bộ khay</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
-            {Object.entries(componentTotals).map(([name, totalUl]) => (
-              <div key={name} className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between">
-                <span className="font-bold text-slate-800 truncate pr-2">{name}</span>
-                <strong className="font-mono text-emerald-800 shrink-0">
-                  {totalUl >= 1000 ? `${(totalUl / 1000).toFixed(2)} mL` : `${totalUl.toFixed(1)} µL`}
-                </strong>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Lịch sử sơ đồ khay đã lưu trên Cloud */}
-      {savedLayouts.length > 0 && (
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-          <h3 className="font-bold text-sm text-slate-900 mb-3">Sơ đồ khay đã lưu ({savedLayouts.length})</h3>
-          <div className="space-y-2">
-            {savedLayouts.map(item => (
-              <div key={item.id} className="flex items-center justify-between p-3 rounded-xl border bg-slate-50 text-xs">
-                <div>
-                  <strong className="text-slate-900 mr-2">{item.title}</strong>
-                  <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold mr-2">{item.plateType} giếng</span>
-                  <span className="text-slate-500">Đã đánh dấu {item.markedCount} giếng</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button onClick={() => loadCloudLayout(item)} className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">
-                    Mở sơ đồ
-                  </button>
-                  <button onClick={() => deleteDoc(doc(db, 'plate_layouts', item.id))} className="text-slate-400 hover:text-rose-600">
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      </div>
     </div>
   );
 }
@@ -2599,813 +1995,178 @@ function CalibrationCurveWorkspace({ user }) {
 
 /* ==================== TRẠM PHÂN TÍCH GEL / BLOT & THANG CHUẨN (GEL STUDIO) ==================== */
 function GelLadderWorkspace({ user }) {
-  const ladderLibrary = {
-    DNA: [
-      { id: '100bp', name: '100 bp DNA Ladder (NEB / Thermo)', unit: 'bp', bands: [1500, 1000, 900, 800, 700, 600, 500, 400, 300, 200, 100] },
-      { id: '1kb', name: '1 kb DNA Ladder (10000–250 bp)', unit: 'bp', bands: [10000, 8000, 6000, 5000, 4000, 3000, 2500, 2000, 1500, 1000, 750, 500, 250] },
-      { id: '1kbplus', name: '1 kb Plus DNA Ladder', unit: 'bp', bands: [10000, 8000, 6000, 5000, 4000, 3000, 2000, 1500, 1200, 1000, 900, 800, 700, 600, 500, 400, 300, 200, 100] },
-      { id: '50bp', name: '50 bp DNA Ladder', unit: 'bp', bands: [1350, 916, 766, 700, 650, 600, 550, 500, 450, 400, 350, 300, 250, 200, 150, 100, 50] },
-    ],
-    RNA: [
-      { id: 'riboruler_hr', name: 'RiboRuler High Range RNA Ladder', unit: 'nt', bands: [6000, 4000, 3000, 2000, 1500, 1000, 500, 200] },
-      { id: 'ssrna_low', name: 'Low Range ssRNA Ladder', unit: 'nt', bands: [1000, 500, 300, 150, 80, 50] },
-      { id: 'dsrna', name: 'dsRNA Ladder (NEB)', unit: 'bp', bands: [500, 300, 150, 80, 50, 30, 21] },
-    ],
-    Protein: [
-      { id: 'protein_dual', name: 'Precision Plus Protein Dual Color', unit: 'kDa', bands: [250, 150, 100, 75, 50, 37, 25, 20, 15, 10] },
-      { id: 'protein_all', name: 'Prestained Protein Ladder (10–180 kDa)', unit: 'kDa', bands: [180, 130, 100, 70, 55, 40, 35, 25, 15, 10] },
-    ]
+  const ladders = {
+    "dsRNA Ladder (NEB)": { unit: "bp", bands: [500, 300, 150, 80, 50, 30, 21] },
+    "DNA 100bp Ladder": { unit: "bp", bands: [1500, 1000, 900, 800, 700, 600, 500, 400, 300, 200, 100] },
+    "DNA 1kb Ladder": { unit: "bp", bands: [10000, 8000, 6000, 5000, 4000, 3000, 2000, 1500, 1000, 500] },
+    "Precision Plus Protein Dual Color": { unit: "kDa", bands: [250, 150, 100, 75, 50, 37, 25, 20, 15, 10] },
+    "Prestained Protein Ladder (10-180 kDa)": { unit: "kDa", bands: [180, 130, 100, 70, 55, 40, 35, 25, 15, 10] },
   };
 
-  const [workspaceTab, setWorkspaceTab] = useState('analyzer'); // 'analyzer' | 'recipe'
-
-  // State Ảnh Gel & Bộ lọc hiển thị
+  const [workspaceTab, setWorkspaceTab] = useState("analyzer"); // analyzer | recipe
+  const [selectedLadder, setSelectedLadder] = useState("DNA 100bp Ladder");
   const [imageSrc, setImageSrc] = useState(null);
-  const [imageBase64, setImageBase64] = useState(null);
-  const [imageMime, setImageMime] = useState('image/jpeg');
   const [brightness, setBrightness] = useState(100);
-  const [contrast, setContrast] = useState(110);
-  const [invertColors, setInvertColors] = useState(false);
-  const [rotation, setRotation] = useState(0);
+  const [contrast, setContrast] = useState(100);
 
-  // State Giếng điện di (Lanes)
-  const [laneCountInput, setLaneCountInput] = useState(6);
-  const [lanes, setLanes] = useState([
-    { id: 1, name: 'M', xPct: 16 },
-    { id: 2, name: 'Mẫu 1', xPct: 30 },
-    { id: 3, name: 'Mẫu 2', xPct: 44 },
-    { id: 4, name: 'Mẫu 3', xPct: 58 },
-    { id: 5, name: 'ĐC (+)', xPct: 72 },
-    { id: 6, name: 'NTC', xPct: 86 },
-  ]);
-  const [showLanes, setShowLanes] = useState(true);
+  // Công thức pha gel Agarose
+  const [gelPct, setGelPct] = useState("1.5");
+  const [gelVol, setGelVol] = useState("50");
+  const [bufferType, setBufferType] = useState("TAE 1X");
 
-  // State Thang chuẩn & Chấm đo kích thước băng (Calibration & Band Sizing)
-  const [ladderCategory, setLadderCategory] = useState('DNA');
-  const [selectedLadderId, setSelectedLadderId] = useState('100bp');
-  const [clickMode, setClickMode] = useState('sample'); // 'ladder' | 'sample' | 'note'
-  const [activeLadderSize, setActiveLadderSize] = useState(500);
-  const [noteInput, setNoteInput] = useState('Băng đích');
-  const [ladderMarks, setLadderMarks] = useState([]); // { id, xPct, yPct, size }
-  const [sampleMarks, setSampleMarks] = useState([]); // { id, xPct, yPct, laneName }
-  const [annotations, setAnnotations] = useState([]); // { id, xPct, yPct, text }
-
-  // State AI & Lưu trữ
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [aiReport, setAiReport] = useState('');
-  const [gelTitle, setGelTitle] = useState('Bản gel PCR #01');
-  const [savedGels, setSavedGels] = useState([]);
-
-  // State Pha bản Gel Agarose
-  const [gelPercent, setGelPercent] = useState('1.5');
-  const [bufferVol, setBufferVol] = useState('50');
-  const [bufferType, setBufferType] = useState('1X TAE');
-
-  const imgRef = useRef(null);
-
-  useEffect(() => {
-    if (!user) { setSavedGels([]); return; }
-    const q = query(collection(db, 'gel_analyses'), where('uid', '==', user.uid));
-    return onSnapshot(q, snap => {
-      setSavedGels(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-    });
-  }, [user]);
-
-  const activeLadder = (ladderLibrary[ladderCategory] || ladderLibrary.DNA).find(l => l.id === selectedLadderId)
-    || ladderLibrary[ladderCategory][0];
-
-  const handleCategoryChange = (cat) => {
-    setLadderCategory(cat);
-    const first = ladderLibrary[cat][0];
-    setSelectedLadderId(first.id);
-    setActiveLadderSize(first.bands[Math.floor(first.bands.length / 2)]);
-    setLadderMarks([]);
-  };
-
-  const handleLadderSelect = (id) => {
-    setSelectedLadderId(id);
-    const found = ladderLibrary[ladderCategory].find(l => l.id === id);
-    if (found) setActiveLadderSize(found.bands[Math.floor(found.bands.length / 2)]);
-    setLadderMarks([]);
-  };
-
-  const processUpload = (file) => {
+  const handleFile = (e) => {
+    const file = e.target.files?.[0];
     if (!file) return;
-    setImageSrc(URL.createObjectURL(file));
-    setImageMime(file.type || 'image/jpeg');
-    setLadderMarks([]);
-    setSampleMarks([]);
-    setAnnotations([]);
-    setAiReport('');
-
     const reader = new FileReader();
-    reader.onloadend = () => setImageBase64(reader.result.split(',')[1]);
+    reader.onload = () => setImageSrc(reader.result);
     reader.readAsDataURL(file);
   };
 
-  // Tạo ảnh Gel điện di mẫu bằng Canvas để thử nghiệm ngay
-  const loadDemoGel = () => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 640;
-    canvas.height = 460;
-    const ctx = canvas.getContext('2d');
-
-    ctx.fillStyle = '#090d16';
-    ctx.fillRect(0, 0, 640, 460);
-
-    // Khung bản thạch Agarose
-    ctx.fillStyle = '#1c1917';
-    ctx.fillRect(70, 40, 500, 380);
-    ctx.strokeStyle = '#44403c';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(70, 40, 500, 380);
-
-    // Vẽ 6 giếng nạp mẫu phía trên
-    const laneXs = [130, 205, 280, 355, 430, 505];
-    laneXs.forEach(lx => {
-      ctx.fillStyle = '#0c0a09';
-      ctx.fillRect(lx - 18, 58, 36, 12);
-      ctx.strokeStyle = '#78716c';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(lx - 18, 58, 36, 12);
-    });
-
-    const drawBand = (x, y, intensity = 1) => {
-      const grad = ctx.createRadialGradient(x, y, 2, x, y, 22);
-      grad.addColorStop(0, `rgba(251, 146, 60, ${intensity})`);
-      grad.addColorStop(0.5, `rgba(234, 88, 12, ${intensity * 0.65})`);
-      grad.addColorStop(1, 'rgba(234, 88, 12, 0)');
-      ctx.fillStyle = grad;
-      ctx.fillRect(x - 20, y - 6, 40, 12);
-    };
-
-    // Giếng 1: Thang chuẩn 100bp
-    [110, 135, 160, 185, 212, 240, 270, 305, 345, 385].forEach((y, i) => {
-      drawBand(laneXs[0], y, i === 4 ? 1 : 0.75);
-    });
-
-    // Giếng 2: Mẫu 1 (băng 500 bp)
-    drawBand(laneXs[1], 240, 0.95);
-    // Giếng 3: Mẫu 2 (2 băng 700 bp & 300 bp)
-    drawBand(laneXs[2], 185, 0.85);
-    drawBand(laneXs[2], 305, 0.9);
-    // Giếng 4: Mẫu 3 (băng 500 bp)
-    drawBand(laneXs[3], 240, 0.95);
-    // Giếng 5: Đối chứng dương (băng 500 bp sáng rõ)
-    drawBand(laneXs[4], 240, 1);
-    // Giếng 6: NTC (chỉ có primer dimer mờ dưới đáy)
-    drawBand(laneXs[5], 402, 0.35);
-
-    const url = canvas.toDataURL('image/png');
-    setImageSrc(url);
-    setImageMime('image/png');
-    setImageBase64(url.split(',')[1]);
-    setGelTitle('Gel PCR 1.5% Agarose (Demo)');
-    setLadderMarks([]);
-    setSampleMarks([]);
-    setAnnotations([]);
-    setAiReport('Đã nạp bản gel mẫu. Chọn chế độ "Chấm thang chuẩn" để đánh dấu vài vạch ở giếng M, sau đó chuyển sang "Chấm băng mẫu" để đo kích thước bp.');
-  };
-
-  const generateLanes = () => {
-    const count = Math.min(16, Math.max(1, Number(laneCountInput) || 4));
-    const next = Array.from({ length: count }).map((_, i) => ({
-      id: Date.now() + i,
-      name: i === 0 ? 'M' : `Giếng ${i}`,
-      xPct: Number((12 + (i * 76) / Math.max(1, count - 1)).toFixed(1))
-    }));
-    setLanes(next);
-    setShowLanes(true);
-  };
-
-  const findNearestLaneName = (xPct) => {
-    if (!lanes.length) return 'Mẫu';
-    const nearest = lanes.reduce((best, cur) =>
-      Math.abs(cur.xPct - xPct) < Math.abs(best.xPct - xPct) ? cur : best
-    , lanes[0]);
-    return nearest.name;
-  };
-
-  const handleImageClick = (e) => {
-    const rect = imgRef.current.getBoundingClientRect();
-    const xPct = ((e.clientX - rect.left) / rect.width) * 100;
-    const yPct = ((e.clientY - rect.top) / rect.height) * 100;
-
-    if (clickMode === 'ladder') {
-      const next = [
-        ...ladderMarks.filter(m => m.size !== Number(activeLadderSize)),
-        { id: Date.now(), xPct, yPct, size: Number(activeLadderSize) }
-      ];
-      setLadderMarks(next);
-      // Tự động nhảy sang vạch thang chuẩn kế tiếp cho tiện bấm liên tục
-      const curIdx = activeLadder.bands.indexOf(Number(activeLadderSize));
-      if (curIdx !== -1 && curIdx + 1 < activeLadder.bands.length) {
-        setActiveLadderSize(activeLadder.bands[curIdx + 1]);
-      }
-    } else if (clickMode === 'sample') {
-      setSampleMarks([
-        ...sampleMarks,
-        { id: Date.now(), xPct, yPct, laneName: findNearestLaneName(xPct) }
-      ]);
-    } else if (clickMode === 'note') {
-      if (!noteInput.trim()) return;
-      setAnnotations([
-        ...annotations,
-        { id: Date.now(), xPct, yPct, text: noteInput.trim() }
-      ]);
-    }
-  };
-
-  // Nội suy kích thước băng điện di từ các điểm đã chấm trên giếng Marker: log10(Size) = a * yPct + b
-  const estimateBandSize = (yPct) => {
-    const valid = ladderMarks.filter(m => m.size > 0);
-    if (valid.length < 2) return null;
-    const n = valid.length;
-    const sumY = valid.reduce((a, b) => a + b.yPct, 0);
-    const sumLogS = valid.reduce((a, b) => a + Math.log10(b.size), 0);
-    const sumYLogS = valid.reduce((a, b) => a + b.yPct * Math.log10(b.size), 0);
-    const sumY2 = valid.reduce((a, b) => a + b.yPct * b.yPct, 0);
-    const denom = n * sumY2 - sumY * sumY;
-    if (denom === 0) return null;
-    const slope = (n * sumYLogS - sumY * sumLogS) / denom;
-    const intercept = (sumLogS - slope * sumY) / n;
-    const est = Math.pow(10, slope * yPct + intercept);
-    return isFinite(est) && est > 0 ? Math.round(est) : null;
-  };
-
-  const runAiGelAnalysis = async () => {
-    if (!imageBase64) return;
-    const activeKey = (import.meta.env.VITE_GEMINI_API_KEY || localStorage.getItem('zolab_gemini_key') || '').trim();
-    if (!activeKey) return alert('Vui lòng cấu hình Gemini API Key ở mục Đếm khuẩn lạc hoặc biến môi trường trước.');
-
-    setIsAnalyzing(true);
-    setAiReport('AI đang quét các giếng điện di và đối chiếu kích thước với thang chuẩn...');
-
-    try {
-      const prompt = `Bạn là chuyên viên sinh học phân tử. Hãy phân tích ảnh điện di gel / blot này (giả định thang chuẩn thuộc nhóm ${activeLadder.name}).
-Hãy liệt kê ngắn gọn bằng tiếng Việt:
-1. Số lượng giếng nhìn thấy và vị trí giếng thang chuẩn (Marker).
-2. Kích thước ước tính (${activeLadder.unit}) của các băng sáng chính trong từng giếng mẫu.
-3. Nhận xét chất lượng bản gel (độ sắc nét, hiện tượng kéo vệt smear hoặc primer dimer nếu có).`;
-
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${getActiveAiConfig().model}:generateContent?key=${activeKey}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{
-              parts: [
-                { text: prompt },
-                { inline_data: { mime_type: imageMime, data: imageBase64 } }
-              ]
-            }],
-            generationConfig: { temperature: 0.2 }
-          })
-        }
-      );
-      const data = await res.json();
-      if (data.error) throw new Error(data.error.message);
-      setAiReport(data.candidates?.[0]?.content?.parts?.[0]?.text || 'Không nhận được phản hồi từ AI.');
-    } catch (err) {
-      setAiReport('Lỗi phân tích AI: ' + err.message);
-    } finally {
-      setIsAnalyzing(false);
-    }
-  };
-
-  // Xuất ảnh bản gel kèm nhãn giếng & kích thước băng ra file PNG
-  const exportAnnotatedPng = () => {
-    if (!imgRef.current) return;
-    const img = imgRef.current;
-    const canvas = document.createElement('canvas');
-    const w = img.naturalWidth || 800;
-    const h = img.naturalHeight || 600;
-    const topPad = 48;
-    canvas.width = w;
-    canvas.height = h + topPad;
-    const ctx = canvas.getContext('2d');
-
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    ctx.filter = `brightness(${brightness}%) contrast(${contrast}%) ${invertColors ? 'invert(100%)' : ''}`;
-    ctx.drawImage(img, 0, topPad, w, h);
-    ctx.filter = 'none';
-
-    // Vẽ tên từng giếng ở dải trắng phía trên ảnh
-    if (showLanes) {
-      ctx.fillStyle = '#0f172a';
-      ctx.font = `bold ${Math.max(14, Math.round(w / 38))}px sans-serif`;
-      ctx.textAlign = 'center';
-      lanes.forEach(l => {
-        ctx.fillText(l.name, (l.xPct / 100) * w, topPad - 14);
-      });
-    }
-
-    // Vẽ kích thước các băng mẫu đã đo
-    sampleMarks.forEach(m => {
-      const sz = estimateBandSize(m.yPct);
-      const px = (m.xPct / 100) * w;
-      const py = topPad + (m.yPct / 100) * h;
-      ctx.fillStyle = '#10b981';
-      ctx.beginPath();
-      ctx.arc(px, py, 6, 0, Math.PI * 2);
-      ctx.fill();
-      if (sz) {
-        ctx.fillStyle = '#fef08a';
-        ctx.font = `bold ${Math.max(12, Math.round(w / 45))}px monospace`;
-        ctx.fillText(`${sz} ${activeLadder.unit}`, px + 36, py + 4);
-      }
-    });
-
-    const link = document.createElement('a');
-    link.download = `${gelTitle.replace(/\s+/g, '_')}.png`;
-    link.href = canvas.toDataURL('image/png');
-    link.click();
-  };
-
-  const saveGelResult = async () => {
-    if (!user) return alert('Hãy đăng nhập Google ở thanh bên trái để lưu kết quả điện di lên Cloud!');
-    const bandSummary = sampleMarks.map(m => {
-      const sz = estimateBandSize(m.yPct);
-      return `${m.laneName}: ${sz ? sz + ' ' + activeLadder.unit : 'Chưa hiệu chuẩn'}`;
-    }).join(' | ');
-
-    await addDoc(collection(db, 'gel_analyses'), {
-      uid: user.uid,
-      title: gelTitle,
-      ladder: activeLadder.name,
-      summary: bandSummary || aiReport.slice(0, 120) || 'Đã lưu cấu hình giếng điện di',
-      createdAt: serverTimestamp()
-    });
-    alert(`Đã lưu kết quả "${gelTitle}" lên Cloud!`);
-  };
-
-  const agaroseGrams = ((parseFloat(gelPercent) || 0) / 100) * (parseFloat(bufferVol) || 0);
+  const ladder = ladders[selectedLadder];
+  const agaroseG = ((parseFloat(gelPct) || 0) * (parseFloat(gelVol) || 0)) / 100;
 
   return (
-    <div className="space-y-5 max-w-5xl">
-      {/* Header & Chuyển đổi 2 chế độ */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Layers className="text-emerald-600" /> Trạm phân tích Gel / Blot & Pha bản Gel
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">Gắn nhãn giếng, đo kích thước băng theo thang chuẩn DNA/RNA/Protein và tính pha gel Agarose.</p>
-        </div>
-
-        <div className="flex bg-slate-100 p-1 rounded-xl text-xs font-bold">
-          <button
-            onClick={() => setWorkspaceTab('analyzer')}
-            className={`px-3.5 py-1.5 rounded-lg transition ${workspaceTab === 'analyzer' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}
-          >
-            Phân tích ảnh Gel / Blot
-          </button>
-          <button
-            onClick={() => setWorkspaceTab('recipe')}
-            className={`px-3.5 py-1.5 rounded-lg transition ${workspaceTab === 'recipe' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}
-          >
-            Tính pha Gel Agarose
-          </button>
-        </div>
+    <div className="max-w-xl mx-auto px-3 sm:px-4 py-4 space-y-4">
+      <div className="flex p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700">
+        {[
+          { id: "analyzer", label: "Thang chuẩn & Ảnh gel" },
+          { id: "recipe", label: "Pha gel Agarose" },
+        ].map((tab) => {
+          const active = workspaceTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setWorkspaceTab(tab.id)}
+              className={"flex-1 py-2 rounded-xl text-xs font-semibold transition " + (active ? "text-white shadow-sm" : "text-slate-600 dark:text-slate-300")}
+              style={active ? { backgroundColor: "var(--zolab-accent, #059669)" } : undefined}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
-      {/* CHẾ ĐỘ 1: PHÂN TÍCH ẢNH GEL / BLOT */}
-      {workspaceTab === 'analyzer' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* Cột trái (7/12): Khung soi ảnh Gel & Thanh chỉnh ảnh */}
-          <div className="lg:col-span-7 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <input
-                value={gelTitle}
-                onChange={e => setGelTitle(e.target.value)}
-                className="font-bold text-sm text-slate-900 outline-none border-b border-transparent focus:border-emerald-500"
-              />
-              <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                <button onClick={loadDemoGel} className="px-2.5 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
-                  + Nạp ảnh gel mẫu
-                </button>
-                {imageSrc && (
-                  <>
-                    <button onClick={exportAnnotatedPng} className="px-2.5 py-1.5 rounded-xl bg-slate-900 text-white font-bold">
-                      Xuất ảnh .PNG
-                    </button>
-                    <label className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 cursor-pointer font-semibold">
-                      Đổi ảnh
-                      <input type="file" accept="image/*" onChange={e => processUpload(e.target.files[0])} className="hidden" />
-                    </label>
-                  </>
-                )}
-              </div>
+      {workspaceTab === "analyzer" ? (
+        <div className="space-y-4">
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 space-y-3 shadow-sm">
+            <label className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Chọn thang chuẩn đối chiếu
+            </label>
+            <select
+              value={selectedLadder}
+              onChange={(e) => setSelectedLadder(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-900 dark:text-white"
+            >
+              {Object.keys(ladders).map((name) => (
+                <option key={name} value={name}>{name}</option>
+              ))}
+            </select>
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {ladder.bands.map((b) => (
+                <span
+                  key={b}
+                  className="px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
+                >
+                  {b} {ladder.unit}
+                </span>
+              ))}
             </div>
-
-            {!imageSrc ? (
-              <label className="min-h-[360px] border-2 border-dashed border-slate-300 hover:border-emerald-400 rounded-2xl p-8 flex flex-col items-center justify-center text-center cursor-pointer transition">
-                <Upload size={30} className="text-slate-400 mb-2" />
-                <span className="text-sm font-bold text-slate-800">Tải ảnh chụp bản Gel điện di / Western Blot lên</span>
-                <span className="text-xs text-slate-400 mt-1">Hỗ trợ ảnh chụp UV Transilluminator, gel nhuộm RedSafe / EtBr / Coomassie</span>
-                <input type="file" accept="image/*" onChange={e => processUpload(e.target.files[0])} className="hidden" />
-              </label>
-            ) : (
-              <>
-                {/* Thanh chỉnh sáng / tương phản / đảo ngược màu */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-2.5 bg-slate-50 rounded-xl border border-slate-200 text-[11px]">
-                  <div>
-                    <span className="font-semibold text-slate-600 block">Độ sáng: {brightness}%</span>
-                    <input type="range" min="50" max="200" value={brightness} onChange={e => setBrightness(Number(e.target.value))} className="w-full accent-emerald-600" />
-                  </div>
-                  <div>
-                    <span className="font-semibold text-slate-600 block">Tương phản: {contrast}%</span>
-                    <input type="range" min="50" max="220" value={contrast} onChange={e => setContrast(Number(e.target.value))} className="w-full accent-emerald-600" />
-                  </div>
-                  <button
-                    onClick={() => setInvertColors(!invertColors)}
-                    className={`px-2 py-1.5 rounded-lg border font-bold ${invertColors ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700'}`}
-                  >
-                    {invertColors ? '✓ Đang đảo màu' : 'Đảo màu (Nền trắng)'}
-                  </button>
-                  <button
-                    onClick={() => setRotation((rotation + 90) % 360)}
-                    className="px-2 py-1.5 rounded-lg border bg-white hover:bg-slate-100 font-bold text-slate-700"
-                  >
-                    ↻ Xoay 90° ({rotation}°)
-                  </button>
-                </div>
-
-                {/* Vùng hiển thị ảnh Gel + Lớp phủ Giếng & Băng */}
-                <div className="bg-slate-950 rounded-2xl p-4 flex flex-col items-center overflow-hidden">
-                  {/* Thanh tên giếng phía trên ảnh */}
-                  {showLanes && (
-                    <div className="relative w-full max-w-[460px] h-6 mb-1">
-                      {lanes.map(l => (
-                        <span
-                          key={l.id}
-                          style={{ left: `${l.xPct}%` }}
-                          className="absolute -translate-x-1/2 text-[11px] font-bold text-emerald-300 bg-slate-900/90 px-1.5 py-0.5 rounded border border-emerald-500/40 whitespace-nowrap"
-                        >
-                          {l.name}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="relative inline-block max-w-[460px] cursor-crosshair select-none">
-                    <img
-                      ref={imgRef}
-                      src={imageSrc}
-                      alt="Gel electrophoresis"
-                      onClick={handleImageClick}
-                      style={{
-                        filter: `brightness(${brightness}%) contrast(${contrast}%) ${invertColors ? 'invert(100%)' : ''}`,
-                        transform: `rotate(${rotation}deg)`
-                      }}
-                      className="max-h-[400px] w-auto rounded-lg block transition-transform"
-                    />
-
-                    {/* Các khung giếng dọc */}
-                    {showLanes && lanes.map(l => (
-                      <div
-                        key={l.id}
-                        style={{ left: `${l.xPct}%` }}
-                        className="absolute top-[6%] bottom-[6%] w-6 -ml-3 border border-dashed border-emerald-400/50 rounded pointer-events-none"
-                      />
-                    ))}
-
-                    {/* Các điểm chuẩn Marker đã chấm */}
-                    {ladderMarks.map(m => (
-                      <div
-                        key={m.id}
-                        style={{ left: `${m.xPct}%`, top: `${m.yPct}%` }}
-                        className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none flex items-center gap-1"
-                      >
-                        <span className="w-2.5 h-2.5 rounded-full bg-sky-400 border border-slate-950" />
-                        <span className="text-[9px] font-mono font-bold bg-sky-950/90 text-sky-200 px-1 rounded">
-                          {m.size}
-                        </span>
-                      </div>
-                    ))}
-
-                    {/* Các băng mẫu đã đo */}
-                    {sampleMarks.map(m => {
-                      const estSize = estimateBandSize(m.yPct);
-                      return (
-                        <div
-                          key={m.id}
-                          style={{ left: `${m.xPct}%`, top: `${m.yPct}%` }}
-                          className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none flex items-center gap-1"
-                        >
-                          <span className="w-3 h-3 rounded-full bg-emerald-400 border-2 border-slate-950" />
-                          <span className="text-[10px] font-mono font-extrabold bg-emerald-950/95 text-emerald-300 px-1.5 py-0.5 rounded shadow">
-                            {estSize ? `${estSize} ${activeLadder.unit}` : m.laneName}
-                          </span>
-                        </div>
-                      );
-                    })}
-
-                    {/* Ghi chú chữ trực tiếp trên ảnh */}
-                    {annotations.map(a => (
-                      <span
-                        key={a.id}
-                        style={{ left: `${a.xPct}%`, top: `${a.yPct}%` }}
-                        className="absolute -translate-x-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-extrabold shadow pointer-events-none"
-                      >
-                        ← {a.text}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Thanh AI phân tích bản gel */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <button
-                    onClick={runAiGelAnalysis}
-                    disabled={isAnalyzing}
-                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm"
-                  >
-                    <Dna size={14} /> {isAnalyzing ? 'AI đang đọc bản gel...' : '✨ Phân tích bản gel bằng AI'}
-                  </button>
-                  <button
-                    onClick={() => { setLadderMarks([]); setSampleMarks([]); setAnnotations([]); }}
-                    className="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-600 text-xs font-semibold"
-                  >
-                    Xóa các điểm chấm
-                  </button>
-                </div>
-
-                {aiReport && (
-                  <div className="p-3.5 rounded-xl bg-emerald-50/80 border border-emerald-200 text-xs text-slate-800 whitespace-pre-line leading-relaxed">
-                    {aiReport}
-                  </div>
-                )}
-              </>
-            )}
           </div>
 
-          {/* Cột phải (5/12): Quản lý giếng & Hiệu chuẩn thang chuẩn */}
-          <div className="lg:col-span-5 space-y-4">
-            {/* Card 1: Thư viện thang chuẩn & Chế độ chấm */}
-            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3 text-xs">
-              <div className="flex items-center justify-between">
-                <h3 className="font-bold text-slate-900">1. Thư viện Thang chuẩn (Ladder)</h3>
-                <div className="flex bg-slate-100 p-0.5 rounded-lg font-bold">
-                  {['DNA', 'RNA', 'Protein'].map(cat => (
-                    <button
-                      key={cat}
-                      onClick={() => handleCategoryChange(cat)}
-                      className={`px-2 py-0.5 rounded ${ladderCategory === cat ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}
-                    >
-                      {cat}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <select
-                value={selectedLadderId}
-                onChange={e => handleLadderSelect(e.target.value)}
-                className="w-full p-2 border rounded-xl bg-slate-50 font-bold text-slate-800"
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 space-y-3 shadow-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-bold text-slate-900 dark:text-white">Ảnh Gel / Blot</span>
+              <label
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer"
+                style={{ backgroundColor: "var(--zolab-accent, #059669)" }}
               >
-                {ladderLibrary[ladderCategory].map(l => (
-                  <option key={l.id} value={l.id}>{l.name}</option>
-                ))}
-              </select>
-
-              {/* Chọn thao tác khi bấm lên ảnh */}
-              <div className="grid grid-cols-3 gap-1.5 pt-1">
-                <button
-                  onClick={() => setClickMode('ladder')}
-                  className={`py-2 px-2 rounded-xl font-bold border text-center transition ${
-                    clickMode === 'ladder' ? 'bg-sky-600 text-white border-sky-600' : 'bg-sky-50/60 text-sky-800 border-sky-200'
-                  }`}
-                >
-                  Chấm Marker ({ladderMarks.length})
-                </button>
-                <button
-                  onClick={() => setClickMode('sample')}
-                  className={`py-2 px-2 rounded-xl font-bold border text-center transition ${
-                    clickMode === 'sample' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-emerald-50/60 text-emerald-800 border-emerald-200'
-                  }`}
-                >
-                  Đo băng mẫu ({sampleMarks.length})
-                </button>
-                <button
-                  onClick={() => setClickMode('note')}
-                  className={`py-2 px-2 rounded-xl font-bold border text-center transition ${
-                    clickMode === 'note' ? 'bg-amber-500 text-white border-amber-500' : 'bg-amber-50/60 text-amber-800 border-amber-200'
-                  }`}
-                >
-                  Gắn nhãn chữ
-                </button>
-              </div>
-
-              {clickMode === 'ladder' && (
-                <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200 space-y-2">
-                  <span className="text-[11px] font-semibold text-sky-900 block">
-                    Chọn mức kích thước ({activeLadder.unit}) rồi bấm vào vạch tương ứng trên giếng Marker (cần tối thiểu 2 vạch):
-                  </span>
-                  <div className="flex flex-wrap gap-1">
-                    {activeLadder.bands.map(b => {
-                      const isDone = ladderMarks.some(m => m.size === b);
-                      return (
-                        <button
-                          key={b}
-                          onClick={() => setActiveLadderSize(b)}
-                          className={`px-2 py-0.5 rounded font-mono text-[11px] font-bold border ${
-                            activeLadderSize === b
-                              ? 'bg-sky-600 text-white border-sky-600'
-                              : isDone
-                              ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                              : 'bg-white text-slate-700 border-slate-200'
-                          }`}
-                        >
-                          {b}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {clickMode === 'note' && (
-                <input
-                  value={noteInput}
-                  onChange={e => setNoteInput(e.target.value)}
-                  placeholder="Nhập nhãn ghi chú (VD: Gen mục tiêu 520 bp)..."
-                  className="w-full p-2 border rounded-xl bg-amber-50/40 font-semibold"
-                />
-              )}
-
-              {/* Bảng kích thước các băng mẫu đã đo */}
-              {sampleMarks.length > 0 && (
-                <div className="pt-2 border-t border-slate-100 space-y-1.5">
-                  <span className="font-bold text-slate-700 block">Kết quả kích thước băng đã đo:</span>
-                  {sampleMarks.map((m, i) => {
-                    const est = estimateBandSize(m.yPct);
-                    return (
-                      <div key={m.id} className="flex items-center justify-between p-2 rounded-lg bg-emerald-50/70 border border-emerald-200">
-                        <span className="font-bold text-slate-800">#{i + 1} • {m.laneName}</span>
-                        <span className="font-mono font-extrabold text-emerald-800">
-                          {est ? `~${est} ${activeLadder.unit}` : 'Chấm thêm ≥2 vạch Marker'}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+                {imageSrc ? "Đổi ảnh" : "Tải ảnh lên"}
+                <input type="file" accept="image/*" onChange={handleFile} className="hidden" />
+              </label>
             </div>
-
-            {/* Card 2: Chia & Đặt tên giếng (Lanes) */}
-            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3 text-xs">
-              <div className="flex items-center justify-between">
-                <h3 className="font-bold text-slate-900">2. Quản lý giếng điện di (Lanes)</h3>
-                <label className="flex items-center gap-1 font-semibold text-slate-600 cursor-pointer">
-                  <input type="checkbox" checked={showLanes} onChange={e => setShowLanes(e.target.checked)} className="accent-emerald-600" />
-                  Hiện khung giếng
-                </label>
+            {imageSrc ? (
+              <div className="space-y-3">
+                <div className="rounded-xl overflow-hidden bg-black flex items-center justify-center max-h-72">
+                  <img
+                    src={imageSrc}
+                    alt="Gel"
+                    className="max-h-72 object-contain"
+                    style={{ filter: "brightness(" + brightness + "%) contrast(" + contrast + "%)" }}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <label className="space-y-1">
+                    <div className="text-slate-500">Độ sáng: {brightness}%</div>
+                    <input type="range" min="50" max="200" value={brightness} onChange={(e) => setBrightness(e.target.value)} className="w-full" />
+                  </label>
+                  <label className="space-y-1">
+                    <div className="text-slate-500">Tương phản: {contrast}%</div>
+                    <input type="range" min="50" max="200" value={contrast} onChange={(e) => setContrast(e.target.value)} className="w-full" />
+                  </label>
+                </div>
               </div>
-
-              <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  min="1"
-                  max="16"
-                  value={laneCountInput}
-                  onChange={e => setLaneCountInput(e.target.value)}
-                  className="w-20 p-2 border rounded-xl font-bold text-center"
-                />
-                <button
-                  onClick={generateLanes}
-                  className="flex-1 py-2 bg-slate-100 hover:bg-emerald-100 hover:text-emerald-800 rounded-xl font-bold text-slate-700 transition"
-                >
-                  Chia lại {laneCountInput} giếng
-                </button>
+            ) : (
+              <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center text-xs text-slate-500">
+                Chọn ảnh gel từ thư viện hoặc chụp trực tiếp để soi rõ các vạch band.
               </div>
-
-              <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
-                {lanes.map((l, idx) => (
-                  <div key={l.id} className="flex items-center gap-1.5">
-                    <span className="w-5 text-slate-400 font-mono font-bold">{idx + 1}.</span>
-                    <input
-                      value={l.name}
-                      onChange={e => setLanes(lanes.map(item => item.id === l.id ? { ...item, name: e.target.value } : item))}
-                      className="flex-1 min-w-0 p-1.5 border rounded-lg font-bold text-slate-800"
-                    />
-                    <input
-                      type="range"
-                      min="5"
-                      max="95"
-                      step="0.5"
-                      value={l.xPct}
-                      onChange={e => setLanes(lanes.map(item => item.id === l.id ? { ...item, xPct: Number(e.target.value) } : item))}
-                      title="Kéo chỉnh vị trí ngang của giếng"
-                      className="w-20 accent-emerald-600"
-                    />
-                  </div>
-                ))}
-              </div>
-
-              <button
-                onClick={saveGelResult}
-                className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold flex items-center justify-center gap-1.5"
-              >
-                <Plus size={14} /> Lưu kết quả điện di lên Cloud
-              </button>
-            </div>
+            )}
           </div>
         </div>
       ) : (
-        /* CHẾ ĐỘ 2: TÍNH PHA BẢN GEL AGAROSE & XEM THANG CHUẨN */
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-            <h3 className="text-base font-bold text-slate-900">Tính khối lượng bột Agarose cần cân</h3>
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="block font-semibold text-slate-600 mb-1">Nồng độ Gel mong muốn (%)</label>
-                <div className="flex gap-1.5 mb-2">
-                  {['0.8', '1.0', '1.5', '2.0', '2.5'].map(pct => (
-                    <button
-                      key={pct}
-                      onClick={() => setGelPercent(pct)}
-                      className={`px-2.5 py-1 rounded-lg border font-bold ${gelPercent === pct ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-50'}`}
-                    >
-                      {pct}%
-                    </button>
-                  ))}
-                </div>
-                <input type="number" step="0.1" value={gelPercent} onChange={e => setGelPercent(e.target.value)} className="w-full p-2.5 border rounded-xl text-sm font-bold" />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Thể tích đệm (mL)</label>
-                  <input type="number" value={bufferVol} onChange={e => setBufferVol(e.target.value)} className="w-full p-2.5 border rounded-xl text-sm font-bold" />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Loại đệm điện di</label>
-                  <select value={bufferType} onChange={e => setBufferType(e.target.value)} className="w-full p-2.5 border rounded-xl text-sm font-bold bg-slate-50">
-                    <option value="1X TAE">1X TAE</option>
-                    <option value="1X TBE">1X TBE</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-700 text-white space-y-1">
-                <span className="text-xs uppercase font-bold opacity-85">Khối lượng bột Agarose cần cân:</span>
-                <div className="text-3xl font-mono font-extrabold">{agaroseGrams.toFixed(2)} g</div>
-                <p className="text-xs opacity-90 pt-1">
-                  Hòa trong <strong>{bufferVol} mL {bufferType}</strong>, đun sôi trong suốt rồi thêm ~<strong>{((parseFloat(bufferVol) || 0) * 0.05).toFixed(1)} µL</strong> thuốc nhuộm GelRed / RedSafe (10.000X).
-                </p>
-              </div>
+        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 space-y-4 shadow-sm">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-slate-500">Nồng độ gel (%)</label>
+              <input
+                type="number"
+                inputMode="decimal"
+                step="0.1"
+                value={gelPct}
+                onChange={(e) => setGelPct(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-base font-bold text-slate-900 dark:text-white"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-slate-500">Thể tích khay (mL)</label>
+              <input
+                type="number"
+                inputMode="decimal"
+                value={gelVol}
+                onChange={(e) => setGelVol(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-base font-bold text-slate-900 dark:text-white"
+              />
             </div>
           </div>
 
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">Bản đồ vạch {activeLadder.name}</h3>
-              <select
-                value={selectedLadderId}
-                onChange={e => handleLadderSelect(e.target.value)}
-                className="text-xs font-bold p-1.5 border rounded-lg bg-slate-50"
+          <div className="flex gap-2">
+            {["TAE 1X", "TBE 1X", "TBE 0.5X"].map((b) => (
+              <button
+                key={b}
+                type="button"
+                onClick={() => setBufferType(b)}
+                className={"flex-1 py-2 rounded-xl text-xs font-semibold border transition " + (bufferType === b ? "text-white border-transparent" : "bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700")}
+                style={bufferType === b ? { backgroundColor: "var(--zolab-accent, #059669)" } : undefined}
               >
-                {ladderLibrary[ladderCategory].map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
-              </select>
-            </div>
-
-            <div className="bg-slate-950 p-4 rounded-2xl flex flex-col gap-1.5 max-h-72 overflow-y-auto">
-              {activeLadder.bands.map((bp, i) => {
-                const isReference = i === 0 || bp === 500 || bp === 1000 || bp === 3000 || bp === 50;
-                return (
-                  <div key={bp} className="flex items-center justify-between text-xs">
-                    <div className={`w-32 rounded-sm ${isReference ? 'h-1.5 bg-emerald-400 shadow-[0_0_8px_#34d399]' : 'h-0.5 bg-emerald-500/70'}`} />
-                    <span className={`font-mono ${isReference ? 'text-emerald-300 font-bold' : 'text-slate-400'}`}>
-                      {bp} {activeLadder.unit}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Lịch sử phân tích Gel đã lưu */}
-      {savedGels.length > 0 && (
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-          <h3 className="font-bold text-sm text-slate-900 mb-3">Kết quả điện di Gel / Blot đã lưu ({savedGels.length})</h3>
-          <div className="space-y-2">
-            {savedGels.map(g => (
-              <div key={g.id} className="flex items-center justify-between p-3 rounded-xl border bg-slate-50 text-xs">
-                <div>
-                  <strong className="text-slate-900 mr-2">{g.title}</strong>
-                  <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold mr-2">{g.ladder}</span>
-                  <span className="text-slate-600">{g.summary}</span>
-                </div>
-                <button onClick={() => deleteDoc(doc(db, 'gel_analyses', g.id))} className="text-slate-400 hover:text-rose-600">
-                  <Trash2 size={14} />
-                </button>
-              </div>
+                {b}
+              </button>
             ))}
+          </div>
+
+          <div
+            className="rounded-2xl p-4 border space-y-1.5"
+            style={{
+              backgroundColor: "color-mix(in srgb, var(--zolab-accent, #059669) 10%, transparent)",
+              borderColor: "color-mix(in srgb, var(--zolab-accent, #059669) 28%, transparent)",
+            }}
+          >
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Công thức pha</div>
+            <div className="text-xl font-bold text-slate-900 dark:text-white">
+              {agaroseG.toFixed(2)} g Agarose + {gelVol || 0} mL {bufferType}
+            </div>
+            <div className="text-xs text-slate-500 dark:text-slate-400">
+              Đun sôi trong lò vi sóng cho tan hoàn toàn, để nguội ~55°C rồi mới nhỏ thuốc nhuộm DNA.
+            </div>
           </div>
         </div>
       )}
@@ -4019,822 +2780,356 @@ Trả về object dạng:
 
 /* ==================== TRẠM BỘ ĐẾM ĐA MỤC TIÊU (MULTI-CHANNEL TALLY STUDIO) ==================== */
 function MultiCounterWorkspace({ user }) {
-  const colorThemes = [
-    { name: 'Xanh ngọc', dot: 'bg-emerald-500', card: 'bg-emerald-50/90 border-emerald-300 text-emerald-950' },
-    { name: 'Xanh dương', dot: 'bg-sky-500', card: 'bg-sky-50/90 border-sky-300 text-sky-950' },
-    { name: 'Hổ phách', dot: 'bg-amber-500', card: 'bg-amber-50/90 border-amber-300 text-amber-950' },
-    { name: 'Hồng đỏ', dot: 'bg-rose-500', card: 'bg-rose-50/90 border-rose-300 text-rose-950' },
-    { name: 'Tím than', dot: 'bg-indigo-500', card: 'bg-indigo-50/90 border-indigo-300 text-indigo-950' },
-    { name: 'Xanh cổ vịt', dot: 'bg-teal-500', card: 'bg-teal-50/90 border-teal-300 text-teal-950' },
-  ];
-
-  const [sessionTitle, setSessionTitle] = useState('Phiên đếm mẫu #01');
-  const [counters, setCounters] = useState([
-    { id: 1, name: 'Nhóm mẫu A', count: 0, themeIdx: 0 },
-    { id: 2, name: 'Nhóm mẫu B', count: 0, themeIdx: 1 },
-    { id: 3, name: 'Nhóm mẫu C', count: 0, themeIdx: 2 },
-  ]);
-  const [history, setHistory] = useState([]);
-  const [targetLimit, setTargetLimit] = useState(0); // 0 = không giới hạn
-  const [isEditing, setIsEditing] = useState(false);
-  const [focusMode, setFocusMode] = useState(false);
-  const [savedSessions, setSavedSessions] = useState([]);
-
-  useEffect(() => {
-    if (!user) { setSavedSessions([]); return; }
-    const q = query(collection(db, 'multi_counters'), where('uid', '==', user.uid));
-    return onSnapshot(q, snap => {
-      setSavedSessions(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-    });
-  }, [user]);
-
-  const totalCount = counters.reduce((sum, c) => sum + c.count, 0);
-
-  const incrementCounter = (id) => {
-    if (targetLimit > 0 && totalCount >= targetLimit) return;
-    const nextTotal = totalCount + 1;
-    if (targetLimit > 0 && nextTotal === targetLimit) {
-      try { new Audio('https://actions.google.com/sounds/v1/alarms/beep_short.ogg').play(); } catch (e) {}
+  const [counters, setCounters] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("zolab_multi_counters") || "null");
+      return Array.isArray(saved) && saved.length > 0 ? saved : [
+        { id: 1, name: "Mẫu A", count: 0, step: 1, color: "#059669" },
+        { id: 2, name: "Mẫu B", count: 0, step: 1, color: "#2563eb" },
+        { id: 3, name: "Mẫu C", count: 0, step: 1, color: "#d97706" },
+      ];
+    } catch (e) {
+      return [
+        { id: 1, name: "Mẫu A", count: 0, step: 1, color: "#059669" },
+        { id: 2, name: "Mẫu B", count: 0, step: 1, color: "#2563eb" },
+      ];
     }
-    setCounters(prev => prev.map(c => c.id === id ? { ...c, count: c.count + 1 } : c));
-    setHistory(prev => [...prev, id]);
-  };
-
-  const decrementCounter = (e, id) => {
-    e.stopPropagation();
-    setCounters(prev => prev.map(c => c.id === id ? { ...c, count: Math.max(0, c.count - 1) } : c));
-  };
-
-  const undoLast = () => {
-    if (history.length === 0) return;
-    const lastId = history[history.length - 1];
-    setHistory(history.slice(0, -1));
-    setCounters(prev => prev.map(c => c.id === lastId ? { ...c, count: Math.max(0, c.count - 1) } : c));
-  };
-
-  const resetCounts = () => {
-    setCounters(prev => prev.map(c => ({ ...c, count: 0 })));
-    setHistory([]);
-  };
-
-  // Bắt phím số 1 - 9 trên bàn phím
-  useEffect(() => {
-    if (isEditing) return;
-    const handleKey = (e) => {
-      if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
-      const idx = parseInt(e.key) - 1;
-      if (idx >= 0 && idx < counters.length) {
-        incrementCounter(counters[idx].id);
-      }
-      if (e.key === 'Backspace' || e.key === 'z') undoLast();
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
   });
+  const [newName, setNewName] = useState("");
+  const palette = ["#059669", "#2563eb", "#7c3aed", "#d97706", "#e11d48", "#0891b2"];
 
-  const applyPreset = (type) => {
-    setHistory([]);
-    if (type === 'gram') {
-      setSessionTitle('Phân loại vi khuẩn nhuộm Gram');
-      setCounters([
-        { id: 1, name: 'Cầu khuẩn Gram (+)', count: 0, themeIdx: 4 },
-        { id: 2, name: 'Trực khuẩn Gram (-)', count: 0, themeIdx: 3 },
-        { id: 3, name: 'Cầu khuẩn Gram (-)', count: 0, themeIdx: 2 },
-        { id: 4, name: 'Trực khuẩn Gram (+)', count: 0, themeIdx: 0 },
-      ]);
-    } else if (type === 'morphology') {
-      setSessionTitle('Đếm hình thái khuẩn lạc');
-      setCounters([
-        { id: 1, name: 'Khuẩn lạc tròn trơn (S)', count: 0, themeIdx: 0 },
-        { id: 2, name: 'Khuẩn lạc nhăn nheo (R)', count: 0, themeIdx: 2 },
-        { id: 3, name: 'Nấm men / Nấm mốc', count: 0, themeIdx: 1 },
-      ]);
-    } else {
-      setSessionTitle('Phiên đếm mẫu #01');
-      setCounters([
-        { id: 1, name: 'Nhóm mẫu A', count: 0, themeIdx: 0 },
-        { id: 2, name: 'Nhóm mẫu B', count: 0, themeIdx: 1 },
-        { id: 3, name: 'Nhóm mẫu C', count: 0, themeIdx: 2 },
-      ]);
+  useEffect(() => {
+    try { localStorage.setItem("zolab_multi_counters", JSON.stringify(counters)); } catch (e) {}
+  }, [counters]);
+
+  const vibrate = () => {
+    if (localStorage.getItem("zolab_haptic") !== "false" && navigator.vibrate) {
+      navigator.vibrate(12);
     }
   };
 
-  const addChannel = () => {
-    if (counters.length >= 9) return alert('Tối đa 9 kênh đếm tương ứng phím tắt 1–9.');
-    setCounters([
-      ...counters,
-      { id: Date.now(), name: `Kênh đếm ${counters.length + 1}`, count: 0, themeIdx: counters.length % colorThemes.length }
+  const updateCount = (id, delta) => {
+    vibrate();
+    setCounters((prev) => prev.map((c) => c.id === id ? { ...c, count: Math.max(0, c.count + delta) } : c));
+  };
+
+  const resetOne = (id) => {
+    setCounters((prev) => prev.map((c) => c.id === id ? { ...c, count: 0 } : c));
+  };
+
+  const resetAll = () => {
+    if (counters.every((c) => c.count === 0)) return;
+    setCounters((prev) => prev.map((c) => ({ ...c, count: 0 })));
+  };
+
+  const addCounter = (e) => {
+    e.preventDefault();
+    const label = newName.trim() || ("Kênh " + (counters.length + 1));
+    setCounters((prev) => [
+      ...prev,
+      { id: Date.now(), name: label, count: 0, step: 1, color: palette[prev.length % palette.length] },
     ]);
+    setNewName("");
   };
 
-  const removeChannel = (id) => {
-    if (counters.length <= 1) return;
-    setCounters(counters.filter(c => c.id !== id));
+  const removeCounter = (id) => {
+    setCounters((prev) => prev.length <= 1 ? prev : prev.filter((c) => c.id !== id));
   };
 
-  const saveSessionToCloud = async () => {
-    if (!user) return alert('Hãy đăng nhập Google ở thanh bên trái để lưu phiên đếm lên Cloud!');
-    const breakdown = counters.map(c => `${c.name}: ${c.count} (${totalCount > 0 ? ((c.count / totalCount) * 100).toFixed(1) : 0}%)`).join(' | ');
-    await addDoc(collection(db, 'multi_counters'), {
-      uid: user.uid,
-      title: sessionTitle,
-      total: totalCount,
-      breakdown,
-      createdAt: serverTimestamp()
-    });
-    alert(`Đã lưu phiên "${sessionTitle}" lên Cloud!`);
-  };
-
-  const exportCsv = () => {
-    const header = 'Ten kenh dem,So luong,Ty le (%)\n';
-    const rows = counters.map(c => {
-      const pct = totalCount > 0 ? ((c.count / totalCount) * 100).toFixed(2) : '0.00';
-      return `"${c.name}",${c.count},${pct}`;
-    }).join('\n');
-    const blob = new Blob(['\uFEFF' + header + rows], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${sessionTitle.replace(/\s+/g, '_')}.csv`;
-    a.click();
-  };
-
-  const progressPct = targetLimit > 0 ? Math.min(100, Math.round((totalCount / targetLimit) * 100)) : 0;
+  const total = counters.reduce((sum, c) => sum + c.count, 0);
 
   return (
-    <div className="space-y-5 max-w-5xl">
-      {/* Header */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+    <div className="max-w-xl mx-auto px-3 sm:px-4 py-4 space-y-4">
+      {/* Thẻ tổng hợp */}
+      <div
+        className="rounded-2xl p-4 border flex items-center justify-between"
+        style={{
+          backgroundColor: "color-mix(in srgb, var(--zolab-accent, #059669) 10%, transparent)",
+          borderColor: "color-mix(in srgb, var(--zolab-accent, #059669) 28%, transparent)",
+        }}
+      >
         <div>
-          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Hash className="text-emerald-600" /> Bộ đếm đa kênh thời gian thực
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">Đếm song song nhiều nhóm đối tượng bằng phím tắt [1–9], tự động tính tỷ lệ % và lưu kết quả.</p>
+          <div className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            Tổng số lượng ({counters.length} kênh)
+          </div>
+          <div className="text-3xl font-bold text-slate-900 dark:text-white tracking-tight mt-0.5">{total}</div>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <button onClick={() => applyPreset('default')} className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 font-semibold text-slate-700">
-            Mẫu A/B/C
-          </button>
-          <button onClick={() => applyPreset('gram')} className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 font-semibold text-emerald-700">
-            Nhuộm Gram
-          </button>
-          <button onClick={() => applyPreset('morphology')} className="px-3 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 border border-teal-200 font-semibold text-teal-700">
-            Hình thái khuẩn lạc
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={resetAll}
+          className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 active:scale-95 transition"
+        >
+          Đặt lại tất cả
+        </button>
       </div>
 
-      {/* Không gian 2 cột (Hoặc mở rộng toàn chiều ngang khi bật Focus Mode) */}
-      <div className={`grid grid-cols-1 ${focusMode ? '' : 'lg:grid-cols-3'} gap-5`}>
-        {/* Cột trái: Các thẻ đếm tương tác */}
-        <div className={`${focusMode ? '' : 'lg:col-span-2'} bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4`}>
-          {/* Thanh điều khiển phiên đếm */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-            <input
-              value={sessionTitle}
-              onChange={e => setSessionTitle(e.target.value)}
-              className="font-bold text-base text-slate-900 outline-none border-b border-transparent focus:border-emerald-500"
-            />
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <button
-                onClick={() => setFocusMode(!focusMode)}
-                className={`px-3 py-1.5 rounded-xl font-semibold border transition ${
-                  focusMode ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                }`}
-              >
-                {focusMode ? 'Thoát tập trung' : 'Chế độ tập trung'}
-              </button>
-              <button
-                onClick={() => setIsEditing(!isEditing)}
-                className={`px-3 py-1.5 rounded-xl font-semibold border transition ${
-                  isEditing ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                }`}
-              >
-                {isEditing ? '✓ Xong chỉnh sửa' : 'Tùy chỉnh kênh'}
-              </button>
-              {history.length > 0 && !isEditing && (
-                <button onClick={undoLast} className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 font-semibold">
-                  Hoàn tác
-                </button>
-              )}
-              <button onClick={resetCounts} className="px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 font-semibold flex items-center gap-1">
-                <RotateCcw size={12} /> Đặt lại 0
-              </button>
-            </div>
-          </div>
+      {/* Form thêm kênh */}
+      <form onSubmit={addCounter} className="flex gap-2">
+        <input
+          type="text"
+          value={newName}
+          onChange={(e) => setNewName(e.target.value)}
+          placeholder="Tên kênh đếm mới..."
+          className="flex-1 px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-sm text-slate-900 dark:text-white"
+        />
+        <button
+          type="submit"
+          className="px-4 py-2.5 rounded-2xl text-sm font-semibold text-white shrink-0 active:scale-95 transition"
+          style={{ backgroundColor: "var(--zolab-accent, #059669)" }}
+        >
+          + Thêm
+        </button>
+      </form>
 
-          {/* Chế độ chỉnh sửa danh sách kênh đếm trực tiếp */}
-          {isEditing ? (
-            <div className="space-y-3">
-              <p className="text-xs text-slate-500">Đổi tên kênh, chọn màu nhận diện, sửa trực tiếp số lượng hoặc thêm/bớt kênh đếm (tối đa 9 kênh):</p>
-              {counters.map((c, idx) => (
-                <div key={c.id} className="flex flex-wrap items-center gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50">
-                  <span className="w-6 h-6 rounded-lg bg-slate-900 text-white text-xs font-mono font-bold flex items-center justify-center shrink-0">
-                    {idx + 1}
-                  </span>
-                  <div className="flex gap-1 shrink-0">
-                    {colorThemes.map((th, tIdx) => (
-                      <button
-                        key={tIdx}
-                        onClick={() => setCounters(counters.map(item => item.id === c.id ? { ...item, themeIdx: tIdx } : item))}
-                        className={`w-5 h-5 rounded-full ${th.dot} ${c.themeIdx === tIdx ? 'ring-2 ring-offset-1 ring-slate-900' : 'opacity-50'}`}
-                      />
-                    ))}
-                  </div>
-                  <input
-                    value={c.name}
-                    onChange={e => setCounters(counters.map(item => item.id === c.id ? { ...item, name: e.target.value } : item))}
-                    className="flex-1 min-w-[140px] p-1.5 border rounded-lg bg-white text-xs font-semibold"
-                  />
-                  <input
-                    type="number"
-                    min="0"
-                    value={c.count}
-                    onChange={e => setCounters(counters.map(item => item.id === c.id ? { ...item, count: Math.max(0, parseInt(e.target.value) || 0) } : item))}
-                    className="w-20 p-1.5 border rounded-lg bg-white text-xs font-bold text-center"
-                  />
-                  {counters.length > 1 && (
-                    <button onClick={() => removeChannel(c.id)} className="p-1.5 text-slate-400 hover:text-rose-600">
-                      <Trash2 size={15} />
-                    </button>
-                  )}
+      {/* Danh sách các kênh đếm */}
+      <div className="space-y-3">
+        {counters.map((c) => {
+          const pct = total > 0 ? Math.round((c.count / total) * 100) : 0;
+          return (
+            <div
+              key={c.id}
+              className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 space-y-3 shadow-sm"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: c.color }} />
+                  <span className="font-bold text-sm text-slate-900 dark:text-white truncate">{c.name}</span>
+                  <span className="text-xs text-slate-400 shrink-0">{pct}%</span>
                 </div>
-              ))}
-
-              {counters.length < 9 && (
-                <button
-                  onClick={addChannel}
-                  className="w-full py-2.5 border-2 border-dashed border-slate-300 hover:border-emerald-400 rounded-xl text-xs font-bold text-slate-600 hover:text-emerald-700 transition"
-                >
-                  + Thêm kênh đếm mới
-                </button>
-              )}
-            </div>
-          ) : (
-            /* Lưới các nút bấm đếm cỡ lớn */
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              {counters.map((c, idx) => {
-                const theme = colorThemes[c.themeIdx % colorThemes.length];
-                const pct = totalCount > 0 ? ((c.count / totalCount) * 100).toFixed(1) : '0.0';
-                return (
-                  <div
-                    key={c.id}
-                    onClick={() => incrementCounter(c.id)}
-                    className={`p-5 rounded-2xl border-2 cursor-pointer select-none active:scale-[0.98] transition flex flex-col justify-between min-h-[135px] ${theme.card}`}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => resetOne(c.id)}
+                    className="px-2 py-1 rounded-lg text-[11px] font-medium text-slate-500 bg-slate-100 dark:bg-slate-800"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="w-6 h-6 rounded-lg bg-slate-900 text-white text-xs font-mono font-bold flex items-center justify-center">
-                          {idx + 1}
-                        </span>
-                        <span className="font-bold text-sm">{c.name}</span>
-                      </div>
-                      <button
-                        onClick={(e) => decrementCounter(e, c.id)}
-                        title="Giảm 1 đơn vị"
-                        className="w-7 h-7 rounded-lg bg-white/80 hover:bg-white border border-slate-200 text-slate-700 font-bold flex items-center justify-center shadow-sm"
-                      >
-                        −
-                      </button>
-                    </div>
-
-                    <div className="flex items-baseline justify-between mt-4">
-                      <span className="text-4xl font-extrabold tracking-tight">{c.count}</span>
-                      <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-white/75">{pct}%</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* Cột phải: Thống kê tỷ lệ, Mốc giới hạn & Xuất dữ liệu */}
-        {!focusMode && (
-          <div className="space-y-4">
-            <div className="bg-gradient-to-br from-emerald-600 to-teal-700 text-white p-5 rounded-2xl shadow-sm space-y-3">
-              <span className="text-xs uppercase tracking-wider font-bold opacity-85">Tổng số đã đếm</span>
-              <div className="text-4xl font-extrabold">
-                {totalCount} {targetLimit > 0 && <span className="text-base font-normal opacity-80">/ {targetLimit}</span>}
-              </div>
-
-              {targetLimit > 0 && (
-                <div className="space-y-1">
-                  <div className="w-full h-2 bg-black/20 rounded-full overflow-hidden">
-                    <div className="h-full bg-white transition-all duration-300" style={{ width: `${progressPct}%` }} />
-                  </div>
-                  <p className="text-[11px] opacity-90">{totalCount >= targetLimit ? '✓ Đã đạt mốc giới hạn!' : `Đạt ${progressPct}% mục tiêu`}</p>
+                    0
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeCounter(c.id)}
+                    className="px-2 py-1 rounded-lg text-[11px] font-medium text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                  >
+                    ✕
+                  </button>
                 </div>
-              )}
-
-              <div className="pt-2 border-t border-white/20 flex items-center justify-between text-xs">
-                <span className="opacity-85">Mốc dừng tự động:</span>
-                <select
-                  value={targetLimit}
-                  onChange={e => setTargetLimit(Number(e.target.value))}
-                  className="bg-white/20 text-white font-bold px-2 py-1 rounded-lg outline-none"
-                >
-                  <option value={0} className="text-slate-900">Không giới hạn</option>
-                  <option value={50} className="text-slate-900">50 mẫu</option>
-                  <option value={100} className="text-slate-900">100 mẫu</option>
-                  <option value={200} className="text-slate-900">200 mẫu</option>
-                  <option value={500} className="text-slate-900">500 mẫu</option>
-                </select>
               </div>
-            </div>
 
-            {/* Bảng phân bố tỷ lệ */}
-            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-2.5">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Phân bố tỷ lệ từng kênh</h3>
-              {counters.map(c => {
-                const theme = colorThemes[c.themeIdx % colorThemes.length];
-                const pct = totalCount > 0 ? ((c.count / totalCount) * 100).toFixed(1) : '0.0';
-                return (
-                  <div key={c.id} className="flex items-center justify-between text-xs py-1 border-b border-slate-100 last:border-none">
-                    <div className="flex items-center gap-2 truncate pr-2">
-                      <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${theme.dot}`} />
-                      <span className="font-semibold text-slate-700 truncate">{c.name}</span>
-                    </div>
-                    <span className="font-mono shrink-0">
-                      <strong className="text-slate-900 mr-1.5">{c.count}</strong>
-                      <span className="text-emerald-700 font-bold">({pct}%)</span>
-                    </span>
-                  </div>
-                );
-              })}
-
-              <div className="pt-2 flex flex-col gap-2">
+              <div className="flex items-center gap-2.5">
                 <button
-                  onClick={saveSessionToCloud}
-                  disabled={totalCount === 0}
-                  className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5"
+                  type="button"
+                  onClick={() => updateCount(c.id, -(c.step || 1))}
+                  className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xl font-bold active:scale-95 transition"
                 >
-                  <Plus size={14} /> Lưu phiên đếm lên Cloud
+                  −
                 </button>
+                <div className="flex-1 text-center text-3xl font-bold text-slate-900 dark:text-white tabular-nums">
+                  {c.count}
+                </div>
                 <button
-                  onClick={exportCsv}
-                  disabled={totalCount === 0}
-                  className="w-full py-2 bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-40 rounded-xl text-xs font-bold"
+                  type="button"
+                  onClick={() => updateCount(c.id, c.step || 1)}
+                  className="flex-1 max-w-[140px] h-12 rounded-2xl text-white text-lg font-bold active:scale-95 transition shadow-sm"
+                  style={{ backgroundColor: c.color }}
                 >
-                  Xuất kết quả Excel (.CSV)
+                  +{c.step || 1}
                 </button>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })}
       </div>
-
-      {/* Lịch sử các phiên đếm đã lưu */}
-      {savedSessions.length > 0 && (
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-          <h3 className="font-bold text-sm text-slate-900 mb-3">Lịch sử phiên đếm đã lưu ({savedSessions.length})</h3>
-          <div className="space-y-2">
-            {savedSessions.map(s => (
-              <div key={s.id} className="flex items-center justify-between p-3 rounded-xl border bg-slate-50 text-xs">
-                <div>
-                  <strong className="text-slate-900 mr-2">{s.title}</strong>
-                  <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold mr-2">Tổng: {s.total}</span>
-                  <span className="text-slate-600">{s.breakdown}</span>
-                </div>
-                <button onClick={() => deleteDoc(doc(db, 'multi_counters', s.id))} className="text-slate-400 hover:text-rose-600">
-                  <Trash2 size={14} />
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 }
 
 /* ==================== TRẠM NUÔI CẤY TẾ BÀO & TÍNH CẤY CHUYỀN (CELL CULTURE STUDIO) ==================== */
 function CellCultureWorkspace({ user }) {
-  const cellPresets = {
-    HEK293T: { name: 'HEK293T', type: 'adherent', doubling: 20, maxConfluencyDensity: 1.5e5, maxSuspDensity: 3e6, maxPassage: 30, medium: 'DMEM + 10% FBS', antibiotics: 'Pen/Strep (1%)', incubator: '37°C, 5% CO₂' },
-    HeLa: { name: 'HeLa', type: 'adherent', doubling: 24, maxConfluencyDensity: 1.2e5, maxSuspDensity: 2e6, maxPassage: 35, medium: 'DMEM + 10% FBS', antibiotics: 'Pen/Strep (1%)', incubator: '37°C, 5% CO₂' },
-    'CHO-K1': { name: 'CHO-K1', type: 'adherent', doubling: 18, maxConfluencyDensity: 1.8e5, maxSuspDensity: 4e6, maxPassage: 40, medium: 'F-12K + 10% FBS', antibiotics: 'Pen/Strep (1%)', incubator: '37°C, 5% CO₂' },
-    A549: { name: 'A549', type: 'adherent', doubling: 22, maxConfluencyDensity: 1.1e5, maxSuspDensity: 2e6, maxPassage: 30, medium: 'F-12K / DMEM + 10% FBS', antibiotics: 'Pen/Strep (1%)', incubator: '37°C, 5% CO₂' },
-    'MCF-7': { name: 'MCF-7', type: 'adherent', doubling: 29, maxConfluencyDensity: 1.3e5, maxSuspDensity: 2e6, maxPassage: 25, medium: 'EMEM + 10% FBS + Insulin', antibiotics: 'Pen/Strep (1%)', incubator: '37°C, 5% CO₂' },
-    'Jurkat E6-1': { name: 'Jurkat E6-1', type: 'suspension', doubling: 26, maxConfluencyDensity: 1e5, maxSuspDensity: 2.5e6, maxPassage: 30, medium: 'RPMI-1640 + 10% FBS', antibiotics: 'Pen/Strep (1%)', incubator: '37°C, 5% CO₂' },
-    'THP-1': { name: 'THP-1', type: 'suspension', doubling: 35, maxConfluencyDensity: 1e5, maxSuspDensity: 1.5e6, maxPassage: 25, medium: 'RPMI-1640 + 10% FBS + 0.05mM β-ME', antibiotics: 'Pen/Strep (1%)', incubator: '37°C, 5% CO₂' },
-  };
-
-  const vesselSpecs = [
-    { id: 'T25', name: 'Bình T25 (25 cm²)', area: 25, vol: 5 },
-    { id: 'T75', name: 'Bình T75 (75 cm²)', area: 75, vol: 12 },
-    { id: 'T175', name: 'Bình T175 (175 cm²)', area: 175, vol: 25 },
-    { id: '6well', name: 'Đĩa 6 giếng (9.5 cm²/giếng)', area: 9.5, vol: 2 },
-    { id: '24well', name: 'Đĩa 24 giếng (1.9 cm²/giếng)', area: 1.9, vol: 0.5 },
-    { id: '96well', name: 'Đĩa 96 giếng (0.32 cm²/giếng)', area: 0.32, vol: 0.1 },
+  const vesselOptions = [
+    { id: "T25", name: "Bình T25 (25 cm²)", area: 25, vol: 5 },
+    { id: "T75", name: "Bình T75 (75 cm²)", area: 75, vol: 12 },
+    { id: "6well", name: "Đĩa 6 giếng (9.5 cm²/giếng)", area: 9.5, vol: 2 },
+    { id: "24well", name: "Đĩa 24 giếng (1.9 cm²/giếng)", area: 1.9, vol: 0.5 },
+    { id: "96well", name: "Đĩa 96 giếng (0.32 cm²/giếng)", area: 0.32, vol: 0.1 },
   ];
 
-  // 1. Hồ sơ dòng tế bào
-  const [selectedPreset, setSelectedPreset] = useState('HEK293T');
-  const [cellName, setCellName] = useState('HEK293T');
-  const [cultureType, setCultureType] = useState('adherent'); // 'adherent' | 'suspension'
-  const [doublingTime, setDoublingTime] = useState(20);
-  const [maxDensity, setMaxDensity] = useState(150000); // cells/cm2 (adherent) hoặc cells/mL (suspension)
-  const [maxPassage, setMaxPassage] = useState(30);
-  const [currentPassage, setCurrentPassage] = useState(4);
-  const [profileNotes, setProfileNotes] = useState('Kiểm tra Mycoplasma định kỳ mỗi 2 tuần. Tách trước khi quá 90% độ phủ.');
+  const cellPresets = [
+    { name: "HEK293T", type: "adherent", doubling: 20, maxDensity: 150000, maxPassage: 30 },
+    { name: "HeLa", type: "adherent", doubling: 24, maxDensity: 120000, maxPassage: 30 },
+    { name: "A549", type: "adherent", doubling: 22, maxDensity: 100000, maxPassage: 25 },
+    { name: "Jurkat", type: "suspension", doubling: 26, maxDensity: 2000000, maxPassage: 40 },
+  ];
 
-  // 2. Dự báo tăng trưởng & Hẹn giờ cấy chuyền
-  const [currentConf, setCurrentConf] = useState(45); // % độ phủ hiện tại (hoặc % mật độ tối đa)
-  const [targetConf, setTargetConf] = useState(85); // % mục tiêu cần tách
-  const [splitTimerSec, setSplitTimerSec] = useState(0);
-  const [splitTimerRunning, setSplitTimerRunning] = useState(false);
+  const [selectedPreset, setSelectedPreset] = useState("HEK293T");
+  const [cellName, setCellName] = useState("HEK293T");
+  const [cultureType, setCultureType] = useState("adherent");
+  const [doublingTime, setDoublingTime] = useState("20");
+  const [maxDensity, setMaxDensity] = useState("150000");
+  const [maxPassage, setMaxPassage] = useState("30");
+  const [currentPassage, setCurrentPassage] = useState("4");
+  const [vesselId, setVesselId] = useState("6well");
+  const [seedRatioPct, setSeedRatioPct] = useState("20");
+  const [profileNotes, setProfileNotes] = useState("Kiểm tra Mycoplasma định kỳ mỗi 2 tuần. Tách trước khi quá 90% độ phủ.");
 
-  // 3. Bộ tính cấy chuyền (Splitting Calculator)
-  const [harvestConc, setHarvestConc] = useState('1.2e6'); // cells/mL
-  const [harvestVol, setHarvestVol] = useState('5'); // mL
-  const [vesselId, setVesselId] = useState('T75');
-  const [vesselCount, setVesselCount] = useState(2);
-  const [splitRatio, setSplitRatio] = useState(5); // 1 : splitRatio
+  const vessel = vesselOptions.find((v) => v.id === vesselId) || vesselOptions[0];
 
-  // 4. Nhật ký đời cấy chuyền (Passages)
-  const [seedDate, setSeedDate] = useState(() => new Date().toISOString().split('T')[0]);
-  const [medium, setMedium] = useState('DMEM + 10% FBS');
-  const [antibiotics, setAntibiotics] = useState('Pen/Strep (1%)');
-  const [incubator, setIncubator] = useState('37°C, 5% CO₂');
-  const [passages, setPassages] = useState([]);
-
-  useEffect(() => {
-    if (!user) { setPassages([]); return; }
-    const q = query(collection(db, 'cell_passages'), where('uid', '==', user.uid));
-    return onSnapshot(q, snap => {
-      setPassages(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-    });
-  }, [user]);
-
-  useEffect(() => {
-    if (!splitTimerRunning || splitTimerSec <= 0) return;
-    const iv = setInterval(() => {
-      setSplitTimerSec(prev => {
-        if (prev <= 1) {
-          setSplitTimerRunning(false);
-          try { new Audio('https://actions.google.com/sounds/v1/alarms/beep_short.ogg').play(); } catch (e) {}
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(iv);
-  }, [splitTimerRunning, splitTimerSec]);
-
-  const applyPreset = (key) => {
-    setSelectedPreset(key);
-    const p = cellPresets[key];
+  const applyPreset = (name) => {
+    const p = cellPresets.find((x) => x.name === name);
     if (!p) return;
+    setSelectedPreset(p.name);
     setCellName(p.name);
     setCultureType(p.type);
-    setDoublingTime(p.doubling);
-    setMaxDensity(p.type === 'adherent' ? p.maxConfluencyDensity : p.maxSuspDensity);
-    setMaxPassage(p.maxPassage);
-    setMedium(p.medium);
-    setAntibiotics(p.antibiotics);
-    setIncubator(p.incubator);
+    setDoublingTime(String(p.doubling));
+    setMaxDensity(String(p.maxDensity));
+    setMaxPassage(String(p.maxPassage));
   };
 
-  // Tính thời gian dự kiến đạt mục tiêu cấy chuyền: t = Td * log2(Target / Current)
-  const hoursToTarget = (currentConf > 0 && targetConf > currentConf && doublingTime > 0)
-    ? doublingTime * Math.log2(targetConf / currentConf)
-    : 0;
+  const dt = parseFloat(doublingTime) || 24;
+  const maxD = parseFloat(maxDensity) || 100000;
+  const startPct = Math.min(95, Math.max(1, parseFloat(seedRatioPct) || 20));
+  const targetPct = 85;
+  const hoursToTarget = startPct < targetPct ? dt * Math.log2(targetPct / startPct) : 0;
+  const daysToTarget = hoursToTarget / 24;
 
-  const estimatedSplitDate = new Date(Date.now() + hoursToTarget * 3600 * 1000);
+  const targetTotalCells = cultureType === "adherent" ? maxD * vessel.area : maxD * vessel.vol;
+  const seedCells = targetTotalCells * (startPct / 100);
 
-  // Tính toán thao tác hút dịch cấy chuyền (Bước 1 -> Bước 2 -> Bước 3)
-  const activeVessel = vesselSpecs.find(v => v.id === vesselId) || vesselSpecs[1];
-  const concNum = parseFloat(harvestConc) || 0;
-  const volNum = parseFloat(harvestVol) || 0;
-  const totalHarvestCells = concNum * volNum;
-
-  // Số tế bào gieo vào mỗi bình mới dựa trên tỷ lệ chia (1:n từ mật độ 100% độ phủ)
-  const targetCellsPerVessel = cultureType === 'adherent'
-    ? (activeVessel.area * maxDensity) / (parseFloat(splitRatio) || 1)
-    : (activeVessel.vol * maxDensity) / (parseFloat(splitRatio) || 1);
-
-  const cellVolPerVesselMl = concNum > 0 ? targetCellsPerVessel / concNum : 0;
-  const mediaVolPerVesselMl = Math.max(0, activeVessel.vol - cellVolPerVesselMl);
-  const totalCellVolNeeded = cellVolPerVesselMl * (Number(vesselCount) || 1);
-  const isEnoughCells = totalCellVolNeeded <= volNum;
-
-  const startCountdownToSplit = () => {
-    const sec = Math.max(60, Math.round(hoursToTarget * 3600));
-    setSplitTimerSec(sec);
-    setSplitTimerRunning(true);
+  const fmtCount = (n) => {
+    if (!n || isNaN(n)) return "0";
+    if (n >= 1e6) return (n / 1e6).toFixed(2) + " × 10⁶";
+    if (n >= 1e4) return (n / 1e4).toFixed(2) + " × 10⁴";
+    return Math.round(n).toLocaleString("vi-VN");
   };
-
-  const formatCountdown = (s) => {
-    const h = Math.floor(s / 3600);
-    const m = Math.floor((s % 3600) / 60);
-    const sec = s % 60;
-    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
-  };
-
-  const logNewPassage = async () => {
-    if (!user) return alert('Hãy đăng nhập Google ở thanh bên trái để lưu nhật ký đời cấy chuyền lên Cloud!');
-    await addDoc(collection(db, 'cell_passages'), {
-      uid: user.uid,
-      cellName,
-      passage: `P${currentPassage}`,
-      seedDate,
-      vessel: `${vesselCount} × ${activeVessel.id} (1:${splitRatio})`,
-      medium,
-      antibiotics,
-      incubator,
-      createdAt: serverTimestamp()
-    });
-    setCurrentPassage(prev => Number(prev) + 1);
-    alert(`Đã ghi nhận đời P${currentPassage} cho dòng ${cellName}!`);
-  };
-
-  // Vẽ đường cong tăng trưởng SVG
-  const curvePoints = Array.from({ length: 11 }).map((_, i) => {
-    const tFrac = i / 10;
-    const h = tFrac * Math.max(24, hoursToTarget * 1.25);
-    const yVal = Math.min(100, currentConf * Math.pow(2, h / (doublingTime || 20)));
-    const xSvg = 20 + tFrac * 260;
-    const ySvg = 110 - (yVal / 100) * 90;
-    return `${xSvg},${ySvg}`;
-  }).join(' ');
 
   return (
-    <div className="space-y-5 max-w-5xl">
-      {/* Header */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Sprout className="text-emerald-600" /> Trạm quản lý nuôi cấy tế bào & Cấy chuyền
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">Dự báo độ phủ tăng trưởng, tính thể tích hút dịch cấy chuyền và lưu lịch sử đời Passage.</p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <span className="text-slate-500 font-semibold mr-1">Dòng chuẩn:</span>
-          {Object.keys(cellPresets).map(k => (
+    <div className="max-w-xl mx-auto px-3 sm:px-4 py-4 space-y-4">
+      {/* Chọn nhanh dòng tế bào */}
+      <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+        {cellPresets.map((p) => {
+          const active = selectedPreset === p.name;
+          return (
             <button
-              key={k}
-              onClick={() => applyPreset(k)}
-              className={`px-2.5 py-1.5 rounded-xl font-bold border transition ${
-                selectedPreset === k ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-              }`}
+              key={p.name}
+              type="button"
+              onClick={() => applyPreset(p.name)}
+              className={
+                "shrink-0 px-3.5 py-2 rounded-full text-xs font-semibold border transition " +
+                (active
+                  ? "text-white border-transparent shadow-sm"
+                  : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700")
+              }
+              style={active ? { backgroundColor: "var(--zolab-accent, #059669)" } : undefined}
             >
-              {k}
+              {p.name}
             </button>
-          ))}
-        </div>
+          );
+        })}
       </div>
 
-      {/* HÀNG 1: Hồ sơ dòng tế bào (Trái) + Dự báo tăng trưởng & Hẹn giờ tách (Phải) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* Card 1: Hồ sơ dòng tế bào */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="font-bold text-sm text-slate-900">1. Hồ sơ dòng tế bào</h3>
-            <div className="flex bg-slate-100 p-0.5 rounded-xl text-xs font-bold">
-              <button
-                onClick={() => { setCultureType('adherent'); setMaxDensity(150000); }}
-                className={`px-3 py-1 rounded-lg transition ${cultureType === 'adherent' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}
-              >
-                Bám dính (Adherent)
-              </button>
-              <button
-                onClick={() => { setCultureType('suspension'); setMaxDensity(2500000); }}
-                className={`px-3 py-1 rounded-lg transition ${cultureType === 'suspension' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}
-              >
-                Huyền phù (Suspension)
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 text-xs">
-            <div>
-              <label className="block font-semibold text-slate-600 mb-1">Tên dòng tế bào</label>
-              <input value={cellName} onChange={e => setCellName(e.target.value)} className="w-full p-2 border rounded-xl font-bold text-slate-900" />
-            </div>
-            <div>
-              <label className="block font-semibold text-slate-600 mb-1">Đời hiện tại / Tối đa</label>
-              <div className="flex items-center gap-1.5">
-                <span className="font-bold text-emerald-700">P</span>
-                <input type="number" value={currentPassage} onChange={e => setCurrentPassage(e.target.value)} className="w-16 p-2 border rounded-xl font-bold text-center" />
-                <span className="text-slate-400">/</span>
-                <input type="number" value={maxPassage} onChange={e => setMaxPassage(e.target.value)} className="w-16 p-2 border rounded-xl font-bold text-center text-slate-600" />
-              </div>
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-600 mb-1">Thời gian nhân đôi (giờ)</label>
-              <input type="number" step="0.5" value={doublingTime} onChange={e => setDoublingTime(Number(e.target.value))} className="w-full p-2 border rounded-xl font-bold" />
-            </div>
-            <div>
-              <label className="block font-semibold text-slate-600 mb-1">
-                {cultureType === 'adherent' ? 'Mật độ 100% phủ (tb/cm²)' : 'Mật độ tối đa (tb/mL)'}
-              </label>
-              <input type="number" value={maxDensity} onChange={e => setMaxDensity(Number(e.target.value))} className="w-full p-2 border rounded-xl font-mono font-bold" />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Lưu ý nuôi cấy & Kiểm soát tạp nhiễm</label>
-            <input value={profileNotes} onChange={e => setProfileNotes(e.target.value)} className="w-full p-2 border rounded-xl text-xs text-slate-700 bg-slate-50" />
-          </div>
+      {/* Thẻ dự báo cấy chuyển */}
+      <div
+        className="rounded-2xl p-4 border space-y-2.5"
+        style={{
+          backgroundColor: "color-mix(in srgb, var(--zolab-accent, #059669) 10%, transparent)",
+          borderColor: "color-mix(in srgb, var(--zolab-accent, #059669) 28%, transparent)",
+        }}
+      >
+        <div className="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
+          <span>Dự kiến đạt ~85% độ phủ ({cellName})</span>
+          <span className="font-semibold" style={{ color: "var(--zolab-accent, #059669)" }}>
+            P{currentPassage}/{maxPassage}
+          </span>
         </div>
-
-        {/* Card 2: Biểu đồ dự báo tăng trưởng & Hẹn giờ tách bình */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="font-bold text-sm text-slate-900">2. Dự báo tăng trưởng & Hẹn giờ cấy chuyền</h3>
-            <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg">
-              {hoursToTarget > 0 ? `Còn ~${hoursToTarget.toFixed(1)} giờ nữa tách` : 'Đã đạt ngưỡng tách!'}
+        <div className="text-2xl font-bold text-slate-900 dark:text-white">
+          {hoursToTarget > 0 ? Math.round(hoursToTarget) + " giờ" : "Đã đạt ngưỡng"}{" "}
+          {hoursToTarget > 0 && (
+            <span className="text-sm font-semibold text-slate-600 dark:text-slate-300">
+              (~{daysToTarget.toFixed(1)} ngày)
             </span>
+          )}
+        </div>
+        <div className="grid grid-cols-2 gap-2 pt-2.5 border-t border-slate-200/60 dark:border-slate-700/60 text-xs">
+          <div>
+            <div className="text-slate-500 dark:text-slate-400">Số tế bào gieo gợi ý</div>
+            <div className="font-bold text-slate-900 dark:text-white mt-0.5">{fmtCount(seedCells)} tế bào</div>
           </div>
-
-          <div className="grid grid-cols-2 gap-3 text-xs">
-            <div>
-              <div className="flex justify-between font-semibold mb-1">
-                <span className="text-slate-600">Độ phủ hiện tại:</span>
-                <strong className="text-emerald-700">{currentConf}%</strong>
-              </div>
-              <input type="range" min="5" max="100" value={currentConf} onChange={e => setCurrentConf(Number(e.target.value))} className="w-full accent-emerald-600" />
-            </div>
-            <div>
-              <div className="flex justify-between font-semibold mb-1">
-                <span className="text-slate-600">Ngưỡng tách mục tiêu:</span>
-                <strong className="text-amber-700">{targetConf}%</strong>
-              </div>
-              <input type="range" min="50" max="100" value={targetConf} onChange={e => setTargetConf(Number(e.target.value))} className="w-full accent-amber-500" />
-            </div>
-          </div>
-
-          {/* Biểu đồ SVG đường cong tăng trưởng */}
-          <div className="bg-slate-50 rounded-xl border border-slate-200 p-2">
-            <svg viewBox="0 0 300 125" className="w-full h-28 overflow-visible">
-              <line x1="20" y1="20" x2="280" y2="20" stroke="#f59e0b" strokeDasharray="4 4" strokeWidth="1" />
-              <text x="24" y="16" fontSize="8" fill="#b45309" fontWeight="bold">Ngưỡng mục tiêu ({targetConf}%)</text>
-              <line x1="20" y1="110" x2="280" y2="110" stroke="#cbd5e1" strokeWidth="1" />
-              <polyline fill="none" stroke="#059669" strokeWidth="2.5" points={curvePoints} />
-            </svg>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <div className="text-xs text-slate-600">
-              Dự kiến đạt {targetConf}% lúc:{' '}
-              <strong className="text-slate-900">
-                {estimatedSplitDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} ngày {estimatedSplitDate.getDate()}/{estimatedSplitDate.getMonth() + 1}
-              </strong>
-            </div>
-
-            {splitTimerRunning ? (
-              <button
-                onClick={() => setSplitTimerRunning(false)}
-                className="px-3 py-1.5 bg-amber-500 text-white rounded-xl text-xs font-mono font-bold animate-pulse"
-              >
-                Đang đếm: {formatCountdown(splitTimerSec)} (Dừng)
-              </button>
-            ) : (
-              <button
-                onClick={startCountdownToSplit}
-                disabled={hoursToTarget <= 0}
-                className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white rounded-xl text-xs font-bold"
-              >
-                Bật đếm ngược tách bình
-              </button>
-            )}
+          <div>
+            <div className="text-slate-500 dark:text-slate-400">Thể tích môi trường</div>
+            <div className="font-bold text-slate-900 dark:text-white mt-0.5">{vessel.vol} mL</div>
           </div>
         </div>
       </div>
 
-      {/* HÀNG 2: Bộ tính cấy chuyền 3 bước (Trái) + Nhật ký đời Passage (Phải) */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Cột trái (2/3): Bộ tính thể tích hút dịch cấy chuyền */}
-        <div className="lg:col-span-2 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-          <h3 className="font-bold text-sm text-slate-900">3. Bộ tính thể tích cấy chuyền (Splitting Calculator)</h3>
-
-          {/* Bước 1 */}
-          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
-            <span className="font-bold text-slate-800 block">Bước 1: Dịch tế bào đã thu hoạch</span>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 items-end">
-              <div>
-                <label className="block text-slate-500 mb-1">Mật độ (tế bào/mL)</label>
-                <input value={harvestConc} onChange={e => setHarvestConc(e.target.value)} className="w-full p-2 border rounded-lg bg-white font-mono font-bold" placeholder="1.2e6" />
-              </div>
-              <div>
-                <label className="block text-slate-500 mb-1">Thể tích hiện có (mL)</label>
-                <input type="number" step="0.1" value={harvestVol} onChange={e => setHarvestVol(e.target.value)} className="w-full p-2 border rounded-lg bg-white font-bold" />
-              </div>
-              <div className="p-2 rounded-lg bg-white border border-slate-200">
-                <span className="text-[10px] text-slate-400 block">Tổng số tế bào thu được:</span>
-                <strong className="text-slate-900 font-mono">{totalHarvestCells > 0 ? totalHarvestCells.toExponential(2) : '0'} tb</strong>
-              </div>
-            </div>
-          </div>
-
-          {/* Bước 2 */}
-          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
-            <span className="font-bold text-slate-800 block">Bước 2: Chọn bình nuôi mới & Tỷ lệ chia</span>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <div>
-                <label className="block text-slate-500 mb-1">Loại bình / đĩa nuôi</label>
-                <select value={vesselId} onChange={e => setVesselId(e.target.value)} className="w-full p-2 border rounded-lg bg-white font-bold">
-                  {vesselSpecs.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="block text-slate-500 mb-1">Số lượng bình mới</label>
-                <input type="number" min="1" value={vesselCount} onChange={e => setVesselCount(Number(e.target.value))} className="w-full p-2 border rounded-lg bg-white font-bold text-center" />
-              </div>
-              <div>
-                <label className="block text-slate-500 mb-1">Tỷ lệ chia (1 : n)</label>
-                <div className="flex items-center gap-1.5">
-                  <span className="font-bold">1 :</span>
-                  <input type="number" min="1" step="0.5" value={splitRatio} onChange={e => setSplitRatio(Number(e.target.value))} className="w-full p-2 border rounded-lg bg-white font-bold text-center" />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Bước 3: Kết quả thao tác pipet */}
-          <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-700 text-white space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider opacity-90">Bước 3: Thao tác hút pipet cho mỗi bình {activeVessel.id}</span>
-              {!isEnoughCells && totalHarvestCells > 0 && (
-                <span className="text-[11px] bg-rose-500 text-white px-2 py-0.5 rounded font-bold">
-                  ⚠ Thiếu dịch tế bào ({totalCellVolNeeded.toFixed(2)} mL &gt; {volNum} mL)
-                </span>
-              )}
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 pt-1">
-              <div className="p-3 rounded-xl bg-white/15">
-                <span className="text-[11px] opacity-85 block">1. Hút dịch tế bào vào mỗi bình:</span>
-                <strong className="text-2xl font-mono font-extrabold">
-                  {cellVolPerVesselMl > 0 ? `${cellVolPerVesselMl.toFixed(2)} mL` : '0.00 mL'}
-                </strong>
-                <span className="text-[11px] block opacity-80">({Math.round(cellVolPerVesselMl * 1000)} µL/bình)</span>
-              </div>
-              <div className="p-3 rounded-xl bg-white/15">
-                <span className="text-[11px] opacity-85 block">2. Bổ sung môi trường tươi:</span>
-                <strong className="text-2xl font-mono font-extrabold">
-                  {mediaVolPerVesselMl > 0 ? `${mediaVolPerVesselMl.toFixed(2)} mL` : '0.00 mL'}
-                </strong>
-                <span className="text-[11px] block opacity-80">Tổng thể tích bình: {activeVessel.vol} mL</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Cột phải (1/3): Ghi nhận đời Passage mới */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3 text-xs">
-          <h3 className="font-bold text-sm text-slate-900">4. Ghi nhận đời cấy chuyền (P{currentPassage})</h3>
-          <div>
-            <label className="block font-semibold text-slate-600 mb-1">Ngày gieo tế bào</label>
-            <input type="date" value={seedDate} onChange={e => setSeedDate(e.target.value)} className="w-full p-2 border rounded-xl font-semibold" />
-          </div>
-          <div>
-            <label className="block font-semibold text-slate-600 mb-1">Môi trường nuôi cấy</label>
-            <input value={medium} onChange={e => setMedium(e.target.value)} className="w-full p-2 border rounded-xl" />
-          </div>
-          <div>
-            <label className="block font-semibold text-slate-600 mb-1">Kháng sinh bổ sung</label>
-            <input value={antibiotics} onChange={e => setAntibiotics(e.target.value)} className="w-full p-2 border rounded-xl" />
-          </div>
-          <div>
-            <label className="block font-semibold text-slate-600 mb-1">Điều kiện tủ ấm</label>
-            <input value={incubator} onChange={e => setIncubator(e.target.value)} className="w-full p-2 border rounded-xl" />
-          </div>
-
-          <button
-            onClick={logNewPassage}
-            className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 mt-2"
+      {/* Chọn dụng cụ nuôi & thông số */}
+      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 space-y-3.5 shadow-sm">
+        <div className="space-y-1">
+          <label className="text-xs font-medium text-slate-500 dark:text-slate-400">Loại đĩa / bình nuôi</label>
+          <select
+            value={vesselId}
+            onChange={(e) => setVesselId(e.target.value)}
+            className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-900 dark:text-white"
           >
-            <Plus size={14} /> Lưu đời P{currentPassage} lên Cloud
-          </button>
-        </div>
-      </div>
-
-      {/* Lịch sử các đời Passage đã lưu */}
-      {passages.length > 0 && (
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-          <h3 className="font-bold text-sm text-slate-900 mb-3">Nhật ký các đời cấy chuyền đã lưu ({passages.length})</h3>
-          <div className="space-y-2">
-            {passages.map(item => (
-              <div key={item.id} className="flex items-center justify-between p-3 rounded-xl border bg-slate-50 text-xs">
-                <div>
-                  <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold mr-2">{item.passage}</span>
-                  <strong className="text-slate-900 mr-2">{item.cellName}</strong>
-                  <span className="text-slate-500 mr-2">• {item.seedDate} • {item.vessel}</span>
-                  <span className="text-slate-600">({item.medium}, {item.incubator})</span>
-                </div>
-                <button onClick={() => deleteDoc(doc(db, 'cell_passages', item.id))} className="text-slate-400 hover:text-rose-600">
-                  <Trash2 size={14} />
-                </button>
-              </div>
+            {vesselOptions.map((v) => (
+              <option key={v.id} value={v.id}>{v.name}</option>
             ))}
+          </select>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-slate-500 dark:text-slate-400">Doubling time (giờ)</label>
+            <input
+              type="number"
+              inputMode="decimal"
+              value={doublingTime}
+              onChange={(e) => setDoublingTime(e.target.value)}
+              className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-white"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-slate-500 dark:text-slate-400">Độ phủ ban đầu (%)</label>
+            <input
+              type="number"
+              inputMode="numeric"
+              value={seedRatioPct}
+              onChange={(e) => setSeedRatioPct(e.target.value)}
+              className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-white"
+            />
           </div>
         </div>
-      )}
+
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-slate-500 dark:text-slate-400">Passage hiện tại</label>
+            <input
+              type="number"
+              inputMode="numeric"
+              value={currentPassage}
+              onChange={(e) => setCurrentPassage(e.target.value)}
+              className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-white"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-slate-500 dark:text-slate-400">Passage tối đa</label>
+            <input
+              type="number"
+              inputMode="numeric"
+              value={maxPassage}
+              onChange={(e) => setMaxPassage(e.target.value)}
+              className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-white"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <label className="text-xs font-medium text-slate-500 dark:text-slate-400">Ghi chú dòng tế bào</label>
+          <textarea
+            rows={2}
+            value={profileNotes}
+            onChange={(e) => setProfileNotes(e.target.value)}
+            className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 resize-none"
+          />
+        </div>
+      </div>
     </div>
   );
 }
@@ -7090,7 +5385,7 @@ function DilutionWorkspace({ user }) {
       </div>
 
       {/* 4 Thẻ chọn chế độ pha loãng */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-2 sm:grid-cols-4 gap-3">
         {[
           { id: 'simple', title: 'Pha loãng đơn', sub: 'C₁V₁ = C₂V₂' },
           { id: 'serial', title: 'Pha loãng bậc thang', sub: 'Dãy ống 1:10, 1:2...' },
@@ -7384,7 +5679,7 @@ function DilutionWorkspace({ user }) {
                   const opacity = Math.max(0.15, 1 - t.step * 0.14);
                   return (
                     <div key={t.step} className="min-w-[82px] p-2 rounded-xl border border-slate-200 bg-slate-50/70 text-center shrink-0">
-                      <div className="w-6 h-12 mx-auto rounded-b-full border-2 border-slate-400 overflow-hidden flex flex-col justify-end bg-white">
+                      <div className="w-6 h-12 mx-auto rounded-b-full border-2 border-slate-400 overflow-x-auto flex flex-col justify-end bg-white">
                         <div className="w-full h-3/4 bg-emerald-500" style={{ opacity }} />
                       </div>
                       <strong className="text-[11px] text-slate-900 block mt-1.5">1:{t.cumFactor}</strong>
@@ -7948,570 +6243,234 @@ function MultiTimerWorkspace() {
 /* ==================== TRẠM ĐIỀU PHỐI & LẬP KẾ HOẠCH THÍ NGHIỆM (LAB SCHEDULER) ==================== */
 function LabCalendarWorkspace({ user }) {
   const categories = {
-    experiment: {
-      label: 'Thí nghiệm đa pha',
-      badge: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-      card: 'bg-emerald-50/90 border-emerald-300 text-emerald-950',
-      dot: 'bg-emerald-500'
-    },
-    booking: {
-      label: 'Đặt lịch thiết bị',
-      badge: 'bg-sky-100 text-sky-800 border-sky-200',
-      card: 'bg-sky-50/90 border-sky-300 text-sky-950',
-      dot: 'bg-sky-500'
-    },
-    prep: {
-      label: 'Chuẩn bị mẫu / Đệm',
-      badge: 'bg-amber-100 text-amber-800 border-amber-200',
-      card: 'bg-amber-50/90 border-amber-300 text-amber-950',
-      dot: 'bg-amber-500'
-    },
-    event: {
-      label: 'Họp nhóm / Seminar',
-      badge: 'bg-indigo-100 text-indigo-800 border-indigo-200',
-      card: 'bg-indigo-50/90 border-indigo-300 text-indigo-950',
-      dot: 'bg-indigo-500'
-    }
+    experiment: { label: "Thí nghiệm", dot: "#059669" },
+    booking: { label: "Đặt thiết bị", dot: "#0284c7" },
+    prep: { label: "Chuẩn bị mẫu", dot: "#d97706" },
+    event: { label: "Họp / Seminar", dot: "#4f46e5" },
   };
 
-  const [viewMode, setViewMode] = useState('week'); // 'week' | 'month' | 'table' | 'flow'
+  const [viewMode, setViewMode] = useState("month"); // list | week | month | year
   const [anchorDate, setAnchorDate] = useState(() => new Date());
-  const [events, setEvents] = useState([]);
   const [showComposer, setShowComposer] = useState(false);
+  const [category, setCategory] = useState("experiment");
+  const [title, setTitle] = useState("");
+  const [date, setDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [time, setTime] = useState("08:00");
+  const [note, setNote] = useState("");
 
-  // Form tạo lịch trình mới
-  const [category, setCategory] = useState('experiment');
-  const [title, setTitle] = useState('');
-  const [notes, setNotes] = useState('');
-  const [startDate, setStartDate] = useState(() => new Date().toISOString().split('T')[0]);
-  const [startTime, setStartTime] = useState('08:30');
-  const [endTime, setEndTime] = useState('10:30');
-  const [repeatRule, setRepeatRule] = useState('none'); // 'none' | 'daily' | 'weekly'
-  const [phases, setPhases] = useState([
-    { id: 1, name: 'Chuẩn bị & Nạp mẫu (Setup)', hours: 1, kind: 'hands-on' },
-    { id: 2, name: 'Ủ nhiệt / Nuôi cấy (Incubation)', hours: 4, kind: 'incubation' },
-    { id: 3, name: 'Đọc & Phân tích kết quả (Analysis)', hours: 1, kind: 'hands-on' },
-  ]);
+  const [events, setEvents] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("zolab_lab_calendar") || "null");
+      return Array.isArray(saved) ? saved : [];
+    } catch (e) { return []; }
+  });
 
   useEffect(() => {
-    if (!user) { setEvents([]); return; }
-    const q = query(collection(db, 'lab_events_v2'), where('uid', '==', user.uid));
-    return onSnapshot(q, snap => {
-      setEvents(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-    });
-  }, [user]);
+    try { localStorage.setItem("zolab_lab_calendar", JSON.stringify(events)); } catch (e) {}
+  }, [events]);
 
-  const toIsoDate = (d) => {
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-  };
-
-  const todayStr = toIsoDate(new Date());
-
-  // Tính 7 ngày trong tuần hiện tại (Thứ 2 -> Chủ nhật)
-  const getWeekDays = (baseDate) => {
-    const d = new Date(baseDate);
-    const day = d.getDay();
-    const diffToMon = d.getDate() - day + (day === 0 ? -6 : 1);
-    const monday = new Date(d.setDate(diffToMon));
-    return Array.from({ length: 7 }).map((_, i) => {
-      const item = new Date(monday);
-      item.setDate(monday.getDate() + i);
-      return item;
-    });
-  };
-
-  // Tính lưới các ngày trong tháng
-  const getMonthCells = (baseDate) => {
-    const year = baseDate.getFullYear();
-    const month = baseDate.getMonth();
-    const firstDay = new Date(year, month, 1);
-    const startOffset = (firstDay.getDay() + 6) % 7; // Thứ 2 = 0
-    const startCell = new Date(year, month, 1 - startOffset);
-    return Array.from({ length: 35 }).map((_, i) => {
-      const d = new Date(startCell);
-      d.setDate(startCell.getDate() + i);
-      return d;
-    });
-  };
-
-  const weekDays = getWeekDays(anchorDate);
-  const monthCells = getMonthCells(anchorDate);
-  const dayNames = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'];
-
-  const shiftRange = (dir) => {
-    const next = new Date(anchorDate);
-    if (viewMode === 'month') {
-      next.setMonth(next.getMonth() + dir);
-    } else {
-      next.setDate(next.getDate() + dir * 7);
-    }
-    setAnchorDate(next);
-  };
-
-  const totalPhaseHours = phases.reduce((s, p) => s + (parseFloat(p.hours) || 0), 0);
-
-  const openQuickCreate = (dateStr) => {
-    setStartDate(dateStr);
-    setShowComposer(true);
-  };
-
-  const handleSaveEvent = async (e) => {
+  const addEvent = (e) => {
     e.preventDefault();
-    if (!user) return alert('Hãy đăng nhập Google ở thanh bên trái để lưu lịch thí nghiệm lên Cloud!');
-    if (!title.trim()) return alert('Vui lòng nhập tiêu đề công việc / thí nghiệm.');
-
-    await addDoc(collection(db, 'lab_events_v2'), {
-      uid: user.uid,
-      category,
-      title: title.trim(),
-      notes: notes.trim(),
-      startDate,
-      startTime,
-      endTime,
-      repeatRule,
-      phases: category === 'experiment' ? phases.filter(p => p.name.trim()) : [],
-      done: false,
-      createdAt: serverTimestamp()
-    });
-
-    setTitle('');
-    setNotes('');
-    setShowComposer(false);
+    if (!title.trim()) return;
+    const item = { id: Date.now(), title: title.trim(), category, date, time, note: note.trim(), done: false };
+    setEvents((prev) => [item, ...prev].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)));
+    setTitle(""); setNote(""); setShowComposer(false);
   };
 
-  const exportIcsFile = (ev) => {
-    const cleanDate = (ev.startDate || todayStr).replace(/-/g, '');
-    const startClean = (ev.startTime || '08:00').replace(':', '') + '00';
-    const endClean = (ev.endTime || '10:00').replace(':', '') + '00';
-    const ics = [
-      'BEGIN:VCALENDAR',
-      'VERSION:2.0',
-      'PRODID:-//ZoLab//Lab Scheduler//VI',
-      'BEGIN:VEVENT',
-      `DTSTART:${cleanDate}T${startClean}`,
-      `DTEND:${cleanDate}T${endClean}`,
-      `SUMMARY:[ZoLab] ${ev.title}`,
-      `DESCRIPTION:${ev.notes || categories[ev.category]?.label || ''}`,
-      'END:VEVENT',
-      'END:VCALENDAR'
-    ].join('\r\n');
+  const toggleDone = (id) => setEvents((prev) => prev.map((ev) => (ev.id === id ? { ...ev, done: !ev.done } : ev)));
+  const removeEvent = (id) => setEvents((prev) => prev.filter((ev) => ev.id !== id));
 
-    const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${ev.title.replace(/\s+/g, '_')}.ics`;
-    a.click();
-  };
+  const todayStr = new Date().toISOString().split("T")[0];
+  const curYear = anchorDate.getFullYear();
+  const curMonth = anchorDate.getMonth();
 
-  const sortedEvents = [...events].sort((a, b) =>
-    `${a.startDate} ${a.startTime}`.localeCompare(`${b.startDate} ${b.startTime}`)
-  );
+  const shiftMonth = (delta) => setAnchorDate(new Date(curYear, curMonth + delta, 1));
+  const shiftYear = (delta) => setAnchorDate(new Date(curYear + delta, curMonth, 1));
+
+  // Dữ liệu 7 ngày tới
+  const weekEvents = Array.from({ length: 7 }).map((_, idx) => {
+    const d = new Date();
+    d.setDate(d.getDate() + idx);
+    const ds = d.toISOString().split("T")[0];
+    return {
+      dateStr: ds,
+      label: d.toLocaleDateString("vi-VN", { weekday: "short", day: "2-digit", month: "2-digit" }),
+      items: events.filter((ev) => ev.date === ds),
+    };
+  });
+
+  // Dữ liệu lưới tháng
+  const firstDay = new Date(curYear, curMonth, 1);
+  const startOffset = (firstDay.getDay() + 6) % 7; // Thứ 2 = 0
+  const daysInMonth = new Date(curYear, curMonth + 1, 0).getDate();
+  const monthCells = Array.from({ length: startOffset + daysInMonth }).map((_, idx) => {
+    if (idx < startOffset) return null;
+    const dayNum = idx - startOffset + 1;
+    const ds = curYear + "-" + String(curMonth + 1).padStart(2, "0") + "-" + String(dayNum).padStart(2, "0");
+    return { dayNum, dateStr: ds, items: events.filter((ev) => ev.date === ds) };
+  });
 
   return (
-    <div className="space-y-5 max-w-5xl">
-      {/* Thanh điều hướng chính */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <CalendarDays className="text-emerald-600" /> Điều phối & Lịch trình thí nghiệm
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">Quản lý lịch chạy mẫu đa pha, đặt lịch thiết bị phòng lab và đồng bộ lịch cá nhân.</p>
-        </div>
-
-        <button
-          onClick={() => setShowComposer(!showComposer)}
-          className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-sm transition"
-        >
-          <Plus size={15} /> {showComposer ? 'Đóng biểu mẫu' : 'Lên lịch mới'}
-        </button>
-      </div>
-
-      {/* Khung tạo lịch trình / Thí nghiệm đa pha */}
-      {showComposer && (
-        <form onSubmit={handleSaveEvent} className="bg-white p-6 rounded-2xl border-2 border-emerald-200 shadow-sm space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-            <div className="flex flex-wrap gap-1.5">
-              {Object.entries(categories).map(([key, val]) => (
-                <button
-                  type="button"
-                  key={key}
-                  onClick={() => setCategory(key)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
-                    category === key ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  {val.label}
-                </button>
-              ))}
-            </div>
-            <button type="button" onClick={() => setShowComposer(false)} className="text-xs text-slate-400 hover:text-slate-700">
-              Hủy bỏ
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Tên công việc / Thí nghiệm</label>
-                <input
-                  value={title}
-                  onChange={e => setTitle(e.target.value)}
-                  placeholder="VD: Chạy Real-time RT-PCR 24 mẫu hoặc Đặt máy ly tâm lạnh..."
-                  className="w-full p-2.5 border rounded-xl text-sm font-semibold"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Ghi chú địa điểm / Mã mẫu / Thiết bị</label>
-                <textarea
-                  rows="2"
-                  value={notes}
-                  onChange={e => setNotes(e.target.value)}
-                  placeholder="Phòng SHPT, chuẩn bị sẵn primer và master mix..."
-                  className="w-full p-2.5 border rounded-xl text-xs"
-                />
-              </div>
-
-              <div className="grid grid-cols-3 gap-2 text-xs">
-                <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Ngày bắt đầu</label>
-                  <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className="w-full p-2 border rounded-xl font-semibold" />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Giờ bắt đầu</label>
-                  <input type="time" value={startTime} onChange={e => setStartTime(e.target.value)} className="w-full p-2 border rounded-xl font-semibold" />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Giờ kết thúc</label>
-                  <input type="time" value={endTime} onChange={e => setEndTime(e.target.value)} className="w-full p-2 border rounded-xl font-semibold" />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between text-xs pt-1">
-                <span className="font-semibold text-slate-600">Lặp lại định kỳ:</span>
-                <select value={repeatRule} onChange={e => setRepeatRule(e.target.value)} className="p-2 border rounded-xl bg-slate-50 font-semibold">
-                  <option value="none">Không lặp lại</option>
-                  <option value="daily">Hàng ngày (theo dõi mẫu)</option>
-                  <option value="weekly">Hàng tuần</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Cột phải biểu mẫu: Chuỗi pha thao tác nếu chọn Thí nghiệm đa pha */}
-            <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3">
-              {category === 'experiment' ? (
-                <>
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-800">Chuỗi các pha thực hiện (Phases)</span>
-                    <span className="text-[11px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-lg">
-                      Tổng: {totalPhaseHours} giờ
-                    </span>
-                  </div>
-
-                  <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                    {phases.map((p, idx) => (
-                      <div key={p.id} className="flex items-center gap-1.5 bg-white p-2 rounded-xl border border-slate-200 text-xs">
-                        <span className="w-5 h-5 rounded bg-emerald-600 text-white font-bold flex items-center justify-center shrink-0 text-[10px]">
-                          {idx + 1}
-                        </span>
-                        <input
-                          value={p.name}
-                          onChange={e => setPhases(phases.map(item => item.id === p.id ? { ...item, name: e.target.value } : item))}
-                          placeholder="Tên pha..."
-                          className="flex-1 min-w-0 p-1 outline-none font-medium"
-                        />
-                        <input
-                          type="number"
-                          step="0.5"
-                          min="0.5"
-                          value={p.hours}
-                          onChange={e => setPhases(phases.map(item => item.id === p.id ? { ...item, hours: e.target.value } : item))}
-                          className="w-12 p-1 border rounded text-center font-bold"
-                        />
-                        <span className="text-slate-400">giờ</span>
-                        <button type="button" onClick={() => setPhases(phases.filter(item => item.id !== p.id))} className="text-slate-400 hover:text-rose-500">
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setPhases([...phases, { id: Date.now(), name: 'Thao tác tay (Hands-on)', hours: 1, kind: 'hands-on' }])}
-                      className="flex-1 py-1.5 border border-dashed border-slate-300 hover:border-emerald-400 rounded-xl text-xs font-semibold text-slate-600"
-                    >
-                      + Thao tác tay
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPhases([...phases, { id: Date.now(), name: 'Ủ / Chờ phản ứng (Incubation)', hours: 2, kind: 'incubation' }])}
-                      className="flex-1 py-1.5 border border-dashed border-slate-300 hover:border-amber-400 rounded-xl text-xs font-semibold text-slate-600"
-                    >
-                      + Thời gian ủ
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <div className="h-full flex flex-col items-center justify-center text-center p-4 text-xs text-slate-500 space-y-2">
-                  <span className={`px-3 py-1 rounded-full font-bold border ${categories[category].badge}`}>
-                    {categories[category].label}
-                  </span>
-                  <p>Sự kiện sẽ hiển thị nổi bật trên lịch tuần, lịch tháng và cho phép tải file lịch <strong>.ICS</strong> đồng bộ sang điện thoại.</p>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="flex justify-end pt-2 border-t border-slate-100">
-            <button type="submit" className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm">
-              + Lưu vào lịch thí nghiệm
-            </button>
-          </div>
-        </form>
-      )}
-
-      {/* Thanh công cụ chuyển chế độ xem & Điều hướng ngày */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex items-center gap-2">
-          <button onClick={() => shiftRange(-1)} className="px-2.5 py-1.5 rounded-lg border bg-slate-50 hover:bg-slate-100 font-bold">
-            ←
-          </button>
-          <button onClick={() => setAnchorDate(new Date())} className="px-3 py-1.5 rounded-lg border bg-white hover:bg-slate-50 font-bold text-slate-700">
-            Hôm nay
-          </button>
-          <button onClick={() => shiftRange(1)} className="px-2.5 py-1.5 rounded-lg border bg-slate-50 hover:bg-slate-100 font-bold">
-            →
-          </button>
-          <span className="font-extrabold text-sm text-slate-900 ml-1">
-            Tháng {anchorDate.getMonth() + 1} / {anchorDate.getFullYear()}
-          </span>
-        </div>
-
-        <div className="flex bg-slate-100 p-1 rounded-xl font-bold">
+    <div className="max-w-xl mx-auto px-3 sm:px-4 py-4 space-y-4">
+      <div className="flex items-center gap-2">
+        <div className="flex flex-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700">
           {[
-            { id: 'week', label: 'Tuần' },
-            { id: 'month', label: 'Tháng' },
-            { id: 'table', label: 'Bảng danh sách' },
-            { id: 'flow', label: 'Dòng chảy pha' },
-          ].map(tab => (
-            <button
-              key={tab.id}
-              onClick={() => setViewMode(tab.id)}
-              className={`px-3 py-1.5 rounded-lg transition ${
-                viewMode === tab.id ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* CHẾ ĐỘ 1: LỊCH TUẦN (WEEK VIEW) */}
-      {viewMode === 'week' && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2.5">
-          {weekDays.map((d, idx) => {
-            const dStr = toIsoDate(d);
-            const isToday = dStr === todayStr;
-            const dayEvents = sortedEvents.filter(ev => ev.startDate === dStr);
+            { id: "list", label: "DS" },
+            { id: "week", label: "7 ngày" },
+            { id: "month", label: "Tháng" },
+            { id: "year", label: "Năm" },
+          ].map((tab) => {
+            const active = viewMode === tab.id;
             return (
-              <div
-                key={dStr}
-                className={`bg-white rounded-2xl border p-3 min-h-[260px] flex flex-col justify-between transition ${
-                  isToday ? 'border-emerald-500 ring-2 ring-emerald-500/20' : 'border-slate-200'
-                }`}
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setViewMode(tab.id)}
+                className={"flex-1 py-2 rounded-xl text-xs font-semibold transition " + (active ? "text-white shadow-sm" : "text-slate-600 dark:text-slate-300")}
+                style={active ? { backgroundColor: "var(--zolab-accent, #059669)" } : undefined}
               >
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                    <div>
-                      <span className={`text-[11px] font-bold block ${isToday ? 'text-emerald-700' : 'text-slate-400'}`}>
-                        {dayNames[idx]}
-                      </span>
-                      <span className={`text-base font-extrabold ${isToday ? 'text-emerald-700' : 'text-slate-900'}`}>
-                        {d.getDate()}/{d.getMonth() + 1}
-                      </span>
-                    </div>
-                    <button
-                      onClick={() => openQuickCreate(dStr)}
-                      title="Thêm nhanh vào ngày này"
-                      className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-emerald-100 text-slate-600 hover:text-emerald-700 font-bold flex items-center justify-center"
-                    >
-                      +
-                    </button>
-                  </div>
-
-                  {dayEvents.length === 0 ? (
-                    <p className="text-[11px] text-slate-300 text-center pt-6">Trống lịch</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {dayEvents.map(ev => {
-                        const cat = categories[ev.category] || categories.event;
-                        return (
-                          <div key={ev.id} className={`p-2.5 rounded-xl border text-xs space-y-1 ${cat.card}`}>
-                            <div className="flex items-center justify-between gap-1">
-                              <span className="font-mono text-[10px] font-bold opacity-80">{ev.startTime}</span>
-                              <button onClick={() => deleteDoc(doc(db, 'lab_events_v2', ev.id))} className="opacity-50 hover:opacity-100">
-                                <Trash2 size={11} />
-                              </button>
-                            </div>
-                            <p className="font-bold leading-snug">{ev.title}</p>
-                            {ev.phases && ev.phases.length > 0 && (
-                              <span className="text-[10px] font-semibold opacity-75 block">
-                                {ev.phases.length} pha • {ev.phases.reduce((s, p) => s + (parseFloat(p.hours) || 0), 0)}h
-                              </span>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
+                {tab.label}
+              </button>
             );
           })}
         </div>
+        <button
+          type="button"
+          onClick={() => setShowComposer((v) => !v)}
+          className="px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-white shrink-0 active:scale-95 transition"
+          style={{ backgroundColor: "var(--zolab-accent, #059669)" }}
+        >
+          {showComposer ? "Đóng" : "+ Thêm"}
+        </button>
+      </div>
+
+      {showComposer && (
+        <form onSubmit={addEvent} className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 space-y-3 shadow-sm">
+          <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Nội dung lịch..." className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white" />
+          <div className="flex flex-wrap gap-1.5">
+            {Object.entries(categories).map(([key, cfg]) => {
+              const active = category === key;
+              return (
+                <button key={key} type="button" onClick={() => setCategory(key)} className={"px-3 py-1.5 rounded-full text-xs font-semibold border transition " + (active ? "text-white border-transparent" : "bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700")} style={active ? { backgroundColor: cfg.dot } : undefined}>
+                  {cfg.label}
+                </button>
+              );
+            })}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white" />
+            <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white" />
+          </div>
+          <input type="text" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ghi chú ngắn..." className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white" />
+          <button type="submit" className="w-full py-2.5 rounded-xl text-sm font-semibold text-white" style={{ backgroundColor: "var(--zolab-accent, #059669)" }}>Lưu lịch trình</button>
+        </form>
       )}
 
-      {/* CHẾ ĐỘ 2: LỊCH THÁNG (MONTH VIEW) */}
-      {viewMode === 'month' && (
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-          <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-bold text-slate-400 pb-2">
-            {dayNames.map(n => <div key={n}>{n}</div>)}
+      {viewMode === "month" && (
+        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3.5 space-y-3 shadow-sm">
+          <div className="flex items-center justify-between">
+            <button type="button" onClick={() => shiftMonth(-1)} className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-bold text-slate-700 dark:text-slate-200">‹</button>
+            <div className="text-sm font-bold text-slate-900 dark:text-white">Tháng {curMonth + 1} / {curYear}</div>
+            <button type="button" onClick={() => shiftMonth(1)} className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-bold text-slate-700 dark:text-slate-200">›</button>
           </div>
-          <div className="grid grid-cols-7 gap-1.5">
-            {monthCells.map(cell => {
-              const cStr = toIsoDate(cell);
-              const inMonth = cell.getMonth() === anchorDate.getMonth();
-              const isToday = cStr === todayStr;
-              const cellEvents = sortedEvents.filter(ev => ev.startDate === cStr);
+          <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-400">
+            {["T2", "T3", "T4", "T5", "T6", "T7", "CN"].map((d) => <div key={d}>{d}</div>)}
+          </div>
+          <div className="grid grid-cols-7 gap-1">
+            {monthCells.map((cell, idx) => {
+              if (!cell) return <div key={"e" + idx} />;
+              const isToday = cell.dateStr === todayStr;
               return (
-                <div
-                  key={cStr}
-                  onClick={() => openQuickCreate(cStr)}
-                  className={`min-h-[88px] p-1.5 rounded-xl border cursor-pointer transition ${
-                    isToday ? 'border-emerald-500 bg-emerald-50/30' : inMonth ? 'border-slate-200 bg-white hover:border-emerald-300' : 'border-slate-100 bg-slate-50/50 text-slate-400'
-                  }`}
+                <button
+                  key={cell.dateStr}
+                  type="button"
+                  onClick={() => { setDate(cell.dateStr); setShowComposer(true); }}
+                  className={"min-h-[46px] rounded-xl p-1 flex flex-col items-center justify-start border text-xs transition " + (isToday ? "border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30 font-bold" : "border-slate-100 dark:border-slate-800")}
                 >
-                  <div className="flex justify-between items-center mb-1">
-                    <span className={`text-xs font-bold px-1.5 rounded ${isToday ? 'bg-emerald-600 text-white' : ''}`}>
-                      {cell.getDate()}
-                    </span>
+                  <span className="text-slate-800 dark:text-slate-100">{cell.dayNum}</span>
+                  <div className="flex flex-wrap justify-center gap-0.5 mt-1">
+                    {cell.items.slice(0, 3).map((ev) => (
+                      <span key={ev.id} className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: (categories[ev.category] || categories.experiment).dot }} />
+                    ))}
                   </div>
-                  <div className="space-y-1">
-                    {cellEvents.slice(0, 2).map(ev => {
-                      const cat = categories[ev.category] || categories.event;
-                      return (
-                        <div key={ev.id} className={`text-[10px] font-semibold px-1.5 py-0.5 rounded truncate border ${cat.card}`}>
-                          {ev.title}
-                        </div>
-                      );
-                    })}
-                    {cellEvents.length > 2 && (
-                      <span className="text-[10px] text-emerald-700 font-bold block pl-1">+{cellEvents.length - 2} lịch khác</span>
-                    )}
-                  </div>
-                </div>
+                </button>
               );
             })}
           </div>
         </div>
       )}
 
-      {/* CHẾ ĐỘ 3: BẢNG DANH SÁCH (TABLE VIEW) */}
-      {viewMode === 'table' && (
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
-          {sortedEvents.length === 0 ? (
-            <p className="text-center text-xs text-slate-400 py-8">Chưa có kế hoạch thí nghiệm nào được tạo.</p>
-          ) : (
-            <table className="w-full text-xs text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-100 text-slate-600">
-                  <th className="p-2.5 rounded-tl-lg">Ngày & Giờ</th>
-                  <th className="p-2.5">Phân loại</th>
-                  <th className="p-2.5">Nội dung công việc</th>
-                  <th className="p-2.5">Ghi chú</th>
-                  <th className="p-2.5 text-right rounded-tr-lg">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {sortedEvents.map(ev => {
-                  const cat = categories[ev.category] || categories.event;
-                  return (
-                    <tr key={ev.id} className="hover:bg-slate-50/70">
-                      <td className="p-2.5 font-mono font-bold text-slate-800 whitespace-nowrap">
-                        {ev.startDate} • {ev.startTime}
-                      </td>
-                      <td className="p-2.5">
-                        <span className={`px-2 py-0.5 rounded-md border text-[11px] font-bold ${cat.badge}`}>
-                          {cat.label}
-                        </span>
-                      </td>
-                      <td className="p-2.5 font-bold text-slate-900">{ev.title}</td>
-                      <td className="p-2.5 text-slate-500 max-w-xs truncate">{ev.notes || '—'}</td>
-                      <td className="p-2.5 text-right whitespace-nowrap space-x-2">
-                        <button onClick={() => exportIcsFile(ev)} className="px-2 py-1 rounded bg-emerald-50 text-emerald-700 font-semibold hover:bg-emerald-100">
-                          Tải .ICS
-                        </button>
-                        <button onClick={() => deleteDoc(doc(db, 'lab_events_v2', ev.id))} className="text-slate-400 hover:text-rose-600">
-                          <Trash2 size={14} className="inline" />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
+      {viewMode === "year" && (
+        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3.5 space-y-3 shadow-sm">
+          <div className="flex items-center justify-between">
+            <button type="button" onClick={() => shiftYear(-1)} className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-bold text-slate-700 dark:text-slate-200">‹</button>
+            <div className="text-sm font-bold text-slate-900 dark:text-white">Năm {curYear}</div>
+            <button type="button" onClick={() => shiftYear(1)} className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-bold text-slate-700 dark:text-slate-200">›</button>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {Array.from({ length: 12 }).map((_, mIdx) => {
+              const prefix = curYear + "-" + String(mIdx + 1).padStart(2, "0");
+              const count = events.filter((ev) => ev.date.startsWith(prefix)).length;
+              const isCur = new Date().getFullYear() === curYear && new Date().getMonth() === mIdx;
+              return (
+                <button
+                  key={mIdx}
+                  type="button"
+                  onClick={() => { setAnchorDate(new Date(curYear, mIdx, 1)); setViewMode("month"); }}
+                  className={"rounded-xl p-3 border text-center transition " + (isCur ? "border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30" : "border-slate-200/70 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40")}
+                >
+                  <div className="text-xs font-bold text-slate-900 dark:text-white">Tháng {mIdx + 1}</div>
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">{count > 0 ? count + " lịch" : "Trống"}</div>
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 
-      {/* CHẾ ĐỘ 4: DÒNG CHẢY THÍ NGHIỆM ĐA PHA (FLOW VIEW) */}
-      {viewMode === 'flow' && (
-        <div className="space-y-3">
-          {sortedEvents.filter(ev => ev.phases && ev.phases.length > 0).length === 0 ? (
-            <div className="bg-white p-10 rounded-2xl border border-slate-200 text-center space-y-2">
-              <p className="text-sm font-bold text-slate-800">Chưa có thí nghiệm đa pha nào</p>
-              <p className="text-xs text-slate-500">Bấm "Lên lịch mới" và chọn thẻ "Thí nghiệm đa pha" để lập sơ đồ các bước Setup – Ủ mẫu – Phân tích.</p>
-            </div>
-          ) : (
-            sortedEvents.filter(ev => ev.phases && ev.phases.length > 0).map(ev => {
-              const totalH = ev.phases.reduce((s, p) => s + (parseFloat(p.hours) || 0), 0);
+      {viewMode === "list" && (
+        events.length === 0 ? (
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-8 text-center text-sm text-slate-500">Chưa có lịch nào. Bấm <b>+ Thêm</b> để tạo mới.</div>
+        ) : (
+          <div className="space-y-2.5">
+            {events.map((ev) => {
+              const cfg = categories[ev.category] || categories.experiment;
               return (
-                <div key={ev.id} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <span className="text-xs font-mono font-bold text-emerald-700">{ev.startDate} • Bắt đầu {ev.startTime}</span>
-                      <h3 className="text-base font-bold text-slate-900">{ev.title}</h3>
+                <div key={ev.id} className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3.5 flex items-start gap-3 shadow-sm">
+                  <button type="button" onClick={() => toggleDone(ev.id)} className="mt-0.5 w-5 h-5 rounded-full border-2 shrink-0 flex items-center justify-center text-[10px] text-white" style={{ borderColor: cfg.dot, backgroundColor: ev.done ? cfg.dot : "transparent" }}>{ev.done ? "✓" : ""}</button>
+                  <div className="flex-1 min-w-0">
+                    <div className={"text-sm font-bold text-slate-900 dark:text-white break-words " + (ev.done ? "line-through opacity-50" : "")}>{ev.title}</div>
+                    <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-2">
+                      <span>{ev.date === todayStr ? "Hôm nay" : ev.date} · {ev.time}</span>
+                      <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold">{cfg.label}</span>
                     </div>
-                    <span className="px-3 py-1 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
-                      Tổng thời lượng: {totalH} giờ
-                    </span>
+                    {ev.note && <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">{ev.note}</div>}
                   </div>
-
-                  {/* Thanh tiến trình các pha nối tiếp */}
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    {ev.phases.map((p, idx) => (
-                      <React.Fragment key={idx}>
-                        <div className={`px-3.5 py-2.5 rounded-xl border text-xs ${
-                          p.kind === 'incubation' ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                        }`}>
-                          <span className="font-bold block">{p.name}</span>
-                          <span className="text-[11px] opacity-80">{p.hours} giờ ({p.kind === 'incubation' ? 'Thời gian ủ/chờ' : 'Thao tác tay'})</span>
-                        </div>
-                        {idx < ev.phases.length - 1 && <span className="text-slate-400 font-bold">→</span>}
-                      </React.Fragment>
-                    ))}
-                  </div>
+                  <button type="button" onClick={() => removeEvent(ev.id)} className="text-slate-400 hover:text-rose-500 text-xs px-1">✕</button>
                 </div>
               );
-            })
-          )}
+            })}
+          </div>
+        )
+      )}
+
+      {viewMode === "week" && (
+        <div className="space-y-2.5">
+          {weekEvents.map((day) => (
+            <div key={day.dateStr} className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3.5 space-y-2 shadow-sm">
+              <div className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">{day.dateStr === todayStr ? "Hôm nay — " : ""}{day.label}</div>
+              {day.items.length === 0 ? <div className="text-xs text-slate-400">Trống</div> : day.items.map((ev) => {
+                const cfg = categories[ev.category] || categories.experiment;
+                return (
+                  <div key={ev.id} className="flex items-center gap-2 text-sm text-slate-800 dark:text-slate-100">
+                    <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: cfg.dot }} />
+                    <span className="font-mono text-xs text-slate-500 shrink-0">{ev.time}</span>
+                    <span className={"break-words " + (ev.done ? "line-through opacity-50" : "")}>{ev.title}</span>
+                  </div>
+                );
+              })}
+            </div>
+          ))}
         </div>
       )}
     </div>
@@ -9213,966 +7172,628 @@ ${rawNotes}`;
 /* ==================== TRUNG TÂM TÀI KHOẢN & CÀI ĐẶT (DESKTOP & MOBILE) ==================== */
 function MobileSettingsWorkspace({ user, handleLogin, handleLogout }) {
   const [customName, setCustomName] = useState(
-    () => localStorage.getItem('zolab_display_name') || user?.displayName || 'Thành viên ZoLab'
+    () => localStorage.getItem("zolab_display_name") || user?.displayName || "Thành viên ZoLab"
   );
+  const [editingName, setEditingName] = useState(false);
   const [uiTheme, setUiTheme] = useState(
-    () => localStorage.getItem('zolab_ui_theme') || 'light'
-  ); // 'light' | 'dim' | 'contrast'
-  const [accentTheme, setAccentTheme] = useState(
-    () => localStorage.getItem('zolab_accent_theme') || 'emerald'
+    () => localStorage.getItem("zolab_ui_theme") || "light"
   );
+  const [accentTheme, setAccentTheme] = useState(
+    () => localStorage.getItem("zolab_accent_theme") || "emerald"
+  );
+  useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute("data-theme", uiTheme || "light");
+    root.setAttribute("data-accent", accentTheme || "emerald");
+    root.classList.toggle("dark", uiTheme === "dim");
+    localStorage.setItem("zolab_ui_theme", uiTheme);
+    localStorage.setItem("zolab_accent_theme", accentTheme);
+  }, [uiTheme, accentTheme]);
 
-  // Âm thanh, Rung & Màn hình
   const [hapticEnabled, setHapticEnabled] = useState(
-    () => localStorage.getItem('zolab_haptic') !== 'false'
+    () => localStorage.getItem("zolab_haptic") !== "false"
   );
   const [timerVibrate, setTimerVibrate] = useState(
-    () => localStorage.getItem('zolab_timer_vibrate') !== 'false'
+    () => localStorage.getItem("zolab_timer_vibrate") !== "false"
   );
   const [selectedSound, setSelectedSound] = useState(
-    () => localStorage.getItem('zolab_timer_sound') || 'chime'
+    () => localStorage.getItem("zolab_timer_sound") || "chime"
   );
   const [keepAwake, setKeepAwake] = useState(false);
-
-  // Quyền riêng tư, Cloud & API Key
   const [cloudSyncEnabled, setCloudSyncEnabled] = useState(
-    () => localStorage.getItem('zolab_cloud_sync') !== 'false'
+    () => localStorage.getItem("zolab_cloud_sync") !== "false"
   );
-  const [apiKey, setApiKey] = useState(() => localStorage.getItem('zolab_gemini_key') || '');
-  const [savedToast, setSavedToast] = useState('');
-
-  const [activeDays] = useState(() => {
-    try {
-      const today = new Date().toISOString().split('T')[0];
-      const stored = JSON.parse(localStorage.getItem('zolab_active_days') || '[]');
-      if (!stored.includes(today)) {
-        const updated = [...stored, today].slice(-60);
-        localStorage.setItem('zolab_active_days', JSON.stringify(updated));
-        return updated;
-      }
-      return stored;
-    } catch (e) {
-      return [];
-    }
-  });
+  const [savedToast, setSavedToast] = useState("");
 
   useEffect(() => {
-    if (user?.displayName && !localStorage.getItem('zolab_display_name')) {
+    if (user?.displayName && !localStorage.getItem("zolab_display_name")) {
       setCustomName(user.displayName);
     }
   }, [user]);
 
   useEffect(() => {
     let lock = null;
-    if (keepAwake && 'wakeLock' in navigator) {
-      navigator.wakeLock.request('screen').then(l => { lock = l; }).catch(() => {});
+    if (keepAwake && "wakeLock" in navigator) {
+      navigator.wakeLock.request("screen").then(l => { lock = l; }).catch(() => {});
     }
     return () => { if (lock) lock.release().catch(() => {}); };
   }, [keepAwake]);
 
-  const notifySaved = (msg) => {
+  const toast = (msg) => {
     setSavedToast(msg);
-    if (hapticEnabled && navigator.vibrate) navigator.vibrate(25);
-    setTimeout(() => setSavedToast(''), 2000);
+    setTimeout(() => setSavedToast(""), 1800);
   };
 
-  const previewAlarmSound = (soundId) => {
-    if (soundId === 'silent') return;
+  const toggleHaptic = () => {
+    const next = !hapticEnabled;
+    setHapticEnabled(next);
+    localStorage.setItem("zolab_haptic", String(next));
+    if (next && navigator.vibrate) navigator.vibrate(15);
+  };
+
+  const toggleTimerVibrate = () => {
+    const next = !timerVibrate;
+    setTimerVibrate(next);
+    localStorage.setItem("zolab_timer_vibrate", String(next));
+  };
+
+  const toggleCloudSync = () => {
+    const next = !cloudSyncEnabled;
+    setCloudSyncEnabled(next);
+    localStorage.setItem("zolab_cloud_sync", String(next));
+    toast(next ? "Đã bật đồng bộ Cloud" : "Đã tắt đồng bộ Cloud");
+  };
+
+  const saveDisplayName = () => {
+    const clean = customName.trim() || "Thành viên ZoLab";
+    setCustomName(clean);
+    localStorage.setItem("zolab_display_name", clean);
+    setEditingName(false);
+    toast("Đã lưu tên hiển thị");
+  };
+
+  const exportLocalData = () => {
     try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-
-      if (soundId === 'chime') {
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(587.33, ctx.currentTime);
-        osc.frequency.setValueAtTime(880, ctx.currentTime + 0.15);
-      } else if (soundId === 'pulse') {
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(740, ctx.currentTime);
-        osc.frequency.setValueAtTime(987.77, ctx.currentTime + 0.12);
-      } else if (soundId === 'sonar') {
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(1046.5, ctx.currentTime);
-      } else {
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(660, ctx.currentTime);
-        osc.frequency.setValueAtTime(520, ctx.currentTime + 0.15);
+      const data = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith("zolab_")) data[k] = localStorage.getItem(k);
       }
-
-      gain.gain.setValueAtTime(0.18, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.45);
-    } catch (e) {}
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "zolab-backup-" + new Date().toISOString().split("T")[0] + ".json";
+      a.click();
+      URL.revokeObjectURL(url);
+      toast("Đã xuất file sao lưu .json");
+    } catch (e) {
+      toast("Không thể xuất dữ liệu");
+    }
   };
 
-  const soundOptions = [
-    { id: 'silent', name: 'Im lặng (Chỉ rung)' },
-    { id: 'chime', name: 'Chuông tiêu chuẩn (Emerald Chime)' },
-    { id: 'pulse', name: 'Nhịp sinh học (Bio Pulse)' },
-    { id: 'sonar', name: 'Sóng siêu âm (Lab Sonar)' },
-    { id: 'alert', name: 'Cảnh báo khẩn (Urgent Beep)' },
+  const accents = [
+    { id: "emerald", color: "#059669", label: "Ngọc lục" },
+    { id: "blue", color: "#2563eb", label: "Xanh dương" },
+    { id: "indigo", color: "#4f46e5", label: "Chàm" },
+    { id: "amber", color: "#d97706", label: "Hổ phách" },
+    { id: "rose", color: "#e11d48", label: "Hồng đỏ" },
   ];
 
-  const themeSwatches = [
-    { id: 'emerald', label: 'Xanh ngọc', cls: 'bg-emerald-600' },
-    { id: 'teal', label: 'Xanh cổ vịt', cls: 'bg-teal-600' },
-    { id: 'cyan', label: 'Xanh lam', cls: 'bg-cyan-600' },
-    { id: 'indigo', label: 'Xanh chàm', cls: 'bg-indigo-600' },
-    { id: 'amber', label: 'Hổ phách', cls: 'bg-amber-600' },
-  ];
-
-  const hasEnvKey = Boolean(import.meta.env.VITE_GEMINI_API_KEY);
-  const isAiReady = hasEnvKey || Boolean(apiKey.trim());
-
-  const xpPoints = activeDays.length * 25;
-  const level = Math.floor(xpPoints / 100) + 1;
-  const levelProgress = xpPoints % 100;
-
-  const last28Days = Array.from({ length: 28 }).map((_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() - (27 - i));
-    const iso = d.toISOString().split('T')[0];
-    return { iso, active: activeDays.includes(iso), day: d.getDate() };
-  });
-
-  const exportLocalBackup = () => {
-    const backupData = {
-      exportedAt: new Date().toISOString(),
-      profile: { customName, uiTheme, accentTheme, selectedSound },
-      activeDays,
-      note: 'Bản sao lưu thiết lập cục bộ ZoLab'
-    };
-    const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `ZoLab_Backup_${new Date().toISOString().split('T')[0]}.json`;
-    a.click();
-    notifySaved('Đã tải bản sao lưu .JSON!');
-  };
-
-  const resetLocalCache = () => {
-    if (!window.confirm('Đặt lại toàn bộ tùy chọn hiển thị và xóa API Key lưu trên trình duyệt này? (Dữ liệu đã lưu trên Cloud vẫn giữ nguyên)')) return;
-    localStorage.removeItem('zolab_display_name');
-    localStorage.removeItem('zolab_ui_theme');
-    localStorage.removeItem('zolab_accent_theme');
-    localStorage.removeItem('zolab_gemini_key');
-    setApiKey('');
-    setUiTheme('light');
-    setAccentTheme('emerald');
-    notifySaved('Đã đặt lại cấu hình thiết bị');
-  };
+  const Toggle = ({ checked, onChange }) => (
+    <button
+      type="button"
+      onClick={onChange}
+      className={"w-12 h-7 rounded-full p-0.5 transition-colors flex items-center " + (checked ? "justify-end" : "justify-start bg-slate-300 dark:bg-slate-700")}
+      style={checked ? { backgroundColor: "var(--zolab-accent, #059669)" } : undefined}
+    >
+      <span className="w-6 h-6 rounded-full bg-white shadow-sm block" />
+    </button>
+  );
 
   return (
-    <div className="space-y-5 max-w-5xl mx-auto pb-8">
+    <div className="max-w-xl mx-auto px-3 sm:px-4 py-4 space-y-5">
       {savedToast && (
-        <div className="fixed top-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-slate-900 text-white text-xs font-bold shadow-lg">
-          ✓ {savedToast}
+        <div
+          className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full text-xs font-semibold text-white shadow-lg"
+          style={{ backgroundColor: "var(--zolab-accent, #059669)" }}
+        >
+          {savedToast}
         </div>
       )}
 
-      {/* Header */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Settings className="text-emerald-600" /> Tài khoản & Cài đặt không gian Lab
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">Quản lý hồ sơ đồng bộ Cloud, giao diện hiển thị, âm báo và cấu hình trợ lý AI.</p>
+      {/* Hồ sơ gọn */}
+      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 flex items-center gap-3.5 shadow-sm">
+        <div
+          className="w-12 h-12 rounded-full flex items-center justify-center text-white font-bold text-lg shrink-0"
+          style={{ backgroundColor: "var(--zolab-accent, #059669)" }}
+        >
+          {(customName || "Z")[0].toUpperCase()}
         </div>
+        <div className="flex-1 min-w-0">
+          {editingName ? (
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={customName}
+                onChange={(e) => setCustomName(e.target.value)}
+                className="flex-1 px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-900 dark:text-white"
+              />
+              <button
+                onClick={saveDisplayName}
+                className="px-3 py-1 rounded-lg text-xs font-semibold text-white"
+                style={{ backgroundColor: "var(--zolab-accent, #059669)" }}
+              >
+                Lưu
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="text-base font-bold text-slate-900 dark:text-white break-words">{customName}</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                {user?.email || "Chế độ ngoại tuyến (chưa đăng nhập)"}
+              </div>
+            </>
+          )}
+        </div>
+        {!editingName && (
+          <button
+            onClick={() => setEditingName(true)}
+            className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
+          >
+            Sửa
+          </button>
+        )}
+      </div>
 
-        <div className="flex items-center gap-2 text-xs">
-          <span className={`px-3 py-1.5 rounded-xl font-bold border ${
-            isAiReady ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'
-          }`}>
-            {isAiReady ? '✓ Trợ lý AI: Sẵn sàng (Không giới hạn)' : '⚠ Chưa gắn Gemini API Key'}
-          </span>
+      {/* Nhóm 1: Giao diện & Cá nhân hóa */}
+      <div className="space-y-2">
+        <div className="px-1 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+          Giao diện & Cá nhân hóa
+        </div>
+        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 shadow-sm overflow-hidden">
+          <div className="p-4 space-y-2.5">
+            <div className="text-sm font-semibold text-slate-900 dark:text-white">Chế độ hiển thị</div>
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                { id: "light", label: "Sáng" },
+                { id: "dim", label: "Dịu mắt" },
+                { id: "contrast", label: "Tương phản" },
+              ].map((t) => {
+                const active = uiTheme === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    onClick={() => setUiTheme(t.id)}
+                    className={
+                      "py-2 rounded-xl text-xs font-semibold border transition " +
+                      (active
+                        ? "text-white border-transparent"
+                        : "bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700")
+                    }
+                    style={active ? { backgroundColor: "var(--zolab-accent, #059669)" } : undefined}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="p-4 flex items-center justify-between gap-3">
+            <span className="text-sm font-semibold text-slate-900 dark:text-white">Màu điểm nhấn</span>
+            <div className="flex items-center gap-2.5">
+              {accents.map((a) => (
+                <button
+                  key={a.id}
+                  onClick={() => setAccentTheme(a.id)}
+                  aria-label={a.label}
+                  className={"w-7 h-7 rounded-full transition-transform " + (accentTheme === a.id ? "scale-110 ring-2 ring-offset-2 ring-slate-400" : "opacity-80")}
+                  style={{ backgroundColor: a.color }}
+                />
+              ))}
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* Bố cục 2 cột trên Desktop, 1 cột trên Mobile */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* CỘT TRÁI (5/12): Hồ sơ Nhà nghiên cứu, Chuỗi hoạt động & Phiên đăng nhập */}
-        <div className="lg:col-span-5 space-y-5">
-          {/* Thẻ Hồ sơ */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-            <div className="bg-gradient-to-br from-emerald-600 to-teal-700 p-5 text-white space-y-4">
-              <div className="flex items-center gap-3.5">
-                {user?.photoURL ? (
-                  <img src={user.photoURL} alt="avatar" className="w-14 h-14 rounded-2xl border-2 border-white/80 object-cover shadow" />
-                ) : (
-                  <div className="w-14 h-14 rounded-2xl bg-white/20 flex items-center justify-center font-extrabold text-xl">
-                    {(customName || 'Z')[0].toUpperCase()}
-                  </div>
-                )}
-                <div className="min-w-0">
-                  <span className="text-[10px] uppercase tracking-wider font-extrabold bg-white/20 px-2 py-0.5 rounded-md">
-                    Cấp độ Lab {level} • {activeDays.length} ngày hoạt động
-                  </span>
-                  <h3 className="text-lg font-extrabold truncate mt-1">{customName}</h3>
-                  <p className="text-xs opacity-85 truncate">{user ? user.email : 'Chế độ khách (Chưa đồng bộ Cloud)'}</p>
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <div className="flex justify-between text-[11px] font-semibold opacity-90">
-                  <span>Chỉ số chuyên cần phòng Lab</span>
-                  <span>{levelProgress} / 100 XP</span>
-                </div>
-                <div className="w-full h-2 bg-black/20 rounded-full overflow-hidden">
-                  <div className="h-full bg-white rounded-full transition-all duration-500" style={{ width: `${levelProgress}%` }} />
-                </div>
-              </div>
+      {/* Nhóm 2: Thao tác & Hẹn giờ */}
+      <div className="space-y-2">
+        <div className="px-1 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+          Thao tác & Hẹn giờ
+        </div>
+        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 shadow-sm overflow-hidden">
+          <div className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <div className="text-sm font-semibold text-slate-900 dark:text-white">Phản hồi rung (Haptic)</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">Rung nhẹ khi chạm đếm và thao tác</div>
             </div>
-
-            {/* Biểu đồ nhiệt 28 ngày */}
-            <div className="p-5 border-b border-slate-100 space-y-2.5 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-800">Tần suất sử dụng 28 ngày gần nhất</span>
-                <span className="text-[11px] text-emerald-700 font-bold">{activeDays.length} ngày</span>
-              </div>
-              <div className="grid grid-cols-7 gap-1.5">
-                {last28Days.map(d => (
-                  <div
-                    key={d.iso}
-                    title={d.iso}
-                    className={`h-7 rounded-lg flex items-center justify-center font-mono text-[10px] font-bold border ${
-                      d.active
-                        ? 'bg-emerald-600 text-white border-emerald-700'
-                        : 'bg-slate-50 text-slate-400 border-slate-200'
-                    }`}
-                  >
-                    {d.day}
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Chỉnh tên hiển thị & Đăng nhập/Đăng xuất */}
-            <div className="p-5 space-y-3 text-xs">
-              <div>
-                <label className="block font-bold text-slate-600 mb-1">Tên hiển thị trên báo cáo & hồ sơ</label>
-                <div className="flex items-center gap-2">
-                  <input
-                    value={customName}
-                    onChange={e => setCustomName(e.target.value)}
-                    placeholder="Nhập tên của bạn..."
-                    className="flex-1 min-w-0 p-2.5 border border-slate-200 rounded-xl font-bold text-slate-900 bg-slate-50"
-                  />
-                  <button
-                    onClick={() => {
-                      localStorage.setItem('zolab_display_name', customName.trim());
-                      notifySaved('Đã cập nhật tên hiển thị');
-                    }}
-                    className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold shrink-0"
-                  >
-                    Lưu tên
-                  </button>
-                </div>
-              </div>
-
-              {user ? (
-                <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
-                  <span className="text-emerald-700 font-semibold flex items-center gap-1.5">
-                    <CheckCircle2 size={14} /> Đang đồng bộ Google Cloud
-                  </span>
-                  <button
-                    onClick={handleLogout}
-                    className="px-3.5 py-2 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 font-bold"
-                  >
-                    Đăng xuất
-                  </button>
-                </div>
-              ) : (
-                <button
-                  onClick={handleLogin}
-                  className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold flex items-center justify-center gap-2 shadow-sm"
-                >
-                  <LogIn size={16} /> Đăng nhập Google để đồng bộ Cloud
-                </button>
-              )}
-            </div>
+            <Toggle checked={hapticEnabled} onChange={toggleHaptic} />
           </div>
-
-          {/* Thẻ Gói sử dụng (Mở khóa toàn bộ miễn phí) */}
-          <div className="bg-white p-5 rounded-2xl border border-emerald-200 shadow-sm space-y-2 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="font-extrabold text-sm text-slate-900">Phiên bản ZoLab Full Access</span>
-              <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-extrabold text-[11px]">
-                Đã mở khóa 100%
-              </span>
+          <div className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <div className="text-sm font-semibold text-slate-900 dark:text-white">Rung khi hết giờ (Timer)</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">Báo rung khi bộ đếm thời gian kết thúc</div>
             </div>
-            <p className="text-slate-600 leading-relaxed">
-              Tất cả công cụ phân tích Gel/Blot, Thư viện Ladder DNA/RNA/Protein, Đo kích thước đa hình, Sơ đồ khay 96 giếng và Đồng bộ Cloud đều hoạt động đầy đủ không giới hạn.
-            </p>
+            <Toggle checked={timerVibrate} onChange={toggleTimerVibrate} />
+          </div>
+          <div className="p-4 flex items-center justify-between gap-3">
+            <div className="text-sm font-semibold text-slate-900 dark:text-white">Âm báo Timer</div>
+            <select
+              value={selectedSound}
+              onChange={(e) => {
+                setSelectedSound(e.target.value);
+                localStorage.setItem("zolab_timer_sound", e.target.value);
+              }}
+              className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100"
+            >
+              <option value="chime">Chuông nhẹ</option>
+              <option value="beep">Bíp lab</option>
+              <option value="bell">Chuông ngân</option>
+            </select>
+          </div>
+          <div className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <div className="text-sm font-semibold text-slate-900 dark:text-white">Giữ màn hình luôn sáng</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">Hữu ích khi đang canh giờ ủ mẫu</div>
+            </div>
+            <Toggle checked={keepAwake} onChange={() => setKeepAwake((v) => !v)} />
           </div>
         </div>
+      </div>
 
-        {/* CỘT PHẢI (7/12): Giao diện hiển thị, Âm báo & Dữ liệu */}
-        <div className="lg:col-span-7 space-y-5">
-          {/* Card 1: Chế độ hiển thị & Màu điểm nhấn */}
-          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4 text-xs">
-            <h3 className="font-extrabold text-sm text-slate-900">1. Giao diện hiển thị (Mở khóa toàn bộ)</h3>
-
-            <div className="grid grid-cols-3 gap-2.5">
-              {[
-                { id: 'light', title: 'Sáng tiêu chuẩn', sub: 'Nền trắng thanh thoát', preview: 'bg-slate-50 border-slate-300' },
-                { id: 'dim', title: 'Dịu mắt phòng tối', sub: 'Giảm chói khi soi gel', preview: 'bg-slate-800 border-slate-700' },
-                { id: 'contrast', title: 'Tương phản cao', sub: 'Viền rõ nét ngoài lab', preview: 'bg-emerald-950 border-emerald-700' },
-              ].map(mode => (
-                <button
-                  key={mode.id}
-                  onClick={() => {
-                    setUiTheme(mode.id);
-                    localStorage.setItem('zolab_ui_theme', mode.id);
-                    notifySaved(`Đã chọn giao diện ${mode.title}`);
-                  }}
-                  className={`p-3 rounded-2xl border-2 text-left transition ${
-                    uiTheme === mode.id
-                      ? 'border-emerald-600 bg-emerald-50/60 shadow-xs'
-                      : 'border-slate-200 bg-white hover:border-emerald-300'
-                  }`}
-                >
-                  <div className={`w-full h-10 rounded-lg border mb-2 ${mode.preview}`} />
-                  <strong className="text-slate-900 block">{mode.title}</strong>
-                  <span className="text-[10px] text-slate-500 block mt-0.5">{mode.sub}</span>
-                </button>
-              ))}
+      {/* Nhóm 3: Dữ liệu & Tài khoản */}
+      <div className="space-y-2">
+        <div className="px-1 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+          Dữ liệu & Tài khoản
+        </div>
+        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 shadow-sm overflow-hidden">
+          <div className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <div className="text-sm font-semibold text-slate-900 dark:text-white">Đồng bộ Cloud</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">Tự động lưu ghi chú & lịch thí nghiệm</div>
             </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
-              <span className="font-bold text-slate-700">Màu điểm nhấn cá nhân:</span>
-              <div className="flex gap-2">
-                {themeSwatches.map(sw => (
-                  <button
-                    key={sw.id}
-                    onClick={() => {
-                      setAccentTheme(sw.id);
-                      localStorage.setItem('zolab_accent_theme', sw.id);
-                      notifySaved(`Đã chọn tông ${sw.label}`);
-                    }}
-                    title={sw.label}
-                    className={`w-6 h-6 rounded-full ${sw.cls} ${accentTheme === sw.id ? 'ring-2 ring-offset-2 ring-slate-900' : 'opacity-65'}`}
-                  />
-                ))}
-              </div>
-            </div>
+            <Toggle checked={cloudSyncEnabled} onChange={toggleCloudSync} />
           </div>
-
-          {/* Card 2: Tùy chỉnh thao tác & Âm báo Timer */}
-          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4 text-xs">
-            <h3 className="font-extrabold text-sm text-slate-900">2. Âm báo & Phản hồi thiết bị</h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <label className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2 cursor-pointer">
-                <div>
-                  <strong className="text-slate-900 block">Rung chạm</strong>
-                  <span className="text-[10px] text-slate-500">Khi bấm đếm mẫu</span>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={hapticEnabled}
-                  onChange={e => {
-                    setHapticEnabled(e.target.checked);
-                    localStorage.setItem('zolab_haptic', String(e.target.checked));
-                  }}
-                  className="w-4 h-4 accent-emerald-600"
-                />
-              </label>
-
-              <label className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2 cursor-pointer">
-                <div>
-                  <strong className="text-slate-900 block">Rung hết giờ</strong>
-                  <span className="text-[10px] text-slate-500">Báo rung Timer</span>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={timerVibrate}
-                  onChange={e => {
-                    setTimerVibrate(e.target.checked);
-                    localStorage.setItem('zolab_timer_vibrate', String(e.target.checked));
-                  }}
-                  className="w-4 h-4 accent-emerald-600"
-                />
-              </label>
-
-              <label className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2 cursor-pointer">
-                <div>
-                  <strong className="text-slate-900 block">Giữ sáng màn hình</strong>
-                  <span className="text-[10px] text-slate-500">Chống khóa máy</span>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={keepAwake}
-                  onChange={e => {
-                    setKeepAwake(e.target.checked);
-                    notifySaved(e.target.checked ? 'Đã bật giữ sáng màn hình' : 'Đã tắt giữ sáng màn hình');
-                  }}
-                  className="w-4 h-4 accent-emerald-600"
-                />
-              </label>
-            </div>
-
-            <div className="space-y-1.5">
-              <span className="font-bold text-slate-700 block">Chọn chuông báo kết thúc đồng hồ (bấm ▶ để nghe thử):</span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                {soundOptions.map(snd => (
-                  <div
-                    key={snd.id}
-                    onClick={() => {
-                      setSelectedSound(snd.id);
-                      localStorage.setItem('zolab_timer_sound', snd.id);
-                      previewAlarmSound(snd.id);
-                    }}
-                    className={`p-2.5 rounded-xl border flex items-center justify-between cursor-pointer transition ${
-                      selectedSound === snd.id
-                        ? 'border-emerald-600 bg-emerald-50/70 text-emerald-900 font-bold'
-                        : 'border-slate-200 bg-slate-50/50 text-slate-700 hover:bg-slate-100'
-                    }`}
-                  >
-                    <span className="truncate pr-2">{snd.name}</span>
-                    {snd.id !== 'silent' && (
-                      <button
-                        type="button"
-                        onClick={(e) => { e.stopPropagation(); previewAlarmSound(snd.id); }}
-                        className="w-6 h-6 rounded-full bg-white border border-slate-200 flex items-center justify-center text-emerald-700 shrink-0"
-                      >
-                        ▶
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Card 3: Quyền riêng tư, Cấu hình AI & Sao lưu dữ liệu */}
-          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4 text-xs">
-            <h3 className="font-extrabold text-sm text-slate-900">3. Quyền riêng tư, Trợ lý AI & Sao lưu</h3>
-
-            <label className="flex items-center justify-between gap-3 cursor-pointer pb-3 border-b border-slate-100">
-              <div>
-                <strong className="text-slate-900 block">Đồng bộ đám mây (Firebase Cloud Sync)</strong>
-                <span className="text-[11px] text-slate-500">Tự động lưu Quy trình, Sổ tay, Lịch và Sơ đồ khay giữa các thiết bị</span>
-              </div>
-              <input
-                type="checkbox"
-                checked={cloudSyncEnabled}
-                onChange={e => {
-                  setCloudSyncEnabled(e.target.checked);
-                  localStorage.setItem('zolab_cloud_sync', String(e.target.checked));
-                }}
-                className="w-4 h-4 accent-emerald-600"
-              />
-            </label>
-
-            <div className="space-y-3 pt-1">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <label className="font-bold text-slate-800 block">Trợ lý AI cá nhân (BYOK theo tài khoản Gmail)</label>
-                  <span className="text-[11px] text-slate-500">
-                    {user
-                      ? `Key được đồng bộ riêng cho ${user.email}`
-                      : 'Đăng nhập Google để tự động đồng bộ Key sang điện thoại'}
-                  </span>
-                </div>
-                <a
-                  href="https://aistudio.google.com/apikey"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 font-bold text-[11px]"
-                >
-                  + Lấy API Key miễn phí ↗
-                </a>
-              </div>
-
-              <div className="flex gap-2">
-                <input
-                  type="password"
-                  value={apiKey}
-                  onChange={e => setApiKey(e.target.value)}
-                  placeholder="Dán mã API Key (AIzaSy...) của Gmail bạn..."
-                  className="flex-1 p-2.5 border border-slate-200 rounded-xl font-mono bg-slate-50"
-                />
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const cleanKey = apiKey.trim();
-                    const curModel = localStorage.getItem('zolab_gemini_model') || 'gemini-3.8-flash';
-                    localStorage.setItem('zolab_gemini_key', cleanKey);
-                    if (user) {
-                      try {
-                        await setDoc(doc(db, 'user_ai_settings', user.uid), {
-                          apiKey: cleanKey,
-                          model: curModel,
-                          updatedAt: serverTimestamp(),
-                        }, { merge: true });
-                        notifySaved('Đã lưu & đồng bộ Key lên Cloud!');
-                      } catch (err) {
-                        notifySaved('Đã lưu Key trên thiết bị này');
-                      }
-                    } else {
-                      notifySaved('Đã lưu API Key trên thiết bị này');
-                    }
-                  }}
-                  className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shrink-0"
-                >
-                  Lưu Key
-                </button>
-              </div>
-
-              {/* Chọn cấp độ Model tùy theo gói API của người dùng */}
-              <div className="space-y-1.5">
-                <span className="font-bold text-slate-700 block">Cấp độ mô hình AI (tùy hạn mức tài khoản của bạn):</span>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  {[
-                    { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash-Lite', tag: 'Siêu nhanh • Free' },
-                    { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash', tag: 'Tiêu chuẩn • Free' },
-                    { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', tag: 'Thế hệ 4 • Free & Pro' },
-                    { id: 'gemini-4-neon', name: 'Gemini 4 Neon', tag: 'Chuyên sâu • Paid API' },
-                    { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon', tag: 'Tối đa • Flagship Reasoning' },
-                  ].map(m => {
-                    const selected = (localStorage.getItem('zolab_gemini_model') || 'gemini-3.8-flash') === m.id;
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={async () => {
-                          localStorage.setItem('zolab_gemini_model', m.id);
-                          if (user) {
-                            await setDoc(doc(db, 'user_ai_settings', user.uid), { model: m.id }, { merge: true }).catch(() => {});
-                          }
-                          notifySaved(`Đã chọn mô hình ${m.name}`);
-                        }}
-                        className={`p-2.5 rounded-xl border text-left transition ${
-                          selected
-                            ? 'border-emerald-600 bg-emerald-50/80 text-emerald-950 font-bold'
-                            : 'border-slate-200 bg-slate-50/50 text-slate-700 hover:bg-slate-100'
-                        }`}
-                      >
-                        <div className="text-xs font-extrabold">{m.name}</div>
-                        <div className="text-[10px] text-slate-500 mt-0.5">{m.tag}</div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
-            <div className="pt-2 border-t border-slate-100 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={exportLocalData}
+            className="w-full p-4 flex items-center justify-between text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 transition"
+          >
+            <span className="text-sm font-semibold text-slate-900 dark:text-white">Xuất bản sao lưu (.json)</span>
+            <span className="text-xs font-semibold" style={{ color: "var(--zolab-accent, #059669)" }}>Tải về</span>
+          </button>
+          <div className="p-4">
+            {user ? (
               <button
-                type="button"
-                onClick={exportLocalBackup}
-                className="flex-1 py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold"
+                onClick={handleLogout}
+                className="w-full py-2.5 rounded-xl text-sm font-semibold bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200/60 dark:border-rose-900"
               >
-                Xuất file sao lưu (.JSON)
+                Đăng xuất ({user.email})
               </button>
+            ) : (
               <button
-                type="button"
-                onClick={resetLocalCache}
-                className="py-2.5 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold"
+                onClick={handleLogin}
+                className="w-full py-2.5 rounded-xl text-sm font-semibold text-white"
+                style={{ backgroundColor: "var(--zolab-accent, #059669)" }}
               >
-                Đặt lại thiết lập cục bộ
+                Đăng nhập Google để đồng bộ
               </button>
-            </div>
+            )}
           </div>
         </div>
+      </div>
+
+      <div className="text-center text-xs text-slate-400 pt-2">
+        ZoLab v1.0 · Trợ lý phòng thí nghiệm
       </div>
     </div>
   );
-}
+
 /* ==================== SỔ TAY GHI CHÚ THÍ NGHIỆM ĐIỆN TỬ (ELN WORKSPACE) ==================== */
+}
+
 function LabNotesWorkspace({ user }) {
   const [notes, setNotes] = useState([]);
   const [activeNoteId, setActiveNoteId] = useState(null);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [filterTag, setFilterTag] = useState('Tất cả');
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filterTag, setFilterTag] = useState("Tất cả");
+  const [saving, setSaving] = useState(false);
 
-  // State của trang ghi chú đang mở
-  const [title, setTitle] = useState('');
-  const [tag, setTag] = useState('Sinh học phân tử');
-  const [expDate, setExpDate] = useState(() => new Date().toISOString().split('T')[0]);
-  const [blocks, setBlocks] = useState([
-    { id: 1, type: 'text', content: '' }
-  ]);
-  const [isAiFormatting, setIsAiFormatting] = useState(false);
+  const [title, setTitle] = useState("");
+  const [tag, setTag] = useState("Sinh học phân tử");
+  const [expDate, setExpDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [blocks, setBlocks] = useState([{ id: 1, type: "text", content: "" }]);
 
-  const tags = ['Sinh học phân tử', 'Vi sinh', 'Huyết học', 'Hóa sinh', 'Khác'];
+  const tags = ["Sinh học phân tử", "Vi sinh", "Huyết học", "Hóa sinh", "Khác"];
 
   useEffect(() => {
     if (!user) { setNotes([]); return; }
-    const q = query(collection(db, 'notes_v2'), where('uid', '==', user.uid));
-    return onSnapshot(q, snap => {
-      const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const q = query(collection(db, "notes_v2"), where("uid", "==", user.uid));
+    return onSnapshot(q, (snap) => {
+      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
       setNotes(list);
     });
   }, [user]);
 
   const startNewNote = () => {
-    setActiveNoteId('new');
-    setTitle('');
-    setTag('Sinh học phân tử');
-    setExpDate(new Date().toISOString().split('T')[0]);
+    setActiveNoteId("new");
+    setTitle("");
+    setTag("Sinh học phân tử");
+    setExpDate(new Date().toISOString().split("T")[0]);
     setBlocks([
-      { id: Date.now(), type: 'heading', content: '1. Mục tiêu & Mẫu thí nghiệm' },
-      { id: Date.now() + 1, type: 'text', content: '' },
-      { id: Date.now() + 2, type: 'heading', content: '2. Kết quả quan sát & Thông số đo' },
-      { id: Date.now() + 3, type: 'callout', content: '' },
+      { id: Date.now(), type: "heading", content: "1. Mục tiêu & Mẫu thí nghiệm" },
+      { id: Date.now() + 1, type: "text", content: "" },
+      { id: Date.now() + 2, type: "heading", content: "2. Kết quả quan sát & Thông số đo" },
+      { id: Date.now() + 3, type: "callout", content: "" },
     ]);
   };
 
   const openNote = (n) => {
     setActiveNoteId(n.id);
-    setTitle(n.title || 'Ghi chú chưa đặt tên');
-    setTag(n.tag || 'Sinh học phân tử');
-    setExpDate(n.expDate || new Date().toISOString().split('T')[0]);
-    setBlocks(n.blocks && n.blocks.length > 0 ? n.blocks : [{ id: 1, type: 'text', content: '' }]);
+    setTitle(n.title || "");
+    setTag(n.tag || "Sinh học phân tử");
+    setExpDate(n.expDate || new Date().toISOString().split("T")[0]);
+    setBlocks(n.blocks && n.blocks.length > 0 ? n.blocks : [{ id: 1, type: "text", content: "" }]);
   };
 
-  const addBlock = (type) => {
-    setBlocks([...blocks, { id: Date.now(), type, content: '', checked: false }]);
-  };
-
-  const updateBlock = (id, field, val) => {
-    setBlocks(blocks.map(b => b.id === id ? { ...b, [field]: val } : b));
-  };
-
-  const removeBlock = (id) => {
-    if (blocks.length <= 1) return;
-    setBlocks(blocks.filter(b => b.id !== id));
-  };
-
-  const handleSaveNote = async () => {
-    if (!user) return alert('Bạn hãy đăng nhập Google ở thanh bên trái để lưu ghi chú lên Cloud!');
-    if (!title.trim()) return alert('Vui lòng nhập tiêu đề trang ghi chú.');
-
-    await addDoc(collection(db, 'notes_v2'), {
-      uid: user.uid,
-      title,
-      tag,
-      expDate,
-      blocks,
-      createdAt: serverTimestamp()
-    });
-    alert('Đã lưu trang ghi chú thí nghiệm lên Cloud!');
-    setActiveNoteId(null);
-  };
-
-  const handleExportTxt = () => {
-    const lines = [
-      `TIÊU ĐỀ: ${title || 'Ghi chú thí nghiệm'}`,
-      `NGÀY THỰC HIỆN: ${expDate} | PHÂN MÔN: ${tag}`,
-      '--------------------------------------------------',
-      ...blocks.map(b => {
-        if (b.type === 'heading') return `\n### ${b.content}`;
-        if (b.type === 'todo') return `[${b.checked ? 'x' : ' '}] ${b.content}`;
-        if (b.type === 'callout') return `> GHI CHÚ KẾT QUẢ: ${b.content}`;
-        return b.content;
-      })
-    ].join('\n');
-
-    const blob = new Blob([lines], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${(title || 'ZoLab_Note').replace(/\s+/g, '_')}.txt`;
-    a.click();
-  };
-
-  const handleAiPolish = async () => {
-    const activeKey = (import.meta.env.VITE_GEMINI_API_KEY || localStorage.getItem('zolab_gemini_key') || '').trim();
-    if (!activeKey) return alert('Vui lòng cấu hình Gemini API Key ở mục Đếm khuẩn lạc hoặc biến môi trường trước.');
-
-    const rawText = blocks.map(b => b.content).filter(Boolean).join('\n');
-    if (!rawText.trim()) return alert('Hãy nhập một vài dòng ghi chép nháp trước khi nhờ AI sắp xếp.');
-
-    setIsAiFormatting(true);
+  const saveNote = async () => {
+    if (!user) {
+      alert("Vui lòng đăng nhập trong mục Cài đặt để lưu ghi chú lên Cloud.");
+      return;
+    }
+    setSaving(true);
     try {
-      const prompt = `Hãy biên tập lại các ghi chép thí nghiệm nháp sau thành các khối trình bày khoa học, rõ ràng, súc tích bằng tiếng Việt.
-Trả về DUY NHẤT mảng JSON hợp lệ (không markdown) gồm các object có dạng {"type": "heading" | "text" | "callout" | "todo", "content": "..."}:
-- "heading": dùng cho đề mục (Mục tiêu, Điều kiện, Kết quả, Kết luận)
-- "text": dùng cho nội dung mô tả thao tác
-- "callout": dùng để nhấn mạnh số liệu quan trọng hoặc kết luận
-- "todo": dùng cho việc cần làm tiếp theo
-Ghi chép nháp:
-${rawText}`;
-
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${getActiveAiConfig().model}:generateContent?key=${activeKey}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { temperature: 0.2 }
-          })
-        }
-      );
-      const data = await res.json();
-      const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
-      const parsed = JSON.parse(text.replace(/```json|```/g, '').trim());
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        setBlocks(parsed.map((item, idx) => ({
-          id: Date.now() + idx,
-          type: ['heading', 'text', 'callout', 'todo'].includes(item.type) ? item.type : 'text',
-          content: item.content || '',
-          checked: false
-        })));
+      const payload = {
+        uid: user.uid,
+        title: title.trim() || "Ghi chú chưa đặt tên",
+        tag,
+        expDate,
+        blocks,
+        updatedAt: Date.now(),
+      };
+      if (activeNoteId === "new") {
+        const ref = await addDoc(collection(db, "notes_v2"), payload);
+        setActiveNoteId(ref.id);
+      } else if (activeNoteId) {
+        await updateDoc(doc(db, "notes_v2", activeNoteId), payload);
       }
-    } catch (err) {
-      alert('Lỗi biên tập AI: ' + err.message);
+      if (navigator.vibrate) navigator.vibrate(15);
+    } catch (e) {
+      alert("Không thể lưu ghi chú: " + e.message);
     } finally {
-      setIsAiFormatting(false);
+      setSaving(false);
     }
   };
 
-  const filteredNotes = notes.filter(n => {
-    const matchTag = filterTag === 'Tất cả' || n.tag === filterTag;
-    const matchQuery = !searchQuery.trim() || (n.title || '').toLowerCase().includes(searchQuery.toLowerCase());
-    return matchTag && matchQuery;
+  const deleteNote = async (id) => {
+    if (!user || !id || id === "new") { setActiveNoteId(null); return; }
+    try {
+      await deleteDoc(doc(db, "notes_v2", id));
+      setActiveNoteId(null);
+    } catch (e) {
+      alert("Lỗi khi xóa ghi chú: " + e.message);
+    }
+  };
+
+  const addBlock = (type) => {
+    const content = type === "timestamp"
+      ? "[" + new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }) + " - " + new Date().toLocaleDateString("vi-VN") + "] "
+      : "";
+    setBlocks((prev) => [...prev, { id: Date.now() + Math.random(), type: type === "timestamp" ? "text" : type, content }]);
+  };
+
+  const updateBlock = (id, content) => {
+    setBlocks((prev) => prev.map((b) => (b.id === id ? { ...b, content } : b)));
+  };
+
+  const removeBlock = (id) => {
+    setBlocks((prev) => (prev.length <= 1 ? prev : prev.filter((b) => b.id !== id)));
+  };
+
+  const filteredNotes = notes.filter((n) => {
+    const matchTag = filterTag === "Tất cả" || n.tag === filterTag;
+    const q = searchQuery.trim().toLowerCase();
+    const matchText = !q || (n.title || "").toLowerCase().includes(q) || (n.blocks || []).some((b) => (b.content || "").toLowerCase().includes(q));
+    return matchTag && matchText;
   });
 
-  return (
-    <div className="space-y-5 max-w-5xl">
-      {/* Header */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <BookOpen className="text-emerald-600" /> Sổ tay thí nghiệm điện tử (Lab Notes)
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">Mỗi thí nghiệm một trang ghi chép có cấu trúc, đồng bộ Cloud giữa Máy tính và Điện thoại.</p>
+  if (activeNoteId !== null) {
+    return (
+      <div className="max-w-xl mx-auto px-3 sm:px-4 py-4 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <button
+            onClick={() => setActiveNoteId(null)}
+            className="px-3 py-2 rounded-xl text-sm font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
+          >
+            ← Danh sách
+          </button>
+          <div className="flex items-center gap-2">
+            {activeNoteId !== "new" && (
+              <button
+                onClick={() => deleteNote(activeNoteId)}
+                className="px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40"
+              >
+                Xóa
+              </button>
+            )}
+            <button
+              onClick={saveNote}
+              disabled={saving}
+              className="px-4 py-2 rounded-xl text-sm font-semibold text-white active:scale-95 transition"
+              style={{ backgroundColor: "var(--zolab-accent, #059669)" }}
+            >
+              {saving ? "Đang lưu..." : "Lưu"}
+            </button>
+          </div>
         </div>
 
+        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 space-y-3 shadow-sm">
+          <input
+            type="text"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Tiêu đề ghi chú thí nghiệm..."
+            className="w-full text-lg font-bold bg-transparent text-slate-900 dark:text-white focus:outline-none"
+          />
+          <div className="flex flex-wrap gap-2">
+            <select
+              value={tag}
+              onChange={(e) => setTag(e.target.value)}
+              className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200"
+            >
+              {tags.map((t) => <option key={t} value={t}>{t}</option>)}
+            </select>
+            <input
+              type="date"
+              value={expDate}
+              onChange={(e) => setExpDate(e.target.value)}
+              className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-2.5">
+          {blocks.map((b) => (
+            <div
+              key={b.id}
+              className={
+                "rounded-2xl border p-3 flex items-start gap-2 " +
+                (b.type === "callout"
+                  ? "bg-amber-50/60 dark:bg-amber-950/20 border-amber-200/80 dark:border-amber-900/60"
+                  : "bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800")
+              }
+            >
+              {b.type === "heading" ? (
+                <input
+                  type="text"
+                  value={b.content}
+                  onChange={(e) => updateBlock(b.id, e.target.value)}
+                  placeholder="Tiêu đề mục..."
+                  className="flex-1 bg-transparent font-bold text-sm text-slate-900 dark:text-white focus:outline-none"
+                />
+              ) : (
+                <textarea
+                  rows={2}
+                  value={b.content}
+                  onChange={(e) => updateBlock(b.id, e.target.value)}
+                  placeholder={b.type === "callout" ? "Kết luận / Lưu ý quan trọng..." : "Nhập nội dung ghi chú..."}
+                  className="flex-1 bg-transparent text-sm text-slate-800 dark:text-slate-100 focus:outline-none resize-none leading-relaxed"
+                />
+              )}
+              <button
+                type="button"
+                onClick={() => removeBlock(b.id)}
+                className="text-slate-400 hover:text-rose-500 text-xs px-1.5 py-0.5"
+                aria-label="Xóa dòng"
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+        </div>
+
+        {/* Thanh công cụ thêm block nhanh */}
+        <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+          {[
+            { type: "text", label: "+ Văn bản" },
+            { type: "heading", label: "+ Tiêu đề" },
+            { type: "callout", label: "+ Lưu ý" },
+            { type: "timestamp", label: "+ Chèn giờ" },
+          ].map((item) => (
+            <button
+              key={item.type}
+              type="button"
+              onClick={() => addBlock(item.type)}
+              className="shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 active:scale-95 transition"
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-xl mx-auto px-3 sm:px-4 py-4 space-y-4">
+      <div className="flex gap-2">
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Tìm ghi chú, tên mẫu..."
+          className="flex-1 px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-sm text-slate-900 dark:text-white"
+        />
         <button
           onClick={startNewNote}
-          className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-sm transition"
+          className="px-4 py-2.5 rounded-2xl text-sm font-semibold text-white shrink-0 active:scale-95 transition"
+          style={{ backgroundColor: "var(--zolab-accent, #059669)" }}
         >
-          <Plus size={15} /> Tạo trang ghi chú mới
+          + Tạo
         </button>
       </div>
 
-      {/* Giao diện soạn thảo 1 trang ghi chú */}
-      {activeNoteId ? (
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-          {/* Thanh công cụ trên cùng */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+      <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+        {["Tất cả", ...tags].map((t) => {
+          const active = filterTag === t;
+          return (
             <button
-              onClick={() => setActiveNoteId(null)}
-              className="text-xs font-semibold text-slate-500 hover:text-emerald-700"
+              key={t}
+              onClick={() => setFilterTag(t)}
+              className={
+                "shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition " +
+                (active
+                  ? "text-white border-transparent"
+                  : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700")
+              }
+              style={active ? { backgroundColor: "var(--zolab-accent, #059669)" } : undefined}
             >
-              ← Danh sách sổ tay
+              {t}
             </button>
+          );
+        })}
+      </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                onClick={handleAiPolish}
-                disabled={isAiFormatting}
-                className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-teal-50 text-teal-700 border border-teal-200 hover:bg-teal-100 transition"
-              >
-                {isAiFormatting ? 'AI đang sắp xếp...' : '✨ Chuẩn hóa bố cục bằng AI'}
-              </button>
-              <button
-                onClick={handleExportTxt}
-                className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition"
-              >
-                Tải file .TXT
-              </button>
-              {activeNoteId === 'new' && (
-                <button
-                  onClick={handleSaveNote}
-                  className="px-4 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm"
-                >
-                  Lưu lên Cloud
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Tiêu đề & Thẻ phân loại */}
-          <div className="space-y-3">
-            <input
-              value={title}
-              onChange={e => setTitle(e.target.value)}
-              placeholder="Nhập tên thí nghiệm (VD: Chạy Real-time RT-PCR mẫu ong đợt 2)..."
-              className="w-full text-xl font-bold text-slate-900 outline-none border-b border-slate-200 pb-2 focus:border-emerald-500"
-            />
-            <div className="flex flex-wrap items-center gap-3 text-xs">
-              <div className="flex items-center gap-1.5">
-                <span className="text-slate-500 font-medium">Ngày:</span>
-                <input type="date" value={expDate} onChange={e => setExpDate(e.target.value)} className="p-1.5 border rounded-lg bg-slate-50 font-semibold" />
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-slate-500 font-medium">Phân môn:</span>
-                <select value={tag} onChange={e => setTag(e.target.value)} className="p-1.5 border rounded-lg bg-slate-50 font-semibold">
-                  {tags.map(t => <option key={t} value={t}>{t}</option>)}
-                </select>
-              </div>
-            </div>
-          </div>
-
-          {/* Các khối nội dung (Blocks) */}
-          <div className="space-y-2.5 pt-2">
-            {blocks.map((b) => (
-              <div key={b.id} className="group flex items-start gap-2">
-                <div className="flex-1">
-                  {b.type === 'heading' && (
-                    <input
-                      value={b.content}
-                      onChange={e => updateBlock(b.id, 'content', e.target.value)}
-                      placeholder="Tiêu đề mục..."
-                      className="w-full text-base font-bold text-emerald-800 bg-emerald-50/40 px-3 py-1.5 rounded-lg outline-none focus:ring-1 focus:ring-emerald-400"
-                    />
-                  )}
-                  {b.type === 'text' && (
-                    <textarea
-                      rows="2"
-                      value={b.content}
-                      onChange={e => updateBlock(b.id, 'content', e.target.value)}
-                      placeholder="Ghi chép chi tiết diễn biến, thao tác hoặc nhận xét..."
-                      className="w-full text-sm text-slate-700 p-2.5 rounded-xl border border-slate-200 outline-none focus:border-emerald-400"
-                    />
-                  )}
-                  {b.type === 'todo' && (
-                    <div className="flex items-center gap-2.5 p-2 rounded-xl border border-slate-200 bg-slate-50/60">
-                      <input
-                        type="checkbox"
-                        checked={!!b.checked}
-                        onChange={e => updateBlock(b.id, 'checked', e.target.checked)}
-                        className="w-4 h-4 accent-emerald-600"
-                      />
-                      <input
-                        value={b.content}
-                        onChange={e => updateBlock(b.id, 'content', e.target.value)}
-                        placeholder="Việc cần làm tiếp theo..."
-                        className={`flex-1 text-sm bg-transparent outline-none ${b.checked ? 'line-through text-slate-400' : 'text-slate-800'}`}
-                      />
-                    </div>
-                  )}
-                  {b.type === 'callout' && (
-                    <div className="p-3 rounded-xl bg-amber-50/80 border-l-4 border-amber-400">
-                      <span className="text-[10px] font-bold uppercase text-amber-800 block mb-1">Số liệu nổi bật / Kết quả đo</span>
-                      <textarea
-                        rows="2"
-                        value={b.content}
-                        onChange={e => updateBlock(b.id, 'content', e.target.value)}
-                        placeholder="VD: Nồng độ RNA đạt 168.4 ng/µL, A260/280 = 2.04; giá trị Ct trung bình = 22.8..."
-                        className="w-full text-sm text-slate-800 bg-transparent outline-none"
-                      />
-                    </div>
-                  )}
-                </div>
-                <button
-                  onClick={() => removeBlock(b.id)}
-                  title="Xóa khối này"
-                  className="opacity-40 group-hover:opacity-100 p-1.5 text-slate-400 hover:text-rose-500 transition"
-                >
-                  <Trash2 size={14} />
-                </button>
-              </div>
-            ))}
-          </div>
-
-          {/* Thanh chèn khối nhanh ở chân trang */}
-          <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2">
-            <span className="text-xs text-slate-400 font-medium mr-1">Chèn khối:</span>
-            <button onClick={() => addBlock('heading')} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100">
-              + Đề mục
-            </button>
-            <button onClick={() => addBlock('text')} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">
-              + Đoạn văn
-            </button>
-            <button onClick={() => addBlock('callout')} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 text-amber-800 hover:bg-amber-100">
-              + Hộp số liệu
-            </button>
-            <button onClick={() => addBlock('todo')} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-sky-50 text-sky-700 hover:bg-sky-100">
-              + Việc cần làm
-            </button>
-          </div>
+      {!user ? (
+        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 text-center text-sm text-slate-500">
+          Đăng nhập trong tab <b>Cài đặt</b> để đồng bộ và lưu ghi chú thí nghiệm.
+        </div>
+      ) : filteredNotes.length === 0 ? (
+        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-8 text-center text-sm text-slate-500">
+          Chưa có ghi chú nào. Bấm <b>+ Tạo</b> để bắt đầu ghi nhật ký thí nghiệm.
         </div>
       ) : (
-        /* Danh sách các trang ghi chú đã lưu */
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-          {!user && (
-            <div className="p-3 bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-xl">
-              Bạn chưa đăng nhập. Hãy đăng nhập Google ở thanh bên trái để lưu và đồng bộ dữ liệu giữa Máy tính và Điện thoại.
-            </div>
-          )}
-
-          {/* Thanh lọc & tìm kiếm */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap gap-1.5">
-              {['Tất cả', ...tags].map(t => (
-                <button
-                  key={t}
-                  onClick={() => setFilterTag(t)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
-                    filterTag === t ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }`}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
-            <input
-              value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
-              placeholder="Tìm tiêu đề ghi chú..."
-              className="p-2 border rounded-xl text-xs w-full sm:w-56"
-            />
-          </div>
-
-          {filteredNotes.length === 0 ? (
-            <div className="text-center py-10 space-y-3">
-              <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto border border-emerald-200">
-                <BookOpen size={24} />
-              </div>
-              <h3 className="font-bold text-slate-900">Chưa có trang ghi chú nào</h3>
-              <p className="text-xs text-slate-500 max-w-md mx-auto">
-                Tạo một trang ghi chép mới với cấu trúc đề mục, hộp số liệu nổi bật và xuất file báo cáo bất cứ lúc nào.
-              </p>
-              <button onClick={startNewNote} className="px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold">
-                + Bắt đầu ghi chép ngay
-              </button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredNotes.map(n => (
-                <div
-                  key={n.id}
-                  onClick={() => openNote(n)}
-                  className="p-4 rounded-2xl border border-slate-200 hover:border-emerald-400 hover:shadow-sm bg-slate-50/50 cursor-pointer flex flex-col justify-between gap-3 transition"
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800">{n.tag || 'Thí nghiệm'}</span>
-                      <button
-                        onClick={(e) => { e.stopPropagation(); deleteDoc(doc(db, 'notes_v2', n.id)); }}
-                        className="text-slate-400 hover:text-rose-600"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                    <h3 className="font-bold text-slate-900 line-clamp-1">{n.title}</h3>
-                    <p className="text-xs text-slate-500 mt-1 line-clamp-2">
-                      {(n.blocks || []).map(b => b.content).filter(Boolean).join(' • ') || 'Trang ghi chú trống'}
-                    </p>
-                  </div>
-                  <div className="text-[11px] text-slate-400 pt-2 border-t border-slate-200/70 flex justify-between">
-                    <span>Ngày: {n.expDate}</span>
-                    <span className="text-emerald-700 font-semibold">Mở trang →</span>
-                  </div>
+        <div className="space-y-2.5">
+          {filteredNotes.map((n) => {
+            const preview = (n.blocks || []).map((b) => b.content).filter(Boolean).join(" · ");
+            return (
+              <button
+                key={n.id}
+                type="button"
+                onClick={() => openNote(n)}
+                className="w-full text-left rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 space-y-1.5 shadow-sm active:scale-[0.99] transition"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="font-bold text-sm text-slate-900 dark:text-white truncate">{n.title || "Ghi chú chưa đặt tên"}</div>
+                  <span className="text-[11px] text-slate-400 shrink-0">{n.expDate || ""}</span>
                 </div>
-              ))}
-            </div>
-          )}
+                <div className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">{preview || "Trống"}</div>
+                <div className="pt-1">
+                  <span className="inline-block px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                    {n.tag || "Khác"}
+                  </span>
+                </div>
+              </button>
+            );
+          })}
         </div>
       )}
     </div>
   );
 }
+
 
 /* ==================== TRẠM ĐẾM KHUẨN LẠC AI & PHÂN TÍCH CFU (COLONY STUDIO) ==================== */
 function ColonyWorkspace({ user }) {
@@ -11365,56 +8986,98 @@ function FoxFeedbackWidget({ activeTab, tools, user }) {
 
 /* ==================== 19. CHUYỂN ĐỔI ĐƠN VỊ LAB & LY TÂM (UNIT CONVERTER) ==================== */
 function UnitConverterWorkspace() {
-  const [category, setCategory] = useState('volume'); // 'volume' | 'mass' | 'molar' | 'temp' | 'centrifuge'
-  const [inputVal, setInputVal] = useState('100');
-  const [fromUnit, setFromUnit] = useState('uL');
-  const [toUnit, setToUnit] = useState('mL');
+  const [category, setCategory] = useState("volume"); // volume | mass | conc | molar | pct | temp | centrifuge
+  const [inputVal, setInputVal] = useState("100");
+  const [fromUnit, setFromUnit] = useState("uL");
+  const [toUnit, setToUnit] = useState("mL");
+  const [copied, setCopied] = useState(false);
 
   // State riêng cho quy đổi rpm <-> RCF
-  const [rotorRadius, setRotorRadius] = useState('8.5'); // cm
-  const [rpmVal, setRpmVal] = useState('12000');
-  const [rcfVal, setRcfVal] = useState('13684');
+  const [rotorRadius, setRotorRadius] = useState(() => localStorage.getItem("zolab_rotor_r") || "8.5");
+  const [rpmVal, setRpmVal] = useState("12000");
+  const [rcfVal, setRcfVal] = useState("13684");
+
+  const rotorPresets = [
+    { label: "Nhỏ (12 × 1.5 mL) — 8.5 cm", r: "8.5" },
+    { label: "Vừa (24 × 1.5 mL) — 9.5 cm", r: "9.5" },
+    { label: "Lớn (Falcon 15/50 mL) — 12.0 cm", r: "12.0" },
+    { label: "Swinging bucket (50 mL) — 15.0 cm", r: "15.0" },
+  ];
+
+  const categories = [
+    { id: "volume", label: "Thể tích" },
+    { id: "mass", label: "Khối lượng" },
+    { id: "conc", label: "Nồng độ" },
+    { id: "molar", label: "Mol" },
+    { id: "pct", label: "% / ppm" },
+    { id: "temp", label: "Nhiệt độ" },
+    { id: "centrifuge", label: "RPM ↔ RCF" },
+  ];
 
   const unitTables = {
     volume: {
-      label: 'Thể tích',
-      units: { L: 1, mL: 1e-3, uL: 1e-6, nL: 1e-9, pL: 1e-12 },
-      names: { L: 'Lít (L)', mL: 'Mililít (mL)', uL: 'Microlít (µL)', nL: 'Nanolít (nL)', pL: 'Picolít (pL)' },
+      units: { L: 1, mL: 1e-3, uL: 1e-6, nL: 1e-9 },
+      labels: { L: "L", mL: "mL", uL: "µL", nL: "nL" },
     },
     mass: {
-      label: 'Khối lượng',
-      units: { kg: 1000, g: 1, mg: 1e-3, ug: 1e-6, ng: 1e-9, pg: 1e-12 },
-      names: { kg: 'Kilôgam (kg)', g: 'Gam (g)', mg: 'Miligam (mg)', ug: 'Microgam (µg)', ng: 'Nanogam (ng)', pg: 'Picogam (pg)' },
+      units: { g: 1, mg: 1e-3, ug: 1e-6, ng: 1e-9 },
+      labels: { g: "g", mg: "mg", ug: "µg", ng: "ng" },
+    },
+    conc: {
+      units: {
+        "g/L": 1, "mg/mL": 1, "ug/uL": 1,
+        "mg/L": 1e-3, "ug/mL": 1e-3, "ng/uL": 1e-3,
+        "ug/L": 1e-6, "ng/mL": 1e-6,
+        "g/mL": 1e3, "mg/uL": 1e3, "g/uL": 1e6, "ng/L": 1e-9,
+      },
+      labels: {
+        "ng/uL": "ng/µL", "ug/uL": "µg/µL", "mg/mL": "mg/mL", "g/L": "g/L",
+        "ug/mL": "µg/mL", "ng/mL": "ng/mL", "mg/L": "mg/L", "ug/L": "µg/L",
+        "g/mL": "g/mL", "ng/L": "ng/L", "mg/uL": "mg/µL", "g/uL": "g/µL",
+      },
     },
     molar: {
-      label: 'Nồng độ Mol',
-      units: { M: 1, mM: 1e-3, uM: 1e-6, nM: 1e-9, pM: 1e-12, fM: 1e-15 },
-      names: { M: 'Mol/L (M)', mM: 'Milimol (mM)', uM: 'Micromol (µM)', nM: 'Nanomol (nM)', pM: 'Picomol (pM)', fM: 'Femtomol (fM)' },
+      units: { M: 1, mM: 1e-3, uM: 1e-6, nM: 1e-9, pM: 1e-12 },
+      labels: { M: "M", mM: "mM", uM: "µM", nM: "nM", pM: "pM" },
+    },
+    pct: {
+      units: { "% w/v": 10000, "%": 10000, ppm: 1 },
+      labels: { "% w/v": "% w/v", "%": "%", ppm: "ppm" },
     },
   };
 
   const handleCategoryChange = (cat) => {
     setCategory(cat);
-    if (cat === 'volume') { setFromUnit('uL'); setToUnit('mL'); }
-    if (cat === 'mass') { setFromUnit('mg'); setToUnit('ug'); }
-    if (cat === 'molar') { setFromUnit('mM'); setToUnit('uM'); }
+    setCopied(false);
+    if (cat === "volume") { setFromUnit("mL"); setToUnit("uL"); }
+    else if (cat === "mass") { setFromUnit("mg"); setToUnit("g"); }
+    else if (cat === "conc") { setFromUnit("mg/mL"); setToUnit("mg/L"); }
+    else if (cat === "molar") { setFromUnit("mM"); setToUnit("uM"); }
+    else if (cat === "pct") { setFromUnit("% w/v"); setToUnit("ppm"); }
+    else if (cat === "temp") { setFromUnit("C"); setToUnit("F"); }
+  };
+
+  const swapUnits = () => {
+    const prevFrom = fromUnit;
+    setFromUnit(toUnit);
+    setToUnit(prevFrom);
   };
 
   const computeConverted = () => {
     const val = parseFloat(inputVal);
-    if (isNaN(val)) return '—';
-    if (category === 'temp') {
-      if (fromUnit === toUnit) return val.toFixed(2);
-      let celsius = val;
-      if (fromUnit === 'F') celsius = (val - 32) * (5 / 9);
-      if (fromUnit === 'K') celsius = val - 273.15;
-      if (toUnit === 'C') return celsius.toFixed(2);
-      if (toUnit === 'F') return (celsius * 1.8 + 32).toFixed(2);
-      return (celsius + 273.15).toFixed(2);
+    if (isNaN(val)) return "—";
+    if (category === "temp") {
+      if (fromUnit === toUnit) return val.toFixed(2).replace(/\.00$/, "");
+      let c = val;
+      if (fromUnit === "F") c = (val - 32) * (5 / 9);
+      if (fromUnit === "K") c = val - 273.15;
+      const out = toUnit === "C" ? c : toUnit === "F" ? c * 1.8 + 32 : c + 273.15;
+      return out.toFixed(2).replace(/\.00$/, "");
     }
     const table = unitTables[category]?.units;
-    if (!table || !table[fromUnit] || !table[toUnit]) return '—';
+    if (!table || !table[fromUnit] || !table[toUnit]) return "—";
     const result = (val * table[fromUnit]) / table[toUnit];
+    if (result === 0) return "0";
     return result >= 0.001 && result < 1e7 ? Number(result.toPrecision(6)).toString() : result.toExponential(3);
   };
 
@@ -11422,7 +9085,7 @@ function UnitConverterWorkspace() {
     setRpmVal(newRpm);
     const r = parseFloat(rad);
     const rpm = parseFloat(newRpm);
-    if (r > 0 && rpm >= 0) {
+    if (r > 0 && rpm >= 0 && newRpm !== "") {
       setRcfVal(Math.round(1.118e-5 * r * rpm * rpm).toString());
     }
   };
@@ -11431,627 +9094,688 @@ function UnitConverterWorkspace() {
     setRcfVal(newRcf);
     const r = parseFloat(rad);
     const rcf = parseFloat(newRcf);
-    if (r > 0 && rcf >= 0) {
+    if (r > 0 && rcf >= 0 && newRcf !== "") {
       setRpmVal(Math.round(Math.sqrt(rcf / (1.118e-5 * r))).toString());
     }
   };
 
+  const handleCopy = (text) => {
+    if (!text || text === "—") return;
+    navigator.clipboard?.writeText(text).catch(() => {});
+    if (navigator.vibrate) navigator.vibrate(15);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1600);
+  };
+
+  const resultStr = computeConverted();
+  const displayUnit = category === "temp" ? (toUnit === "K" ? "K" : "°" + toUnit) : (unitTables[category]?.labels?.[toUnit] || toUnit);
+  const unitKeys = category === "temp" ? ["C", "F", "K"] : Object.keys(unitTables[category]?.units || {});
+  const isCompactChips = unitKeys.length <= 5;
+
   return (
-    <div className="space-y-5 max-w-4xl mx-auto">
-      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <ArrowLeftRight className="text-emerald-600" /> Chuyển đổi đơn vị Lab & Máy ly tâm
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">Quy đổi nhanh bậc độ lớn hóa chất và tốc độ ly tâm rpm ↔ lực ly tâm tương đối RCF (×g).</p>
-        </div>
-
-        {/* Thẻ chọn nhóm đại lượng */}
-        <div className="flex flex-wrap gap-2">
-          {[
-            { id: 'volume', label: 'Thể tích (µL / mL)' },
-            { id: 'mass', label: 'Khối lượng (mg / µg)' },
-            { id: 'molar', label: 'Nồng độ Mol (mM / µM)' },
-            { id: 'temp', label: 'Nhiệt độ (°C / °F / K)' },
-            { id: 'centrifuge', label: 'Ly tâm (rpm ↔ ×g)' },
-          ].map(tab => (
+    <div className="max-w-xl mx-auto px-3 sm:px-4 py-4 space-y-4">
+      {/* Thanh chọn nhóm đơn vị vuốt ngang 1 dòng */}
+      <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+        {categories.map((c) => {
+          const active = category === c.id;
+          return (
             <button
-              key={tab.id}
-              onClick={() => {
-                handleCategoryChange(tab.id);
-                if (tab.id === 'temp') { setFromUnit('C'); setToUnit('F'); }
-              }}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition ${
-                category === tab.id
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
+              key={c.id}
+              onClick={() => handleCategoryChange(c.id)}
+              className={
+                "shrink-0 px-3.5 py-2 rounded-full text-sm font-medium transition-all border " +
+                (active
+                  ? "text-white border-transparent shadow-sm"
+                  : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700")
+              }
+              style={active ? { backgroundColor: "var(--zolab-accent, #059669)" } : undefined}
             >
-              {tab.label}
+              {c.label}
             </button>
-          ))}
-        </div>
+          );
+        })}
+      </div>
 
-        {category === 'centrifuge' ? (
-          <div className="p-5 rounded-2xl bg-emerald-50/50 border border-emerald-200 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="text-xs font-bold text-slate-700">Bán kính rotor tối đa r_max (cm):</label>
-              <div className="flex items-center gap-2">
-                {['6.5', '8.5', '11.0', '16.5'].map(preset => (
-                  <button
-                    key={preset}
-                    onClick={() => { setRotorRadius(preset); updateFromRpm(rpmVal, preset); }}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold border ${
-                      rotorRadius === preset ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-600 border-slate-200'
-                    }`}
-                  >
-                    {preset} cm
-                  </button>
-                ))}
-                <input
-                  type="number"
-                  step="0.1"
-                  value={rotorRadius}
-                  onChange={e => { setRotorRadius(e.target.value); updateFromRpm(rpmVal, e.target.value); }}
-                  className="w-20 p-1.5 border border-slate-300 rounded-lg text-xs font-bold text-center bg-white"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-1.5">
-                <label className="text-xs font-bold text-slate-500 uppercase">Tốc độ quay (RPM)</label>
-                <input
-                  type="number"
-                  value={rpmVal}
-                  onChange={e => updateFromRpm(e.target.value)}
-                  className="w-full text-2xl font-extrabold text-slate-900 outline-none font-mono"
-                />
-                <span className="text-[11px] text-slate-400 block">vòng / phút</span>
-              </div>
-
-              <div className="p-4 rounded-xl bg-white border-2 border-emerald-500 space-y-1.5">
-                <label className="text-xs font-bold text-emerald-700 uppercase">Lực ly tâm (RCF / ×g)</label>
-                <input
-                  type="number"
-                  value={rcfVal}
-                  onChange={e => updateFromRcf(e.target.value)}
-                  className="w-full text-2xl font-extrabold text-emerald-700 outline-none font-mono"
-                />
-                <span className="text-[11px] text-slate-400 block">Công thức: RCF = 1.118 × 10⁻⁵ × r × RPM²</span>
-              </div>
-            </div>
+      {category !== "centrifuge" ? (
+        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 space-y-4 shadow-sm">
+          {/* Giá trị nhập */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Giá trị cần đổi
+            </label>
+            <input
+              type="number"
+              inputMode="decimal"
+              value={inputVal}
+              onChange={(e) => setInputVal(e.target.value)}
+              placeholder="0"
+              className="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-lg font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2"
+              style={{ "--tw-ring-color": "var(--zolab-accent, #059669)" }}
+            />
           </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-11 gap-3 items-center pt-2">
-            <div className="md:col-span-5 p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-              <label className="text-[11px] font-bold uppercase text-slate-500">Giá trị gốc</label>
-              <input
-                type="number"
-                value={inputVal}
-                onChange={e => setInputVal(e.target.value)}
-                className="w-full text-2xl font-extrabold text-slate-900 bg-transparent outline-none font-mono"
-              />
-              <select
-                value={fromUnit}
-                onChange={e => setFromUnit(e.target.value)}
-                className="w-full p-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800"
-              >
-                {category === 'temp' ? (
-                  <>
-                    <option value="C">Độ C (°C)</option>
-                    <option value="F">Độ F (°F)</option>
-                    <option value="K">Kelvin (K)</option>
-                  </>
-                ) : (
-                  Object.entries(unitTables[category].names).map(([k, label]) => (
-                    <option key={k} value={k}>{label}</option>
-                  ))
-                )}
-              </select>
+
+          {/* Chọn đơn vị Từ -> Sang */}
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Từ đơn vị</div>
+              {isCompactChips ? (
+                <div className="flex flex-wrap gap-2">
+                  {unitKeys.map((u) => {
+                    const active = fromUnit === u;
+                    const label = category === "temp" ? (u === "K" ? "K" : "°" + u) : (unitTables[category]?.labels?.[u] || u);
+                    return (
+                      <button
+                        key={u}
+                        onClick={() => setFromUnit(u)}
+                        className={
+                          "px-3.5 py-2 rounded-xl text-sm font-semibold border transition-all " +
+                          (active
+                            ? "text-white border-transparent"
+                            : "bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700")
+                        }
+                        style={active ? { backgroundColor: "var(--zolab-accent, #059669)" } : undefined}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <select
+                  value={fromUnit}
+                  onChange={(e) => setFromUnit(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-900 dark:text-slate-100"
+                >
+                  {unitKeys.map((u) => (
+                    <option key={u} value={u}>{unitTables[category]?.labels?.[u] || u}</option>
+                  ))}
+                </select>
+              )}
             </div>
 
-            <div className="md:col-span-1 flex justify-center">
+            <div className="flex justify-center">
               <button
-                onClick={() => { const tmp = fromUnit; setFromUnit(toUnit); setToUnit(tmp); }}
-                title="Đảo chiều đơn vị"
-                className="w-10 h-10 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 flex items-center justify-center transition"
+                onClick={swapUnits}
+                aria-label="Đảo chiều đơn vị"
+                className="w-10 h-10 rounded-full flex items-center justify-center border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 active:scale-95 transition"
+                style={{ color: "var(--zolab-accent, #059669)" }}
               >
-                <ArrowLeftRight size={16} />
+                ⇅
               </button>
             </div>
 
-            <div className="md:col-span-5 p-4 rounded-2xl bg-emerald-50/70 border-2 border-emerald-500 space-y-2">
-              <label className="text-[11px] font-bold uppercase text-emerald-700">Kết quả quy đổi</label>
-              <div className="text-2xl font-extrabold text-emerald-900 font-mono truncate">
-                {computeConverted()}
-              </div>
-              <select
-                value={toUnit}
-                onChange={e => setToUnit(e.target.value)}
-                className="w-full p-2 rounded-xl border border-emerald-200 bg-white text-xs font-bold text-emerald-900"
-              >
-                {category === 'temp' ? (
-                  <>
-                    <option value="C">Độ C (°C)</option>
-                    <option value="F">Độ F (°F)</option>
-                    <option value="K">Kelvin (K)</option>
-                  </>
-                ) : (
-                  Object.entries(unitTables[category].names).map(([k, label]) => (
-                    <option key={k} value={k}>{label}</option>
-                  ))
-                )}
-              </select>
+            <div className="space-y-1.5">
+              <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Sang đơn vị</div>
+              {isCompactChips ? (
+                <div className="flex flex-wrap gap-2">
+                  {unitKeys.map((u) => {
+                    const active = toUnit === u;
+                    const label = category === "temp" ? (u === "K" ? "K" : "°" + u) : (unitTables[category]?.labels?.[u] || u);
+                    return (
+                      <button
+                        key={u}
+                        onClick={() => setToUnit(u)}
+                        className={
+                          "px-3.5 py-2 rounded-xl text-sm font-semibold border transition-all " +
+                          (active
+                            ? "text-white border-transparent"
+                            : "bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700")
+                        }
+                        style={active ? { backgroundColor: "var(--zolab-accent, #059669)" } : undefined}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <select
+                  value={toUnit}
+                  onChange={(e) => setToUnit(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-900 dark:text-slate-100"
+                >
+                  {unitKeys.map((u) => (
+                    <option key={u} value={u}>{unitTables[category]?.labels?.[u] || u}</option>
+                  ))}
+                </select>
+              )}
             </div>
           </div>
-        )}
-      </div>
+
+          {/* Thẻ kết quả — chạm để sao chép */}
+          <button
+            type="button"
+            onClick={() => handleCopy(resultStr + " " + displayUnit)}
+            className="w-full text-left rounded-2xl p-4 border transition active:scale-[0.99]"
+            style={{
+              backgroundColor: "color-mix(in srgb, var(--zolab-accent, #059669) 10%, transparent)",
+              borderColor: "color-mix(in srgb, var(--zolab-accent, #059669) 28%, transparent)",
+            }}
+          >
+            <div className="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
+              <span>Kết quả chuyển đổi</span>
+              <span style={{ color: "var(--zolab-accent, #059669)" }}>
+                {copied ? "✓ Đã sao chép" : "Chạm để chép"}
+              </span>
+            </div>
+            <div className="mt-1 text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
+              {resultStr} <span className="text-lg font-semibold text-slate-600 dark:text-slate-300">{displayUnit}</span>
+            </div>
+            {category === "pct" && (
+              <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                Quy ước nhanh cho dung dịch loãng nước: 1% = 10.000 ppm.
+              </div>
+            )}
+          </button>
+        </div>
+      ) : (
+        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 space-y-4 shadow-sm">
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Chọn nhanh rotor (cm)
+            </label>
+            <select
+              value={rotorPresets.some((p) => p.r === rotorRadius) ? rotorRadius : "custom"}
+              onChange={(e) => {
+                if (e.target.value !== "custom") {
+                  setRotorRadius(e.target.value);
+                  localStorage.setItem("zolab_rotor_r", e.target.value);
+                  updateFromRpm(rpmVal, e.target.value);
+                }
+              }}
+              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-900 dark:text-slate-100"
+            >
+              {rotorPresets.map((p) => (
+                <option key={p.r} value={p.r}>{p.label}</option>
+              ))}
+              <option value="custom">Tự nhập bán kính…</option>
+            </select>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              Bán kính rotor r (cm)
+            </label>
+            <input
+              type="number"
+              inputMode="decimal"
+              value={rotorRadius}
+              onChange={(e) => {
+                setRotorRadius(e.target.value);
+                localStorage.setItem("zolab_rotor_r", e.target.value);
+                updateFromRpm(rpmVal, e.target.value);
+              }}
+              className="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-base font-semibold text-slate-900 dark:text-slate-100"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-slate-500 dark:text-slate-400">Tốc độ quay (RPM)</label>
+              <input
+                type="number"
+                inputMode="numeric"
+                value={rpmVal}
+                onChange={(e) => updateFromRpm(e.target.value)}
+                className="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-lg font-bold text-slate-900 dark:text-slate-100"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-slate-500 dark:text-slate-400">Lực ly tâm RCF (×g)</label>
+              <input
+                type="number"
+                inputMode="numeric"
+                value={rcfVal}
+                onChange={(e) => updateFromRcf(e.target.value)}
+                className="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-lg font-bold text-slate-900 dark:text-slate-100"
+              />
+            </div>
+          </div>
+
+          <div
+            className="rounded-xl p-3 text-xs font-mono text-slate-600 dark:text-slate-300 border"
+            style={{
+              backgroundColor: "color-mix(in srgb, var(--zolab-accent, #059669) 8%, transparent)",
+              borderColor: "color-mix(in srgb, var(--zolab-accent, #059669) 24%, transparent)",
+            }}
+          >
+            RCF = 1.118 × 10⁻⁵ × r × RPM² &nbsp;|&nbsp; RPM = √(RCF / (1.118 × 10⁻⁵ × r))
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
 /* ==================== 20. CÔNG THỨC TÙY CHỈNH & MÁY TÍNH KHOA HỌC ==================== */
 function CustomEquationWorkspace() {
-  const [expr, setExpr] = useState('(25 * 1000) / 450');
+  const [mode, setMode] = useState("quick"); // quick (fx-580) | formulas
+  const [expr, setExpr] = useState("");
+  const [displayRes, setDisplayRes] = useState("0");
+  const [ans, setAns] = useState("0");
+  const [shift, setShift] = useState(false);
+  const [angleMode, setAngleMode] = useState("DEG"); // DEG | RAD
+  const [copied, setCopied] = useState(false);
+  const [lockedVars, setLockedVars] = useState({});
+
   const [savedFormulas, setSavedFormulas] = useState(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem('zolab_custom_formulas') || 'null');
-      return saved || [
-        { id: 1, name: 'Mật độ CFU/mL đĩa khuẩn lạc', formula: '(N * D) / V', desc: 'N: số khuẩn lạc, D: hệ số pha loãng, V: thể tích cấy (mL)', vars: { N: 45, D: 1000, V: 0.1 } },
-        { id: 2, name: 'Hiệu suất thu hồi chiết xuất (%)', formula: '(m_thu / m_mau) * 100', desc: 'm_thu: khối lượng cao chiết (g), m_mau: khối lượng mẫu khô (g)', vars: { m_thu: 4.2, m_mau: 50 } },
-        { id: 3, name: 'Nồng độ DNA từ OD260 (ng/µL)', formula: 'OD260 * 50 * DF', desc: 'OD260: độ hấp thụ ở 260nm, DF: hệ số pha loãng', vars: { OD260: 0.42, DF: 10 } },
+      const saved = JSON.parse(localStorage.getItem("zolab_custom_formulas") || "null");
+      return saved && saved.length > 0 ? saved : [
+        { id: 1, name: "Mật độ CFU/mL đĩa khuẩn lạc", formula: "(N * D) / V", desc: "N: số khuẩn lạc, D: hệ số pha loãng, V: thể tích cấy (mL)", vars: { N: 45, D: 1000, V: 0.1 } },
+        { id: 2, name: "Hiệu suất thu hồi chiết xuất (%)", formula: "(m_thu / m_mau) * 100", desc: "m_thu: khối lượng cao chiết (g), m_mau: khối lượng mẫu khô (g)", vars: { m_thu: 4.2, m_mau: 50 } },
+        { id: 3, name: "Nồng độ DNA từ OD260 (ng/µL)", formula: "OD260 * 50 * DF", desc: "OD260: độ hấp thụ ở 260nm, DF: hệ số pha loãng", vars: { OD260: 0.42, DF: 10 } },
       ];
-    } catch (e) {
-      return [];
-    }
+    } catch (e) { return []; }
   });
 
-  const [selectedFormulaId, setSelectedFormulaId] = useState(1);
-  const [newName, setNewName] = useState('');
-  const [newFormula, setNewFormula] = useState('');
-  const [newDesc, setNewDesc] = useState('');
+  const [selectedFormulaId, setSelectedFormulaId] = useState(() => (savedFormulas[0]?.id || 1));
+  const [newName, setNewName] = useState("");
+  const [newFormula, setNewFormula] = useState("");
+  const [newDesc, setNewDesc] = useState("");
   const [showAddForm, setShowAddForm] = useState(false);
+
+  const persistFormulas = (list) => {
+    setSavedFormulas(list);
+    try { localStorage.setItem("zolab_custom_formulas", JSON.stringify(list)); } catch (e) {}
+  };
+
+  const evalFx580 = (raw, ansVal = ans, modeAng = angleMode) => {
+    try {
+      if (!String(raw || "").trim()) return "0";
+      const toRad = (x) => (modeAng === "DEG" ? (x * Math.PI) / 180 : x);
+      const fromRad = (x) => (modeAng === "DEG" ? (x * 180) / Math.PI : x);
+      const _sin = (x) => Math.sin(toRad(x));
+      const _cos = (x) => Math.cos(toRad(x));
+      const _tan = (x) => Math.tan(toRad(x));
+      const _asin = (x) => fromRad(Math.asin(x));
+      const _acos = (x) => fromRad(Math.acos(x));
+      const _atan = (x) => fromRad(Math.atan(x));
+
+      let s = String(raw)
+        .replace(/×/g, "*")
+        .replace(/÷/g, "/")
+        .replace(/−/g, "-")
+        .replace(/π/g, "(" + Math.PI + ")")
+        .replace(/Ans/g, "(" + (parseFloat(ansVal) || 0) + ")")
+        .replace(/×10\^/g, "*10**")
+        .replace(/\^/g, "**")
+        .replace(/√\(/g, "Math.sqrt(")
+        .replace(/asin\(/g, "_asin(")
+        .replace(/acos\(/g, "_acos(")
+        .replace(/atan\(/g, "_atan(")
+        .replace(/(?<![a-z_])sin\(/g, "_sin(")
+        .replace(/(?<![a-z_])cos\(/g, "_cos(")
+        .replace(/(?<![a-z_])tan\(/g, "_tan(")
+        .replace(/log\(/g, "Math.log10(")
+        .replace(/ln\(/g, "Math.log(")
+        .replace(/\be\b/g, "(" + Math.E + ")");
+
+      // eslint-disable-next-line no-new-func
+      const fn = Function("_sin", "_cos", "_tan", "_asin", "_acos", "_atan", `"use strict"; return (${s})`);
+      const res = fn(_sin, _cos, _tan, _asin, _acos, _atan);
+      if (typeof res !== "number" || !isFinite(res)) return "Math ERROR";
+      if (Math.abs(res) < 1e-12) return "0";
+      return Math.abs(res) >= 1e10 || (Math.abs(res) < 1e-5 && res !== 0)
+        ? res.toExponential(6).replace(/\.?0+e/, "e")
+        : Number(res.toPrecision(10)).toString();
+    } catch (e) {
+      return "Syntax ERROR";
+    }
+  };
+
+  const haptic = () => {
+    if (localStorage.getItem("zolab_haptic") !== "false" && navigator.vibrate) navigator.vibrate(10);
+  };
+
+  const pressKey = (tok) => {
+    haptic();
+    if (tok === "AC") {
+      setExpr("");
+      setDisplayRes("0");
+      setShift(false);
+      return;
+    }
+    if (tok === "DEL") {
+      setExpr((prev) => prev.slice(0, -1));
+      return;
+    }
+    if (tok === "=") {
+      const r = evalFx580(expr);
+      setDisplayRes(r);
+      if (!r.includes("ERROR")) setAns(r);
+      setShift(false);
+      return;
+    }
+    setExpr((prev) => prev + tok);
+    setShift(false);
+  };
+
+  useEffect(() => {
+    if (mode !== "quick") return;
+    const onKeyDown = (e) => {
+      if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+      if (/^[0-9.+\-*/()]$/.test(e.key)) {
+        e.preventDefault();
+        pressKey(e.key === "*" ? "×" : e.key === "/" ? "÷" : e.key === "-" ? "−" : e.key);
+      } else if (e.key === "Enter" || e.key === "=") {
+        e.preventDefault();
+        pressKey("=");
+      } else if (e.key === "Backspace") {
+        e.preventDefault();
+        pressKey("DEL");
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        pressKey("AC");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
 
   const safeEvaluate = (rawExpr, varsObj = {}) => {
     try {
-      let cleaned = rawExpr
-        .replace(/×/g, '*')
-        .replace(/÷/g, '/')
-        .replace(/\^/g, '**')
-        .replace(/sqrt\(/g, 'Math.sqrt(')
-        .replace(/log10\(/g, 'Math.log10(')
-        .replace(/ln\(/g, 'Math.log(');
-
+      let cleaned = String(rawExpr || "")
+        .replace(/×/g, "*").replace(/÷/g, "/").replace(/\^/g, "**")
+        .replace(/sqrt\(/g, "Math.sqrt(").replace(/log10\(/g, "Math.log10(").replace(/ln\(/g, "Math.log(");
       const keys = Object.keys(varsObj).sort((a, b) => b.length - a.length);
       for (const k of keys) {
         const val = parseFloat(varsObj[k]);
-        if (isNaN(val)) return 'Thiếu biến';
-        cleaned = cleaned.replace(new RegExp(`\\b${k}\\b`, 'g'), `(${val})`);
+        if (isNaN(val)) return "Thiếu biến";
+        cleaned = cleaned.replace(new RegExp("\\b" + k + "\\b", "g"), "(" + val + ")");
       }
-      if (!/^[0-9+\-*/().\sMathsqrtlog]+$/.test(cleaned)) return 'Biểu thức không hợp lệ';
+      if (!/^[0-9+\-*/().\sMathsqrtlog]+$/.test(cleaned)) return "Biểu thức không hợp lệ";
       // eslint-disable-next-line no-new-func
       const res = Function(`"use strict"; return (${cleaned})`)();
-      return typeof res === 'number' && isFinite(res) ? Number(res.toPrecision(6)).toString() : 'Lỗi phép tính';
-    } catch (e) {
-      return 'Lỗi cú pháp';
-    }
+      return typeof res === "number" && isFinite(res) ? Number(res.toPrecision(6)).toString() : "Lỗi phép tính";
+    } catch (e) { return "Lỗi cú pháp"; }
   };
 
   const handleCreateFormula = (e) => {
     e.preventDefault();
     if (!newName.trim() || !newFormula.trim()) return;
     const matches = newFormula.match(/[a-zA-Z_][a-zA-Z0-9_]*/g) || [];
-    const reserved = ['Math', 'sqrt', 'log10', 'ln'];
+    const reserved = ["Math", "sqrt", "log10", "ln"];
     const vars = {};
-    matches.filter(m => !reserved.includes(m)).forEach(v => { vars[v] = 1; });
-
-    const created = {
-      id: Date.now(),
-      name: newName.trim(),
-      formula: newFormula.trim(),
-      desc: newDesc.trim() || 'Công thức tùy chỉnh',
-      vars,
-    };
-    const updated = [created, ...savedFormulas];
-    setSavedFormulas(updated);
-    localStorage.setItem('zolab_custom_formulas', JSON.stringify(updated));
+    matches.forEach((m) => { if (!reserved.includes(m)) vars[m] = ""; });
+    const created = { id: Date.now(), name: newName.trim(), formula: newFormula.trim(), desc: newDesc.trim(), vars };
+    const next = [created, ...savedFormulas];
+    persistFormulas(next);
     setSelectedFormulaId(created.id);
-    setNewName(''); setNewFormula(''); setNewDesc('');
-    setShowAddForm(false);
+    setNewName(""); setNewFormula(""); setNewDesc(""); setShowAddForm(false);
   };
 
-  const activeFormula = savedFormulas.find(f => f.id === selectedFormulaId) || savedFormulas[0];
-
-  const updateVarValue = (varKey, val) => {
-    const updated = savedFormulas.map(f =>
-      f.id === activeFormula.id ? { ...f, vars: { ...f.vars, [varKey]: val } } : f
-    );
-    setSavedFormulas(updated);
-    localStorage.setItem('zolab_custom_formulas', JSON.stringify(updated));
+  const handleDeleteFormula = (id) => {
+    const next = savedFormulas.filter((f) => f.id !== id);
+    persistFormulas(next);
+    if (selectedFormulaId === id) setSelectedFormulaId(next[0]?.id || null);
   };
+
+  const selectedFormula = savedFormulas.find((f) => f.id === selectedFormulaId) || savedFormulas[0] || null;
+
+  const updateVar = (key, val) => {
+    if (!selectedFormula || lockedVars[selectedFormula.id + ":" + key]) return;
+    persistFormulas(savedFormulas.map((f) => f.id === selectedFormula.id ? { ...f, vars: { ...f.vars, [key]: val } } : f));
+  };
+
+  const resetUnlockedVars = () => {
+    if (!selectedFormula) return;
+    const updatedVars = { ...selectedFormula.vars };
+    Object.keys(updatedVars).forEach((k) => { if (!lockedVars[selectedFormula.id + ":" + k]) updatedVars[k] = ""; });
+    persistFormulas(savedFormulas.map((f) => (f.id === selectedFormula.id ? { ...f, vars: updatedVars } : f)));
+  };
+
+  const handleCopy = (text) => {
+    if (!text || /ERROR|Thiếu|Lỗi|không hợp lệ/.test(text)) return;
+    navigator.clipboard?.writeText(text).catch(() => {});
+    haptic();
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
+  const formulaResult = selectedFormula ? safeEvaluate(selectedFormula.formula, selectedFormula.vars) : "—";
+
+  const sciKey = (label, onClick, extraClass = "") => (
+    <button
+      type="button"
+      onClick={onClick}
+      className={"h-10 sm:h-11 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs sm:text-sm font-semibold active:scale-95 transition border border-slate-700/80 " + extraClass}
+    >
+      {label}
+    </button>
+  );
+
+  const numKey = (label, tok = label, extraClass = "") => (
+    <button
+      type="button"
+      onClick={() => pressKey(tok)}
+      className={"h-12 sm:h-13 rounded-xl bg-slate-100 dark:bg-slate-200 hover:bg-white text-slate-900 text-base sm:text-lg font-bold active:scale-95 transition shadow-sm " + extraClass}
+    >
+      {label}
+    </button>
+  );
 
   return (
-    <div className="space-y-5 max-w-5xl mx-auto">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Cột trái: Máy tính biểu thức khoa học nhanh */}
-        <div className="lg:col-span-5 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
-          <h3 className="font-bold text-base text-slate-900 flex items-center gap-2">
-            <Calculator className="text-emerald-600" size={18} /> Máy tính khoa học nhanh
-          </h3>
-          <div className="p-3.5 rounded-2xl bg-slate-900 text-white space-y-1">
-            <input
-              value={expr}
-              onChange={e => setExpr(e.target.value)}
-              className="w-full bg-transparent text-xs font-mono text-slate-300 outline-none"
-              placeholder="Nhập biểu thức..."
-            />
-            <div className="text-right text-2xl font-extrabold font-mono text-emerald-400 truncate">
-              = {safeEvaluate(expr)}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-4 gap-1.5 text-xs font-bold">
-            {['7', '8', '9', '/', '4', '5', '6', '*', '1', '2', '3', '-', '0', '.', '(', ')'].map(btn => (
+    <div className="max-w-md mx-auto px-3 sm:px-4 py-4 space-y-4">
+      <div className="flex items-center gap-2">
+        <div className="flex flex-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700">
+          {[
+            { id: "quick", label: "Máy tính fx-580" },
+            { id: "formulas", label: "Công thức đã lưu" },
+          ].map((tab) => {
+            const active = mode === tab.id;
+            return (
               <button
-                key={btn}
-                onClick={() => setExpr(prev => prev + btn)}
-                className="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-mono"
+                key={tab.id}
+                type="button"
+                onClick={() => setMode(tab.id)}
+                className={"flex-1 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all " + (active ? "text-white shadow-sm" : "text-slate-600 dark:text-slate-300")}
+                style={active ? { backgroundColor: "var(--zolab-accent, #059669)" } : undefined}
               >
-                {btn}
+                {tab.label}
               </button>
-            ))}
-            <button onClick={() => setExpr(prev => prev + '+')} className="py-2 rounded-xl bg-emerald-50 text-emerald-700 font-mono">+</button>
-            <button onClick={() => setExpr(prev => prev + 'sqrt(')} className="py-2 rounded-xl bg-emerald-50 text-emerald-700 font-mono">√x</button>
-            <button onClick={() => setExpr(prev => prev + 'log10(')} className="py-2 rounded-xl bg-emerald-50 text-emerald-700 font-mono">log</button>
-            <button onClick={() => setExpr('')} className="py-2 rounded-xl bg-rose-50 text-rose-600">Xóa</button>
-          </div>
+            );
+          })}
         </div>
+        {mode === "formulas" && (
+          <button
+            type="button"
+            onClick={() => setShowAddForm((v) => !v)}
+            className="px-3.5 py-2.5 rounded-2xl text-sm font-semibold text-white shrink-0 active:scale-95 transition"
+            style={{ backgroundColor: "var(--zolab-accent, #059669)" }}
+          >
+            {showAddForm ? "Đóng" : "+ Tạo"}
+          </button>
+        )}
+      </div>
 
-        {/* Cột phải: Thư viện công thức tự định nghĩa */}
-        <div className="lg:col-span-7 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h3 className="font-bold text-base text-slate-900">Công thức phòng Lab tùy chỉnh</h3>
-              <p className="text-xs text-slate-500">Lưu công thức riêng và nhập thông số biến để tính lặp lại.</p>
+      {mode === "quick" ? (
+        <div className="rounded-3xl bg-slate-900 border border-slate-800 p-3.5 sm:p-4 shadow-xl space-y-3 select-none">
+          {/* Header giống fx-580VN X */}
+          <div className="flex items-center justify-between px-1">
+            <div className="text-[11px] font-bold tracking-widest text-slate-300">
+              ZoLab <span className="font-normal text-slate-400">fx-580</span>
             </div>
+            <div className="flex items-center gap-1.5 text-[10px] font-bold">
+              {shift && <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-900">S</span>}
+              <button
+                type="button"
+                onClick={() => setAngleMode((m) => (m === "DEG" ? "RAD" : "DEG"))}
+                className="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300 border border-slate-700"
+              >
+                {angleMode}
+              </button>
+            </div>
+          </div>
+
+          {/* Màn hình LCD 2 dòng */}
+          <button
+            type="button"
+            onClick={() => handleCopy(displayRes)}
+            className="w-full rounded-2xl bg-[#dce6d5] border-2 border-slate-700 p-3 text-right font-mono shadow-inner min-h-[84px] flex flex-col justify-between"
+          >
+            <div className="text-sm text-slate-700 overflow-x-auto whitespace-nowrap no-scrollbar">
+              {expr || "0"}<span className="animate-pulse">|</span>
+            </div>
+            <div className="flex items-end justify-between gap-2">
+              <span className="text-[10px] font-sans font-semibold text-slate-500">
+                {copied ? "✓ Đã chép" : "Chạm để chép"}
+              </span>
+              <span className="text-2xl sm:text-3xl font-bold text-slate-950 tracking-tight break-all text-right">
+                {displayRes}
+              </span>
+            </div>
+          </button>
+
+          {/* Hàng chức năng phụ: SHIFT, DRG, x², √, xʸ, log */}
+          <div className="grid grid-cols-5 gap-1.5">
             <button
-              onClick={() => setShowAddForm(!showAddForm)}
-              className="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center gap-1"
+              type="button"
+              onClick={() => { haptic(); setShift((v) => !v); }}
+              className={"h-9 rounded-full text-[11px] font-bold transition active:scale-95 " + (shift ? "bg-amber-400 text-slate-950" : "bg-amber-500/20 text-amber-300 border border-amber-500/40")}
             >
-              <Plus size={14} /> Tạo công thức
+              SHIFT
+            </button>
+            {sciKey("(", () => pressKey("("), "!h-9 !rounded-full text-xs")}
+            {sciKey(")", () => pressKey(")"), "!h-9 !rounded-full text-xs")}
+            {sciKey(shift ? "π" : "√", () => pressKey(shift ? "π" : "√("), "!h-9 !rounded-full text-xs")}
+            {sciKey(shift ? "e" : "xʸ", () => pressKey(shift ? "e" : "^"), "!h-9 !rounded-full text-xs")}
+          </div>
+
+          {/* Hàng hàm khoa học */}
+          <div className="grid grid-cols-5 gap-1.5">
+            {sciKey(shift ? "sin⁻¹" : "sin", () => pressKey(shift ? "asin(" : "sin("))}
+            {sciKey(shift ? "cos⁻¹" : "cos", () => pressKey(shift ? "acos(" : "cos("))}
+            {sciKey(shift ? "tan⁻¹" : "tan", () => pressKey(shift ? "atan(" : "tan("))}
+            {sciKey(shift ? "10ˣ" : "log", () => pressKey(shift ? "10^" : "log("))}
+            {sciKey(shift ? "eˣ" : "ln", () => pressKey(shift ? "e^" : "ln("))}
+          </div>
+
+          {/* Bàn phím số chính */}
+          <div className="grid grid-cols-5 gap-1.5 pt-1">
+            {numKey("7")}
+            {numKey("8")}
+            {numKey("9")}
+            <button
+              type="button"
+              onClick={() => pressKey("DEL")}
+              className="h-12 sm:h-13 rounded-xl bg-orange-500 hover:bg-orange-400 text-white text-sm font-bold active:scale-95 transition"
+            >
+              DEL
+            </button>
+            <button
+              type="button"
+              onClick={() => pressKey("AC")}
+              className="h-12 sm:h-13 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold active:scale-95 transition"
+            >
+              AC
+            </button>
+
+            {numKey("4")}
+            {numKey("5")}
+            {numKey("6")}
+            {numKey("×", "×", "!bg-slate-700 !text-white")}
+            {numKey("÷", "÷", "!bg-slate-700 !text-white")}
+
+            {numKey("1")}
+            {numKey("2")}
+            {numKey("3")}
+            {numKey("+", "+", "!bg-slate-700 !text-white")}
+            {numKey("−", "−", "!bg-slate-700 !text-white")}
+
+            {numKey("0")}
+            {numKey(".")}
+            <button
+              type="button"
+              onClick={() => pressKey("×10^")}
+              className="h-12 sm:h-13 rounded-xl bg-slate-200 hover:bg-white text-slate-900 text-xs font-bold active:scale-95 transition"
+            >
+              ×10ˣ
+            </button>
+            <button
+              type="button"
+              onClick={() => pressKey("Ans")}
+              className="h-12 sm:h-13 rounded-xl bg-slate-200 hover:bg-white text-slate-900 text-xs font-bold active:scale-95 transition"
+            >
+              Ans
+            </button>
+            <button
+              type="button"
+              onClick={() => pressKey("=")}
+              className="h-12 sm:h-13 rounded-xl text-white text-xl font-bold active:scale-95 transition shadow-md"
+              style={{ backgroundColor: "var(--zolab-accent, #059669)" }}
+            >
+              =
             </button>
           </div>
-
+          <div className="text-[10px] text-center text-slate-500 pt-0.5">
+            Trên máy tính có thể gõ phím trực tiếp · Enter = tính · Esc = AC
+          </div>
+        </div>
+      ) : (
+        <>
           {showAddForm && (
-            <form onSubmit={handleCreateFormula} className="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200 space-y-2.5 text-xs">
-              <input
-                value={newName}
-                onChange={e => setNewName(e.target.value)}
-                placeholder="Tên công thức (VD: Tính nồng độ tế bào/mL)..."
-                className="w-full p-2 rounded-xl border border-slate-200 bg-white font-bold"
-              />
-              <input
-                value={newFormula}
-                onChange={e => setNewFormula(e.target.value)}
-                placeholder="Biểu thức biến số (VD: (so_tb / 4) * 10000 * he_so)..."
-                className="w-full p-2 rounded-xl border border-slate-200 bg-white font-mono"
-              />
-              <input
-                value={newDesc}
-                onChange={e => setNewDesc(e.target.value)}
-                placeholder="Chú thích ý nghĩa các biến..."
-                className="w-full p-2 rounded-xl border border-slate-200 bg-white"
-              />
-              <button type="submit" className="px-4 py-2 bg-emerald-600 text-white rounded-xl font-bold">
-                Lưu công thức mới
-              </button>
+            <form onSubmit={handleCreateFormula} className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 space-y-3 shadow-sm">
+              <div className="text-sm font-bold text-slate-900 dark:text-slate-100">Thêm công thức mới</div>
+              <input type="text" placeholder="Tên công thức" value={newName} onChange={(e) => setNewName(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100" />
+              <input type="text" placeholder="Biểu thức (vd: vector_ng * ratio)" value={newFormula} onChange={(e) => setNewFormula(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-sm text-slate-900 dark:text-slate-100" />
+              <input type="text" placeholder="Ghi chú đơn vị / nguồn" value={newDesc} onChange={(e) => setNewDesc(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100" />
+              <button type="submit" className="w-full py-2.5 rounded-xl text-sm font-semibold text-white" style={{ backgroundColor: "var(--zolab-accent, #059669)" }}>Lưu công thức</button>
             </form>
           )}
-
-          {/* Thẻ chọn công thức */}
-          <div className="flex flex-wrap gap-1.5">
-            {savedFormulas.map(f => (
-              <button
-                key={f.id}
-                onClick={() => setSelectedFormulaId(f.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
-                  activeFormula?.id === f.id
-                    ? 'bg-emerald-50 text-emerald-800 border-emerald-500'
-                    : 'bg-slate-50 text-slate-600 border-slate-200'
-                }`}
-              >
-                {f.name}
-              </button>
-            ))}
+          <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+            {savedFormulas.map((f) => {
+              const active = selectedFormula?.id === f.id;
+              return (
+                <button key={f.id} type="button" onClick={() => setSelectedFormulaId(f.id)} className={"shrink-0 px-3.5 py-2 rounded-full text-xs font-semibold border transition " + (active ? "text-white border-transparent shadow-sm" : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700")} style={active ? { backgroundColor: "var(--zolab-accent, #059669)" } : undefined}>
+                  {f.name}
+                </button>
+              );
+            })}
           </div>
-
-          {activeFormula && (
-            <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-3">
-              <div className="flex justify-between items-start gap-2">
-                <div>
-                  <h4 className="font-bold text-sm text-slate-900">{activeFormula.name}</h4>
-                  <code className="text-xs font-mono text-emerald-700 font-bold">{activeFormula.formula}</code>
-                  <p className="text-[11px] text-slate-500 mt-0.5">{activeFormula.desc}</p>
+          {selectedFormula ? (
+            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 space-y-4 shadow-sm">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-base font-bold text-slate-900 dark:text-white truncate">{selectedFormula.name}</div>
+                  <div className="mt-1 inline-block px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 font-mono text-xs text-slate-700 dark:text-slate-200">{selectedFormula.formula}</div>
                 </div>
-                {savedFormulas.length > 1 && (
-                  <button
-                    onClick={() => {
-                      const next = savedFormulas.filter(item => item.id !== activeFormula.id);
-                      setSavedFormulas(next);
-                      localStorage.setItem('zolab_custom_formulas', JSON.stringify(next));
-                    }}
-                    className="text-slate-400 hover:text-rose-600"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                )}
+                <button type="button" onClick={() => handleDeleteFormula(selectedFormula.id)} className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400">Xóa</button>
               </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                {Object.entries(activeFormula.vars || {}).map(([k, val]) => (
-                  <div key={k} className="bg-white p-2.5 rounded-xl border border-slate-200">
-                    <label className="text-[11px] font-mono font-bold text-slate-500 block">{k}</label>
-                    <input
-                      type="number"
-                      step="any"
-                      value={val}
-                      onChange={e => updateVarValue(k, e.target.value)}
-                      className="w-full font-bold text-sm text-slate-900 outline-none mt-0.5"
-                    />
-                  </div>
-                ))}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                  <span className="font-semibold uppercase tracking-wide">Giá trị biến</span>
+                  <button type="button" onClick={resetUnlockedVars} className="font-medium hover:underline" style={{ color: "var(--zolab-accent, #059669)" }}>Đặt lại biến mở</button>
+                </div>
+                {Object.keys(selectedFormula.vars || {}).map((k) => {
+                  const lockKey = selectedFormula.id + ":" + k;
+                  const isLocked = !!lockedVars[lockKey];
+                  return (
+                    <div key={k} className="flex items-center gap-2">
+                      <span className="min-w-[4.5rem] max-w-[38%] font-mono text-sm font-semibold text-slate-700 dark:text-slate-200 break-words">{k}</span>
+                      <input type="number" inputMode="decimal" disabled={isLocked} value={selectedFormula.vars[k]} onChange={(e) => updateVar(k, e.target.value)} placeholder="0" className={"flex-1 px-3.5 py-2.5 rounded-xl border text-base font-semibold " + (isLocked ? "bg-slate-100 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-400" : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100")} />
+                      <button type="button" onClick={() => setLockedVars((prev) => ({ ...prev, [lockKey]: !prev[lockKey] }))} className={"w-11 h-11 rounded-xl border flex items-center justify-center text-sm shrink-0 " + (isLocked ? "text-white border-transparent" : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500")} style={isLocked ? { backgroundColor: "var(--zolab-accent, #059669)" } : undefined}>{isLocked ? "🔒" : "🔓"}</button>
+                    </div>
+                  );
+                })}
               </div>
-
-              <div className="p-3 rounded-xl bg-emerald-600 text-white flex items-center justify-between">
-                <span className="text-xs font-bold">Kết quả tính toán:</span>
-                <span className="text-lg font-extrabold font-mono">{safeEvaluate(activeFormula.formula, activeFormula.vars)}</span>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/* ==================== 21. THƯ VIỆN AXIT AMIN & TÍNH MW PEPTIDE ==================== */
-function AminoAcidWorkspace() {
-  const [filterType, setFilterType] = useState('all');
-  const [peptideSeq, setPeptideSeq] = useState('MAVKWLG');
-
-  const aminoAcids = [
-    { c1: 'A', c3: 'Ala', name: 'Alanine', mw: 89.09, pi: 6.00, type: 'nonpolar', label: 'Không phân cực' },
-    { c1: 'R', c3: 'Arg', name: 'Arginine', mw: 174.20, pi: 10.76, type: 'basic', label: 'Kiềm (+)' },
-    { c1: 'N', c3: 'Asn', name: 'Asparagine', mw: 132.12, pi: 5.41, type: 'polar', label: 'Phân cực' },
-    { c1: 'D', c3: 'Asp', name: 'Aspartic acid', mw: 133.10, pi: 2.77, type: 'acidic', label: 'Axit (-)' },
-    { c1: 'C', c3: 'Cys', name: 'Cysteine', mw: 121.16, pi: 5.07, type: 'polar', label: 'Phân cực' },
-    { c1: 'E', c3: 'Glu', name: 'Glutamic acid', mw: 147.13, pi: 3.22, type: 'acidic', label: 'Axit (-)' },
-    { c1: 'Q', c3: 'Gln', name: 'Glutamine', mw: 146.15, pi: 5.65, type: 'polar', label: 'Phân cực' },
-    { c1: 'G', c3: 'Gly', name: 'Glycine', mw: 75.07, pi: 5.97, type: 'nonpolar', label: 'Không phân cực' },
-    { c1: 'H', c3: 'His', name: 'Histidine', mw: 155.16, pi: 7.59, type: 'basic', label: 'Kiềm (+)' },
-    { c1: 'I', c3: 'Ile', name: 'Isoleucine', mw: 131.17, pi: 6.02, type: 'nonpolar', label: 'Không phân cực' },
-    { c1: 'L', c3: 'Leu', name: 'Leucine', mw: 131.17, pi: 5.98, type: 'nonpolar', label: 'Không phân cực' },
-    { c1: 'K', c3: 'Lys', name: 'Lysine', mw: 146.19, pi: 9.74, type: 'basic', label: 'Kiềm (+)' },
-    { c1: 'M', c3: 'Met', name: 'Methionine', mw: 149.21, pi: 5.74, type: 'nonpolar', label: 'Không phân cực' },
-    { c1: 'F', c3: 'Phe', name: 'Phenylalanine', mw: 165.19, pi: 5.48, type: 'aromatic', label: 'Vòng thơm' },
-    { c1: 'P', c3: 'Pro', name: 'Proline', mw: 115.13, pi: 6.30, type: 'nonpolar', label: 'Không phân cực' },
-    { c1: 'S', c3: 'Ser', name: 'Serine', mw: 105.09, pi: 5.68, type: 'polar', label: 'Phân cực' },
-    { c1: 'T', c3: 'Thr', name: 'Threonine', mw: 119.12, pi: 5.60, type: 'polar', label: 'Phân cực' },
-    { c1: 'W', c3: 'Trp', name: 'Tryptophan', mw: 204.23, pi: 5.89, type: 'aromatic', label: 'Vòng thơm' },
-    { c1: 'Y', c3: 'Tyr', name: 'Tyrosine', mw: 181.19, pi: 5.66, type: 'aromatic', label: 'Vòng thơm' },
-    { c1: 'V', c3: 'Val', name: 'Valine', mw: 117.15, pi: 5.96, type: 'nonpolar', label: 'Không phân cực' },
-  ];
-
-  const typeColors = {
-    nonpolar: 'bg-amber-50 text-amber-800 border-amber-200',
-    polar: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-    basic: 'bg-sky-50 text-sky-800 border-sky-200',
-    acidic: 'bg-rose-50 text-rose-800 border-rose-200',
-    aromatic: 'bg-purple-50 text-purple-800 border-purple-200',
-  };
-
-  // Tính khối lượng phân tử chuỗi peptide (trừ đi (n - 1) phân tử nước 18.015 Da)
-  const cleanSeq = peptideSeq.toUpperCase().replace(/[^A-Z]/g, '');
-  let totalMw = 0;
-  let validCount = 0;
-  for (const ch of cleanSeq) {
-    const found = aminoAcids.find(a => a.c1 === ch);
-    if (found) {
-      totalMw += found.mw;
-      validCount += 1;
-    }
-  }
-  const peptideMw = validCount > 0 ? totalMw - (validCount - 1) * 18.015 : 0;
-
-  return (
-    <div className="space-y-5 max-w-5xl mx-auto">
-      {/* Máy tính nhanh MW chuỗi Peptide */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
-        <h2 className="text-xl font-bold text-slate-900">Thư viện 20 Axit Amin & Tính khối lượng Peptide</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-center bg-emerald-50/60 p-4 rounded-2xl border border-emerald-200">
-          <div className="md:col-span-2 space-y-1">
-            <label className="text-xs font-bold text-emerald-900 block">Nhập chuỗi axit amin (mã 1 chữ cái, VD: MAVKWLG):</label>
-            <input
-              value={peptideSeq}
-              onChange={e => setPeptideSeq(e.target.value)}
-              placeholder="Nhập dãy ký tự 1 chữ..."
-              className="w-full p-2.5 rounded-xl border border-emerald-300 bg-white font-mono font-bold uppercase text-sm tracking-wider"
-            />
-          </div>
-          <div className="p-3 rounded-xl bg-white border border-emerald-200 text-right">
-            <span className="text-[11px] text-slate-500 block">Chiều dài: <strong>{validCount} aa</strong></span>
-            <strong className="text-lg font-extrabold text-emerald-700 font-mono">
-              {peptideMw.toFixed(2)} Da ({(peptideMw / 1000).toFixed(3)} kDa)
-            </strong>
-          </div>
-        </div>
-
-        {/* Bộ lọc nhóm tính chất */}
-        <div className="flex flex-wrap gap-1.5 pt-1">
-          {[
-            { id: 'all', label: 'Tất cả (20)' },
-            { id: 'nonpolar', label: 'Không phân cực' },
-            { id: 'polar', label: 'Phân cực' },
-            { id: 'basic', label: 'Kiềm (+)' },
-            { id: 'acidic', label: 'Axit (-)' },
-            { id: 'aromatic', label: 'Vòng thơm' },
-          ].map(f => (
-            <button
-              key={f.id}
-              onClick={() => setFilterType(f.id)}
-              className={`px-3 py-1.5 rounded-full text-xs font-bold transition ${
-                filterType === f.id ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Lưới 20 axit amin */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-3">
-        {aminoAcids
-          .filter(a => filterType === 'all' || a.type === filterType)
-          .map(aa => (
-            <div key={aa.c1} className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="w-9 h-9 rounded-xl bg-slate-900 text-white font-extrabold text-base flex items-center justify-center font-mono">
-                  {aa.c1}
-                </span>
-                <span className="text-xs font-extrabold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-lg border border-emerald-200">
-                  {aa.c3}
-                </span>
-              </div>
-              <div>
-                <strong className="text-sm text-slate-900 block">{aa.name}</strong>
-                <span className={`inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-bold border ${typeColors[aa.type]}`}>
-                  {aa.label}
-                </span>
-              </div>
-              <div className="pt-1.5 border-t border-slate-100 flex justify-between text-[11px] text-slate-500 font-mono">
-                <span>MW: {aa.mw}</span>
-                <span>pI: {aa.pi}</span>
-              </div>
-            </div>
-          ))}
-      </div>
-    </div>
-  );
-}
-
-/* ==================== 22. BẢNG MÃ DI TRUYỀN & DỊCH MÃ (CODON TABLE) ==================== */
-function CodonTableWorkspace() {
-  const [seqInput, setSeqInput] = useState('ATGGCTGTGAAATGGTAA');
-  const [frame, setFrame] = useState(0); // 0, 1, 2
-
-  const codonMap = {
-    UUU: 'Phe (F)', UUC: 'Phe (F)', UUA: 'Leu (L)', UUG: 'Leu (L)',
-    CUU: 'Leu (L)', CUC: 'Leu (L)', CUA: 'Leu (L)', CUG: 'Leu (L)',
-    AUU: 'Ile (I)', AUC: 'Ile (I)', AUA: 'Ile (I)', AUG: 'Met (M) [Start]',
-    GUU: 'Val (V)', GUC: 'Val (V)', GUA: 'Val (V)', GUG: 'Val (V)',
-    UCU: 'Ser (S)', UCC: 'Ser (S)', UCA: 'Ser (S)', UCG: 'Ser (S)',
-    CCU: 'Pro (P)', CCC: 'Pro (P)', CCA: 'Pro (P)', CCG: 'Pro (P)',
-    ACU: 'Thr (T)', ACC: 'Thr (T)', ACA: 'Thr (T)', ACG: 'Thr (T)',
-    GCU: 'Ala (A)', GCC: 'Ala (A)', GCA: 'Ala (A)', GCG: 'Ala (A)',
-    UAU: 'Tyr (Y)', UAC: 'Tyr (Y)', UAA: 'STOP (*)', UAG: 'STOP (*)',
-    CAU: 'His (H)', CAC: 'His (H)', CAA: 'Gln (Q)', CAG: 'Gln (Q)',
-    AAU: 'Asn (N)', AAC: 'Asn (N)', AAA: 'Lys (K)', AAG: 'Lys (K)',
-    GAU: 'Asp (D)', GAC: 'Asp (D)', GAA: 'Glu (E)', GAG: 'Glu (E)',
-    UGU: 'Cys (C)', UGC: 'Cys (C)', UGA: 'STOP (*)', UGG: 'Trp (W)',
-    CGU: 'Arg (R)', CGC: 'Arg (R)', CGA: 'Arg (R)', CGG: 'Arg (R)',
-    AGU: 'Ser (S)', AGC: 'Ser (S)', AGA: 'Arg (R)', AGG: 'Arg (R)',
-    GGU: 'Gly (G)', GGC: 'Gly (G)', GGA: 'Gly (G)', GGG: 'Gly (G)',
-  };
-
-  // Chuyển DNA (T) sang mRNA (U) theo chiều 5' -> 3'
-  const cleanRna = seqInput.toUpperCase().replace(/[^AUGCT]/g, '').replace(/T/g, 'U');
-  const triplets = [];
-  for (let i = frame; i + 3 <= cleanRna.length; i += 3) {
-    const c = cleanRna.slice(i, i + 3);
-    triplets.push({ codon: c, aa: codonMap[c] || '?' });
-  }
-
-  return (
-    <div className="space-y-5 max-w-5xl mx-auto">
-      {/* Khung dịch mã nhanh 5' -> 3' */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-xl font-bold text-slate-900">Bảng mã di truyền & Dịch mã DNA / mRNA</h2>
-            <p className="text-xs text-slate-500">Nhập mạch mã hóa DNA hoặc mRNA theo chiều 5′→3′ để dịch mã ngay theo 3 khung đọc.</p>
-          </div>
-          <div className="flex gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-bold">
-            {[0, 1, 2].map(f => (
-              <button
-                key={f}
-                onClick={() => setFrame(f)}
-                className={`px-3 py-1 rounded-lg transition ${frame === f ? 'bg-emerald-600 text-white' : 'text-slate-600'}`}
-              >
-                Khung +{f + 1}
+              <button type="button" onClick={() => handleCopy(formulaResult)} className="w-full text-left rounded-2xl p-4 border transition active:scale-[0.99]" style={{ backgroundColor: "color-mix(in srgb, var(--zolab-accent, #059669) 10%, transparent)", borderColor: "color-mix(in srgb, var(--zolab-accent, #059669) 28%, transparent)" }}>
+                <div className="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
+                  <span>Kết quả tính toán</span>
+                  <span style={{ color: "var(--zolab-accent, #059669)" }}>{copied ? "✓ Đã sao chép" : "Chạm để chép"}</span>
+                </div>
+                <div className="mt-1 text-2xl font-bold text-slate-900 dark:text-white tracking-tight">{formulaResult}</div>
               </button>
-            ))}
-          </div>
-        </div>
-
-        <textarea
-          rows="2"
-          value={seqInput}
-          onChange={e => setSeqInput(e.target.value)}
-          placeholder="Nhập trình tự nucleotide 5' -> 3' (A, T/U, G, C)..."
-          className="w-full p-3 rounded-xl border border-slate-200 font-mono text-sm uppercase bg-slate-50"
-        />
-
-        <div className="flex flex-wrap gap-2">
-          {triplets.map((t, idx) => {
-            const isStart = t.codon === 'AUG';
-            const isStop = t.aa.includes('STOP');
-            return (
-              <div
-                key={idx}
-                className={`px-2.5 py-1.5 rounded-xl border text-center font-mono text-xs ${
-                  isStart
-                    ? 'bg-emerald-600 text-white border-emerald-700 font-bold'
-                    : isStop
-                    ? 'bg-rose-100 text-rose-800 border-rose-300 font-bold'
-                    : 'bg-slate-50 text-slate-800 border-slate-200'
-                }`}
-              >
-                <span className="block text-[10px] opacity-75">{t.codon}</span>
-                <strong>{t.aa.replace(' [Start]', '')}</strong>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Bảng tra 64 bộ ba chuẩn */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
-        <h3 className="font-bold text-sm text-slate-900">Bảng tra 64 bộ ba Codon chuẩn (mRNA 5′→3′)</h3>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-          {Object.entries(codonMap).map(([codon, aa]) => {
-            const isStart = codon === 'AUG';
-            const isStop = aa.includes('STOP');
-            return (
-              <div
-                key={codon}
-                className={`p-2 rounded-xl border flex items-center justify-between font-mono ${
-                  isStart
-                    ? 'bg-emerald-50 border-emerald-400 text-emerald-900 font-bold'
-                    : isStop
-                    ? 'bg-rose-50 border-rose-200 text-rose-700 font-bold'
-                    : 'bg-slate-50/70 border-slate-200 text-slate-700'
-                }`}
-              >
-                <span className="font-extrabold">{codon}</span>
-                <span className="text-[11px]">{aa}</span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+              {selectedFormula.desc && <div className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed border-t border-slate-100 dark:border-slate-800 pt-3">{selectedFormula.desc}</div>}
+            </div>
+          ) : (
+            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-8 text-center text-sm text-slate-500">Chưa có công thức nào. Bấm <b>+ Tạo</b> để thêm.</div>
+          )}
+        </>
+      )}
     </div>
   );
 }
+
+
 

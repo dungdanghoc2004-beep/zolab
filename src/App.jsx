@@ -240,6 +240,43 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
     }
   }, [activeTab]);
   
+  
+  // ZOLAB_CUSTOM_AVATAR: Lưu ảnh đại diện tùy chỉnh từ thiết bị
+  const [customAvatar, setCustomAvatar] = useState(() => {
+    try { return localStorage.getItem("zolab_custom_avatar") || ""; } catch { return ""; }
+  });
+  const avatarInputRef = useRef(null);
+
+  const handleAvatarChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      alert("Vui lòng chọn tệp hình ảnh (JPG, PNG, WebP...).");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 256;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+        setCustomAvatar(dataUrl);
+        try { localStorage.setItem("zolab_custom_avatar", dataUrl); } catch {}
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  };
+
   const currentToolObj = tools.find(t => t.id === activeTab);
 
   return (
@@ -374,19 +411,20 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
         {/* THANH TÀI KHOẢN & CÀI ĐẶT Ở GÓC TRÊN BÊN PHẢI (DESKTOP) */}
         <div className="hidden md:flex items-center justify-end gap-2.5 mb-6">
           {user ? (
-            <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-2xl p-1.5 pl-3 shadow-xs">
+            <div className="flex items-center gap-3.5 bg-white border border-slate-200 rounded-2xl p-1.5 pl-3 shadow-xs">
               <button
                 onClick={() => setActiveTab('settings')}
                 title="Mở Tài khoản & Cài đặt"
                 className="flex items-center gap-2.5 text-left hover:opacity-85 transition cursor-pointer"
               >
                 <div className="text-right">
-                  <p className="text-xs font-bold text-slate-900 leading-tight">{user.displayName}</p>
-                  <p className="text-[10px] text-emerald-600 font-semibold flex items-center justify-end gap-1">
+                  <p className="text-base font-bold text-slate-900 leading-tight">{user.displayName}</p>
+                  <p className="text-xs text-emerald-600 font-semibold flex items-center justify-end gap-1">
                     <CheckCircle2 size={10} /> Tài khoản & Cài đặt
                   </p>
                 </div>
-                <img src={user.photoURL} alt="avatar" className="w-8 h-8 rounded-xl border border-emerald-300 object-cover" />
+                <img title="Bấm để đổi ảnh đại diện" onClick={(e) => { e.stopPropagation(); avatarInputRef.current?.click(); }} style={{ cursor: "pointer" }} src={customAvatar || user.photoURL} alt="avatar" className="w-12 h-12 rounded-xl border border-emerald-300 object-cover" />
+                      <input ref={avatarInputRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarChange} />
               </button>
               <button
                 onClick={handleLogout}

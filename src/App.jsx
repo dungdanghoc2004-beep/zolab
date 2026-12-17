@@ -1020,102 +1020,172 @@ function NanoDropTool() {
 }
 
 /* ==================== 1. MASTER MIX PCR / qPCR ==================== */
-function QpcrTool() {
-  const [samples, setSamples] = useState(10);
-  const [extraPercent, setExtraPercent] = useState(10);
-  const [reagents, setReagents] = useState([
-    { id: 1, name: '2X Master Mix (SYBR/Probe)', volPerRxn: 10, checked: false },
-    { id: 2, name: 'Mồi xuôi (Forward Primer 10µM)', volPerRxn: 0.8, checked: false },
-    { id: 3, name: 'Mồi ngược (Reverse Primer 10µM)', volPerRxn: 0.8, checked: false },
-    { id: 4, name: 'Nước không nuclease (Nuclease-free H₂O)', volPerRxn: 6.4, checked: false },
-  ]);
+function MasterMixTool() {
+  const [numRxn, setNumRxn] = useState(10);
+  const [overage, setOverage] = useState(10);
   const [templateVol, setTemplateVol] = useState(2);
+  const [copied, setCopied] = useState(false);
+  const [reagents, setReagents] = useState([
+    { id: 1, name: "2X SYBR Green Master Mix", vol: 10, checked: false },
+    { id: 2, name: "Mồi xuôi (Forward Primer)", vol: 0.8, checked: false },
+    { id: 3, name: "Mồi ngược (Reverse Primer)", vol: 0.8, checked: false },
+    { id: 4, name: "Nước không nuclease (H₂O)", vol: 6.4, checked: false },
+  ]);
 
-  const multiplier = (parseFloat(samples) || 0) * (1 + (parseFloat(extraPercent) || 0) / 100);
-  const totalPerRxn = reagents.reduce((sum, r) => sum + (parseFloat(r.volPerRxn) || 0), 0) + (parseFloat(templateVol) || 0);
-  const checkedCount = reagents.filter(r => r.checked).length;
+  const factor = (Number(numRxn) || 0) * (1 + (Number(overage) || 0) / 100);
+  const oneRxnVol = reagents.reduce((s, r) => s + (parseFloat(r.vol) || 0), 0) + (parseFloat(templateVol) || 0);
+  const totalMixVol = reagents.reduce((s, r) => s + (parseFloat(r.vol) || 0), 0) * factor;
+  const checkedCount = reagents.filter((r) => r.checked).length;
 
-  const updateReagent = (id, field, val) => {
-    setReagents(reagents.map(r => r.id === id ? { ...r, [field]: val } : r));
+  const updateReagent = (id, key, val) => setReagents((prev) => prev.map((r) => (r.id === id ? { ...r, [key]: val } : r)));
+  const addReagent = () => setReagents((prev) => [...prev, { id: Date.now(), name: "Hóa chất mới", vol: 1, checked: false }]);
+  const removeReagent = (id) => setReagents((prev) => prev.filter((r) => r.id !== id));
+
+  const copyTable = () => {
+    const lines = [
+      `Master Mix PCR (${numRxn} phản ứng + ${overage}% bù = ${factor.toFixed(2)}x)`,
+      ...reagents.map((r) => `- ${r.name}: ${((parseFloat(r.vol) || 0) * factor).toFixed(2)} µL (${r.vol} µL/pư)`),
+      `Tổng thể tích 1 phản ứng: ${oneRxnVol.toFixed(1)} µL (Khuôn mẫu: ${templateVol} µL)`,
+    ];
+    navigator.clipboard?.writeText(lines.join("\n")).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1600);
   };
 
   return (
-    <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm max-w-3xl">
-      <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
-        <h2 className="text-xl font-bold flex items-center gap-2">
-          <Dna className="text-emerald-600" /> Bảng tính Master Mix PCR / Real-time RT-PCR
-        </h2>
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
+    <div className="max-w-xl mx-auto px-3 sm:px-4 py-4 space-y-4">
+      {/* Khối thiết lập */}
+      <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3 shadow-sm">
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <Dna size={18} className="text-emerald-600" />
+            <span>Master Mix PCR</span>
+          </div>
+          <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
             Đã hút: {checkedCount}/{reagents.length}
           </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <label className="block space-y-1">
+            <span className="text-xs font-semibold text-slate-500">Số phản ứng (mẫu)</span>
+            <input type="number" inputMode="decimal" value={numRxn} onChange={(e) => setNumRxn(e.target.value)} className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-base font-bold text-slate-900 dark:text-white" />
+          </label>
+          <label className="block space-y-1">
+            <span className="text-xs font-semibold text-slate-500">Bù hao hụt (%)</span>
+            <input type="number" inputMode="decimal" value={overage} onChange={(e) => setOverage(e.target.value)} className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-base font-bold text-slate-900 dark:text-white" />
+          </label>
+        </div>
+
+        <label className="block space-y-1">
+          <span className="text-xs font-semibold text-slate-500">Thể tích khuôn mẫu DNA/RNA/cDNA mỗi phản ứng (µL)</span>
+          <input type="number" inputMode="decimal" value={templateVol} onChange={(e) => setTemplateVol(e.target.value)} className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-base font-bold text-slate-900 dark:text-white" />
+        </label>
+      </div>
+
+      {/* Khối nhập hóa chất dạng thẻ dọc */}
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between px-1">
+          <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Thành phần hóa chất</span>
           {checkedCount > 0 && (
-            <button onClick={() => setReagents(reagents.map(r => ({ ...r, checked: false })))} className="text-xs px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center gap-1">
+            <button type="button" onClick={() => setReagents((prev) => prev.map((r) => ({ ...r, checked: false })))} className="text-xs font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1">
               <RotateCcw size={12} /> Bỏ tích
             </button>
           )}
         </div>
-      </div>
 
-      <div className="grid grid-cols-3 gap-3 mb-5">
-        <div>
-          <label className="block text-xs font-semibold text-slate-600 mb-1">Số lượng phản ứng (mẫu)</label>
-          <input type="number" value={samples} onChange={e => setSamples(e.target.value)} className="w-full p-2 border rounded-xl text-sm" />
-        </div>
-        <div>
-          <label className="block text-xs font-semibold text-slate-600 mb-1">Bù hao hụt (%)</label>
-          <input type="number" value={extraPercent} onChange={e => setExtraPercent(e.target.value)} className="w-full p-2 border rounded-xl text-sm" />
-        </div>
-        <div>
-          <label className="block text-xs font-semibold text-slate-600 mb-1">Khuôn mẫu (DNA/RNA/cDNA - µL)</label>
-          <input type="number" value={templateVol} onChange={e => setTemplateVol(e.target.value)} className="w-full p-2 border rounded-xl text-sm" />
-        </div>
-      </div>
+        {reagents.map((r) => (
+          <div key={r.id} className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 space-y-2.5 shadow-sm">
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={r.name}
+                onChange={(e) => updateReagent(r.id, "name", e.target.value)}
+                placeholder="Tên hóa chất..."
+                className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-900 dark:text-white"
+              />
+              <button
+                type="button"
+                onClick={() => removeReagent(r.id)}
+                className="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-500 border border-rose-200/70 dark:border-rose-900 flex items-center justify-center shrink-0"
+                title="Xóa"
+              >
+                <Trash2 size={15} />
+              </button>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs text-slate-500">Thể tích / 1 phản ứng (µL)</span>
+              <input
+                type="number"
+                inputMode="decimal"
+                step="0.1"
+                value={r.vol}
+                onChange={(e) => updateReagent(r.id, "vol", e.target.value)}
+                className="w-28 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-right text-base font-bold text-slate-900 dark:text-white"
+              />
+            </div>
+          </div>
+        ))}
 
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm text-left border-collapse">
-          <thead>
-            <tr className="bg-slate-100 text-slate-600 text-xs">
-              <th className="p-2.5 w-14 text-center rounded-tl-lg">Đã hút</th>
-              <th className="p-2.5">Thành phần hóa chất</th>
-              <th className="p-2.5 w-32">1 phản ứng (µL)</th>
-              <th className="p-2.5 w-36 bg-emerald-50 text-emerald-800">Tổng Master Mix (µL)</th>
-              <th className="p-2.5 w-10 rounded-tr-lg"></th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {reagents.map((r) => (
-              <tr key={r.id} className={`transition-colors ${r.checked ? 'bg-emerald-50/70' : 'hover:bg-slate-50/50'}`}>
-                <td className="p-2 text-center">
-                  <input type="checkbox" checked={!!r.checked} onChange={e => updateReagent(r.id, 'checked', e.target.checked)} className="w-4 h-4 accent-emerald-600 rounded cursor-pointer" />
-                </td>
-                <td className="p-2">
-                  <input value={r.name} onChange={e => updateReagent(r.id, 'name', e.target.value)} className={`w-full p-1.5 border rounded-lg text-sm bg-white ${r.checked ? 'line-through text-slate-400 border-emerald-200' : ''}`} />
-                </td>
-                <td className="p-2">
-                  <input type="number" step="0.1" value={r.volPerRxn} onChange={e => updateReagent(r.id, 'volPerRxn', e.target.value)} className={`w-full p-1.5 border rounded-lg text-sm bg-white ${r.checked ? 'text-slate-400 border-emerald-200' : ''}`} />
-                </td>
-                <td className={`p-2 font-bold bg-emerald-50/40 ${r.checked ? 'text-emerald-600/70' : 'text-emerald-700'}`}>
-                  {((parseFloat(r.volPerRxn) || 0) * multiplier).toFixed(2)} µL
-                </td>
-                <td className="p-2 text-center">
-                  <button onClick={() => setReagents(reagents.filter(item => item.id !== r.id))} className="text-slate-400 hover:text-rose-500">
-                    <Trash2 size={15} />
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-        <button onClick={() => setReagents([...reagents, { id: Date.now(), name: 'Thành phần mới', volPerRxn: 0, checked: false }])} className="px-3 py-1.5 text-xs font-semibold bg-slate-100 hover:bg-slate-200 rounded-lg flex items-center gap-1">
-          <Plus size={14} /> Thêm hóa chất
+        <button
+          type="button"
+          onClick={addReagent}
+          className="w-full py-3 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition"
+        >
+          + Thêm hóa chất
         </button>
-        <div className="text-xs text-slate-600 bg-slate-100 px-3 py-2 rounded-xl">
-          Tổng thể tích 1 phản ứng: <strong>{totalPerRxn.toFixed(1)} µL</strong> (Hệ số nhân: <strong>{multiplier.toFixed(2)}x</strong>)
+      </div>
+
+      {/* Khối tổng hợp & Bảng hút mẫu */}
+      <div className="grid grid-cols-2 gap-2.5">
+        <div className="rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900 p-3.5">
+          <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">Tổng Master Mix</div>
+          <div className="text-2xl font-bold text-slate-900 dark:text-white mt-0.5">{totalMixVol.toFixed(1)} µL</div>
         </div>
+        <div className="rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900 p-3.5">
+          <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">Hệ số nhân</div>
+          <div className="text-2xl font-bold text-slate-900 dark:text-white mt-0.5">{factor.toFixed(2)}×</div>
+        </div>
+      </div>
+
+      <div className="rounded-3xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-900/70 p-4 space-y-3">
+        <div>
+          <div className="text-sm font-bold text-slate-900 dark:text-white">Checklist hút mẫu</div>
+          <div className="text-xs text-slate-500">{numRxn} phản ứng · +{overage}% bù hao hụt · {oneRxnVol.toFixed(1)} µL / pư</div>
+        </div>
+
+        <div className="divide-y divide-emerald-200/60 dark:divide-emerald-900/50">
+          {reagents.map((r) => {
+            const total = (parseFloat(r.vol) || 0) * factor;
+            return (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => updateReagent(r.id, "checked", !r.checked)}
+                className="w-full py-3 flex items-center gap-3 text-left"
+              >
+                <span className={"w-6 h-6 rounded-lg border-2 flex items-center justify-center text-xs shrink-0 transition " + (r.checked ? "bg-emerald-600 border-emerald-600 text-white" : "border-slate-300 bg-white dark:bg-slate-800")}>
+                  {r.checked ? "✓" : ""}
+                </span>
+                <div className="flex-1 min-w-0">
+                  <div className={"text-sm font-semibold text-slate-900 dark:text-white break-words " + (r.checked ? "line-through opacity-50" : "")}>{r.name}</div>
+                  <div className="text-xs text-slate-500">{r.vol} µL / phản ứng</div>
+                </div>
+                <div className="text-base font-bold text-emerald-700 dark:text-emerald-400 shrink-0">
+                  {total.toFixed(2)} µL
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          onClick={copyTable}
+          className="w-full py-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-white active:scale-[0.99] transition"
+        >
+          {copied ? "✓ Đã sao chép bảng hút mẫu" : "Sao chép bảng"}
+        </button>
       </div>
     </div>
   );

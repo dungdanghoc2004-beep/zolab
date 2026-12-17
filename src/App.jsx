@@ -65,7 +65,7 @@ function MiniCalculatorWidget() {
   ];
 
   return (
-    <div className="fixed bottom-24 md:bottom-5 right-[84px] z-50 flex flex-col items-end gap-2">
+    <div className="fixed bottom-20 md:bottom-5 right-[84px] z-50 flex flex-col items-end gap-2">
       {open && (
         <div className="w-[240px] rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl">
           <div className="mb-2 flex items-center justify-between">
@@ -827,6 +827,25 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
                               const spaceBelow = window.innerHeight - r.bottom;
                               const spaceAbove = r.top;
                               const arrow = p.querySelector('.zolab-preview-arrow');
+                                if (window.innerWidth < 768) {
+                                  const pw = Math.min(310, window.innerWidth - 24);
+                                  const cardCenter = r.left + r.width / 2;
+                                  let idealLeft = cardCenter - pw / 2;
+                                  idealLeft = Math.max(12, Math.min(idealLeft, window.innerWidth - pw - 12));
+                                  const offsetFromCard = idealLeft - r.left;
+                                  p.style.left = offsetFromCard + 'px';
+                                  p.style.right = 'auto';
+                                  p.style.transform = 'none';
+                                  if (arrow) {
+                                    const arrowPos = Math.max(20, Math.min(pw - 20, cardCenter - idealLeft));
+                                    arrow.style.left = arrowPos + 'px';
+                                  }
+                                } else {
+                                  p.style.left = '';
+                                  p.style.right = '';
+                                  p.style.transform = '';
+                                  if (arrow) arrow.style.left = '';
+                                }
                               if (spaceBelow < 320 && spaceAbove > spaceBelow) {
                                 p.style.top = 'auto';
                                 p.style.bottom = 'calc(100% + 10px)';
@@ -1020,6 +1039,25 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
                                 const spaceBelow = window.innerHeight - r.bottom;
                                 const spaceAbove = r.top;
                                 const arrow = p.querySelector('.zolab-preview-arrow');
+                                if (window.innerWidth < 768) {
+                                  const pw = Math.min(310, window.innerWidth - 24);
+                                  const cardCenter = r.left + r.width / 2;
+                                  let idealLeft = cardCenter - pw / 2;
+                                  idealLeft = Math.max(12, Math.min(idealLeft, window.innerWidth - pw - 12));
+                                  const offsetFromCard = idealLeft - r.left;
+                                  p.style.left = offsetFromCard + 'px';
+                                  p.style.right = 'auto';
+                                  p.style.transform = 'none';
+                                  if (arrow) {
+                                    const arrowPos = Math.max(20, Math.min(pw - 20, cardCenter - idealLeft));
+                                    arrow.style.left = arrowPos + 'px';
+                                  }
+                                } else {
+                                  p.style.left = '';
+                                  p.style.right = '';
+                                  p.style.transform = '';
+                                  if (arrow) arrow.style.left = '';
+                                }
                                 if (spaceBelow < 320 && spaceAbove > spaceBelow) {
                                   p.style.top = 'auto';
                                   p.style.bottom = 'calc(100% + 10px)';
@@ -1103,7 +1141,7 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
       </main>
 
       {/* THANH ĐIỀU HƯỚNG ĐÁY DẠNG VIÊN THUỐC NỔI (FLOATING PILL BAR) TRÊN ĐIỆN THOẠI */}
-      <nav className="md:hidden fixed bottom-24 md:bottom-3 inset-x-3 z-30 bg-white/90 backdrop-blur-md border border-slate-200/90 rounded-3xl px-2 py-1.5 flex items-center justify-around shadow-[0_8px_28px_rgba(15,23,42,0.10)]">
+      <nav className="md:hidden fixed bottom-3 inset-x-3 z-30 bg-white/90 backdrop-blur-md border border-slate-200/90 rounded-3xl px-2 py-1.5 flex items-center justify-around shadow-[0_8px_28px_rgba(15,23,42,0.10)]">
         {[
           { id: 'home', label: 'Trang chủ', icon: Home },
           { id: 'protocols', label: 'Quy trình', icon: FileText },

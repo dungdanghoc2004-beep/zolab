@@ -215,6 +215,31 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
     t.name.toLowerCase().includes(mobileSearch.toLowerCase()) ||
     t.desc.toLowerCase().includes(mobileSearch.toLowerCase())
   );
+  
+  // ZOLAB_URL_SYNC: Đồng bộ activeTab với đường dẫn URL (/tên-tool)
+  useEffect(() => {
+    const readTabFromUrl = () => {
+      const seg = window.location.pathname.replace(/^\/+|\/+$/g, "").trim();
+      return seg || "home";
+    };
+    const initial = readTabFromUrl();
+    if (initial && initial !== "home" && initial !== activeTab) {
+      setActiveTab(initial);
+    }
+    const onPopState = () => {
+      setActiveTab(readTabFromUrl());
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  useEffect(() => {
+    const targetPath = activeTab === "home" ? "/" : "/" + activeTab;
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({ tab: activeTab }, "", targetPath);
+    }
+  }, [activeTab]);
+  
   const currentToolObj = tools.find(t => t.id === activeTab);
 
   return (

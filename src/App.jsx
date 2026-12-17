@@ -1013,8 +1013,59 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
                                 setActiveTab(t.id);
                                 setMobileSearch('');
                               }}
-                              className="p-3.5 rounded-2xl border border-slate-200/90 bg-white hover:border-emerald-400 shadow-2xs text-left flex flex-col justify-between gap-2.5 transition active:scale-[0.98]"
-                            >
+                              className="p-3.5 rounded-2xl border border-slate-200/90 bg-white hover:border-emerald-400 shadow-2xs text-left flex flex-col justify-between gap-2.5 transition active:scale-[0.98] group relative hover:z-30" onMouseEnter={(e) => {
+                                const p = e.currentTarget.querySelector('.zolab-hover-preview');
+                                if (!p) return;
+                                const r = e.currentTarget.getBoundingClientRect();
+                                const spaceBelow = window.innerHeight - r.bottom;
+                                const spaceAbove = r.top;
+                                const arrow = p.querySelector('.zolab-preview-arrow');
+                                if (spaceBelow < 320 && spaceAbove > spaceBelow) {
+                                  p.style.top = 'auto';
+                                  p.style.bottom = 'calc(100% + 10px)';
+                                  if (arrow) {
+                                    arrow.style.top = 'auto';
+                                    arrow.style.bottom = '-6px';
+                                    arrow.style.borderTopWidth = '0px';
+                                    arrow.style.borderLeftWidth = '0px';
+                                    arrow.style.borderBottomWidth = '1px';
+                                    arrow.style.borderRightWidth = '1px';
+                                  }
+                                } else {
+                                  p.style.bottom = 'auto';
+                                  p.style.top = 'calc(100% + 10px)';
+                                  if (arrow) {
+                                    arrow.style.bottom = 'auto';
+                                    arrow.style.top = '-6px';
+                                    arrow.style.borderBottomWidth = '0px';
+                                    arrow.style.borderRightWidth = '0px';
+                                    arrow.style.borderTopWidth = '1px';
+                                    arrow.style.borderLeftWidth = '1px';
+                                  }
+                                }
+                              }}>
+                                                        {/* Thẻ Hover Preview trên Desktop */}
+                    <div
+                      className={`zolab-hover-preview pointer-events-none opacity-0 scale-95 group-hover:opacity-100 group-hover:scale-100 group-hover:translate-y-0 transition-all duration-200 ease-out absolute z-30 left-1/2 -translate-x-1/2 w-72 bg-white rounded-2xl shadow-xl border border-slate-200/90 p-3 ${
+                        'top-[calc(100%+10px)]'
+                      }`}
+                    >
+                      <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2.5 mb-2.5 overflow-hidden">
+                        <ToolPreviewMockup id={t.id} />
+                      </div>
+                      <div className="px-1">
+                        <h4 className="font-bold text-sm text-slate-900">{t.name}</h4>
+                        <p className="text-[11px] text-slate-500 leading-relaxed mt-0.5">{t.detail || t.desc}</p>
+                      </div>
+                      <div
+                        className={`w-3 h-3 bg-white border-slate-200 zolab-preview-arrow rotate-45 absolute left-1/2 -translate-x-1/2 ${
+                          false
+                            ? '-top-1.5 border-l border-t'
+                            : '-bottom-1.5 border-r border-b'
+                        }`}
+                      />
+                    </div>
+                                                        
                               <div className="flex items-start justify-between gap-1">
                                 <div className={`w-9 h-9 rounded-xl flex items-center justify-center border shrink-0 ${t.color}`}>
                                   <Icon size={18} />

@@ -287,7 +287,7 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
       </header>
 
       {/* SIDEBAR BÊN TRÁI TRÊN MÁY TÍNH (DESKTOP) */}
-      <aside className="hidden md:flex w-64 bg-white border-r border-slate-200 flex-col justify-between shrink-0">
+      <aside className="hidden md:flex w-64 bg-white border-r border-slate-200 flex-col justify-between shrink-0 md:sticky md:top-0 md:h-screen md:overflow-y-auto self-start">
         <div>
           <button
             onClick={() => setActiveTab('home')}

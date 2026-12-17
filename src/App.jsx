@@ -990,7 +990,7 @@ function NanoDropTool() {
 }
 
 /* ==================== 1. MASTER MIX PCR / qPCR ==================== */
-function MasterMixTool() {
+function QpcrTool() {
   const [numRxn, setNumRxn] = useState(10);
   const [overage, setOverage] = useState(10);
   const [templateVol, setTemplateVol] = useState(2);

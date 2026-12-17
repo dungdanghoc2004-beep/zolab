@@ -65,7 +65,7 @@ function MiniCalculatorWidget() {
   ];
 
   return (
-    <div className="fixed bottom-5 right-[84px] z-50 flex flex-col items-end gap-2">
+    <div className="fixed bottom-24 md:bottom-5 right-[84px] z-50 flex flex-col items-end gap-2">
       {open && (
         <div className="w-[240px] rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl">
           <div className="mb-2 flex items-center justify-between">
@@ -1103,7 +1103,7 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
       </main>
 
       {/* THANH ĐIỀU HƯỚNG ĐÁY DẠNG VIÊN THUỐC NỔI (FLOATING PILL BAR) TRÊN ĐIỆN THOẠI */}
-      <nav className="md:hidden fixed bottom-3 inset-x-3 z-30 bg-white/90 backdrop-blur-md border border-slate-200/90 rounded-3xl px-2 py-1.5 flex items-center justify-around shadow-[0_8px_28px_rgba(15,23,42,0.10)]">
+      <nav className="md:hidden fixed bottom-24 md:bottom-3 inset-x-3 z-30 bg-white/90 backdrop-blur-md border border-slate-200/90 rounded-3xl px-2 py-1.5 flex items-center justify-around shadow-[0_8px_28px_rgba(15,23,42,0.10)]">
         {[
           { id: 'home', label: 'Trang chủ', icon: Home },
           { id: 'protocols', label: 'Quy trình', icon: FileText },

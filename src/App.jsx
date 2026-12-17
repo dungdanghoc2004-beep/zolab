@@ -116,6 +116,22 @@ function MiniCalculatorWidget() {
 export default function App() {
   const [user, setUser] = useState(null);
   const [activeTab, setActiveTab] = useState('home');
+  const [toolUsage, setToolUsage] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('zolab_tool_usage') || '{}'); } catch { return {}; }
+  });
+
+  // Ghi nhận lượt dùng mỗi khi mở 1 công cụ
+  useEffect(() => {
+    if (!activeTab || activeTab === 'home' || activeTab === 'all_tools' || activeTab === 'settings') return;
+    setToolUsage((prev) => {
+      const next = { ...prev, [activeTab]: (prev[activeTab] || 0) + 1 };
+      try { localStorage.setItem('zolab_tool_usage', JSON.stringify(next)); } catch {}
+      if (typeof user !== 'undefined' && user?.uid) {
+        setDoc(doc(db, 'zolab_users', user.uid), { toolUsage: next }, { merge: true }).catch(() => {});
+      }
+      return next;
+    });
+  }, [activeTab]);
 
   // ZOLAB_SWIPE_BACK
   useEffect(() => {
@@ -225,13 +241,7 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
   const heroScrollRef = useRef(null);
   const [recentProtocols, setRecentProtocols] = useState([]); // 'all' | 'bio' | 'chem' | 'ops'
 
-  const [openGroups, setOpenGroups] = useState({
-    mol: true,
-    cell: true,
-    chem: false,
-    manage: true,
-    library: true,
-  });
+  const [openGroups, setOpenGroups] = useState({});
 
   const toggleSidebarGroup = (groupKey) => {
     setOpenGroups(prev => ({ ...prev, [groupKey]: !prev[groupKey] }));
@@ -433,12 +443,12 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
       </header>
 
       {/* SIDEBAR BÊN TRÁI TRÊN MÁY TÍNH (DESKTOP) */}
-      <aside className="hidden md:flex w-64 bg-white border-r border-slate-200 flex-col justify-between shrink-0 md:sticky md:top-0 md:h-screen md:overflow-y-auto self-start">
+      <aside className="hidden md:flex w-64 bg-white border-r border-slate-200 justify-between shrink-0 md: md: md: md: flex flex-col self-start">
         <div>
-          <button
-            onClick={() => setActiveTab('home')}
-            title="Về Trang chủ"
-            className="w-full p-5 flex items-center gap-3 border-b border-slate-100 text-left hover:bg-slate-50/80 transition-colors cursor-pointer group"
+                  <button
+                    onClick={() => setActiveTab('home')}
+                    title="Về Trang chủ"
+            className="sticky top-0 z-20 bg-white w-full p-5 flex items-center gap-3 border-b border-slate-100 text-left hover:bg-slate-50/80 transition-colors cursor-pointer group"
           >
             <img src="/Zolab.png" alt="ZoLab Logo" className="w-9 h-9 rounded-xl object-cover shadow-sm group-hover:scale-105 transition-transform" />
             <h1 className="font-extrabold text-xl tracking-tight text-slate-900 group-hover:text-emerald-700 transition-colors">ZoLab</h1>
@@ -802,12 +812,45 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
 
             {/* Lưới công cụ chỉ hiện trên Desktop (trên Mobile đã có mục Công cụ Lab và Kho công cụ riêng) */}
             <div className="hidden md:grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredMobileTools.map((t, index) => {
+              {[...filteredMobileTools]
+                        .sort((a, b) => (toolUsage[b.id] || 0) - (toolUsage[a.id] || 0))
+                        .slice(0, 6)
+                        .map((t, index) => {
                 const Icon = t.icon;
                 const isFirstRow = index < 3;
 
                 return (
-                  <div key={t.id} className="relative group">
+                  <div onMouseEnter={(e) => {
+                              const p = e.currentTarget.querySelector('.zolab-hover-preview');
+                              if (!p) return;
+                              const r = e.currentTarget.getBoundingClientRect();
+                              const spaceBelow = window.innerHeight - r.bottom;
+                              const spaceAbove = r.top;
+                              const arrow = p.querySelector('.zolab-preview-arrow');
+                              if (spaceBelow < 320 && spaceAbove > spaceBelow) {
+                                p.style.top = 'auto';
+                                p.style.bottom = 'calc(100% + 10px)';
+                                if (arrow) {
+                                  arrow.style.top = 'auto';
+                                  arrow.style.bottom = '-6px';
+                                  arrow.style.borderTopWidth = '0px';
+                                  arrow.style.borderLeftWidth = '0px';
+                                  arrow.style.borderBottomWidth = '1px';
+                                  arrow.style.borderRightWidth = '1px';
+                                }
+                              } else {
+                                p.style.bottom = 'auto';
+                                p.style.top = 'calc(100% + 10px)';
+                                if (arrow) {
+                                  arrow.style.bottom = 'auto';
+                                  arrow.style.top = '-6px';
+                                  arrow.style.borderBottomWidth = '0px';
+                                  arrow.style.borderRightWidth = '0px';
+                                  arrow.style.borderTopWidth = '1px';
+                                  arrow.style.borderLeftWidth = '1px';
+                                }
+                              }
+                            }} key={t.id} className="relative group">
                     <button
                       onClick={() => setActiveTab(t.id)}
                       className="w-full h-full p-5 rounded-2xl border border-slate-200 text-left transition-all duration-200 hover:shadow-md hover:border-emerald-300 bg-white flex flex-col gap-3"
@@ -825,10 +868,8 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
 
                     {/* Thẻ Hover Preview trên Desktop */}
                     <div
-                      className={`pointer-events-none opacity-0 scale-95 group-hover:opacity-100 group-hover:scale-100 group-hover:translate-y-0 transition-all duration-200 ease-out absolute z-30 left-1/2 -translate-x-1/2 w-72 bg-white rounded-2xl shadow-xl border border-slate-200/90 p-3 ${
-                        isFirstRow
-                          ? 'top-[calc(100%+10px)] -translate-y-2'
-                          : 'bottom-[calc(100%+10px)] translate-y-2'
+                      className={`zolab-hover-preview pointer-events-none opacity-0 scale-95 group-hover:opacity-100 group-hover:scale-100 group-hover:translate-y-0 transition-all duration-200 ease-out absolute z-30 left-1/2 -translate-x-1/2 w-72 bg-white rounded-2xl shadow-xl border border-slate-200/90 p-3 ${
+                        'top-[calc(100%+10px)]'
                       }`}
                     >
                       <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2.5 mb-2.5 overflow-hidden">
@@ -839,7 +880,7 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
                         <p className="text-[11px] text-slate-500 leading-relaxed mt-0.5">{t.detail || t.desc}</p>
                       </div>
                       <div
-                        className={`w-3 h-3 bg-white border-slate-200 rotate-45 absolute left-1/2 -translate-x-1/2 ${
+                        className={`w-3 h-3 bg-white border-slate-200 zolab-preview-arrow rotate-45 absolute left-1/2 -translate-x-1/2 ${
                           isFirstRow
                             ? '-top-1.5 border-l border-t'
                             : '-bottom-1.5 border-r border-b'
@@ -849,6 +890,14 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
                   </div>
                 );
               })}
+                    <div className="col-span-full flex justify-center pt-2">
+                      <button
+                        onClick={() => setActiveTab('all_tools')}
+                        className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 text-sm font-semibold transition-colors cursor-pointer"
+                      >
+                        Xem tất cả công cụ →
+                      </button>
+                    </div>
             </div>
           </div>
         )}

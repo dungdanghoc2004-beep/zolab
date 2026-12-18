@@ -13,7 +13,7 @@ Hash, Ruler, CalendarDays, Scale, Search, Settings, ChevronDown, ArrowLeftRight,
 
 
 
-function QuickCalcWidget() {
+function MiniCalculatorWidget() {
   const [open, setOpen] = useState(false);
   const [expr, setExpr] = useState("");
   const [res, setRes] = useState("0");

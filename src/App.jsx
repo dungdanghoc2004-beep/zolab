@@ -12,87 +12,18 @@ Hash, Ruler, CalendarDays, Scale, Search, Settings, ChevronDown, ArrowLeftRight,
 
 
 
-// ZoLab Cross-Platform Alarm Engine (Web Audio API - works on iOS Safari & Android)
-if (typeof window !== 'undefined' && !window.__zolabAlarmReady) {
-  window.__zolabAlarmReady = true;
-  let audioCtx = null;
-  let alarmInterval = null;
-  let alarmTimeout = null;
 
-  const unlockAudio = () => {
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      if (!audioCtx) audioCtx = new AC();
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-    } catch (e) {}
-  };
-  window.addEventListener('touchstart', unlockAudio, { passive: true });
-  window.addEventListener('click', unlockAudio, { passive: true });
-
-  const playBeepBurst = () => {
-    try {
-      unlockAudio();
-      if (!audioCtx) return;
-      const now = audioCtx.currentTime;
-      [0, 0.22, 0.44].forEach((offset) => {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(880, now + offset);
-        gain.gain.setValueAtTime(0.001, now + offset);
-        gain.gain.exponentialRampToValueAtTime(0.35, now + offset + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.16);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start(now + offset);
-        osc.stop(now + offset + 0.18);
-      });
-      if (navigator.vibrate) navigator.vibrate([250, 120, 250]);
-    } catch (e) {}
-  };
-
-  window.__zolabStopAlarm = () => {
-    if (alarmInterval) { clearInterval(alarmInterval); alarmInterval = null; }
-    if (alarmTimeout) { clearTimeout(alarmTimeout); alarmTimeout = null; }
-  };
-
-  window.__zolabPlayAlarm = (durationMs = 18000) => {
-    window.__zolabStopAlarm();
-    playBeepBurst();
-    alarmInterval = setInterval(playBeepBurst, 1200);
-    alarmTimeout = setTimeout(window.__zolabStopAlarm, durationMs);
-  };
-}
-
-function getActiveAiConfig() {
-  const userKey = (localStorage.getItem('zolab_gemini_key') || '').trim();
-  const envKey = (import.meta.env.VITE_GEMINI_API_KEY || '').trim();
-  const model = localStorage.getItem('zolab_gemini_model') || 'gemini-3.8-flash';
-  return {
-    apiKey: userKey || envKey,
-    isPersonalKey: Boolean(userKey),
-    model,
-  };
-}
-
-
-// ZOLAB_MINI_CALC: Widget máy tính bỏ túi mini có nút %
-function MiniCalculatorWidget() {
+function QuickCalcWidget() {
   const [open, setOpen] = useState(false);
   const [expr, setExpr] = useState("");
   const [res, setRes] = useState("0");
 
-  const safeEval = (raw) => {
+  const safeEval = (str) => {
     try {
-      const cleaned = raw
-        .replace(/×/g, "*")
-        .replace(/÷/g, "/")
-        .replace(/(\d+(?:\.\d+)?)%/g, "($1/100)");
-      if (!cleaned.trim()) return "0";
+      const cleaned = str.replace(/×/g, "*").replace(/÷/g, "/").replace(/[^0-9+\-*/().]/g, "");
+      if (!cleaned) return "0";
       const val = Function('"use strict";return (' + cleaned + ')')();
-      if (!isFinite(val)) return "Lỗi";
-      return String(Math.round(val * 1e8) / 1e8);
+      return Number.isFinite(val) ? String(Number(val.toFixed(6))) : "Lỗi";
     } catch {
       return "Lỗi";
     }
@@ -165,6 +96,104 @@ function MiniCalculatorWidget() {
       </button>
     </div>
   );
+}
+
+// ZoLab Cross-Platform Alarm Engine v2 (Radar iPhone mặc định + 5 loại chuông + Nghe thử)
+if (typeof window !== 'undefined') {
+  window.__ZOLAB_ALARM_SOUNDS = [
+    { id: 'radar', name: 'Radar (iPhone - Mặc định)' },
+    { id: 'marimba', name: 'Marimba (Êm dịu)' },
+    { id: 'lab', name: 'Bíp phòng Lab (Cổ điển)' },
+    { id: 'siren', name: 'Siren (Khẩn cấp)' },
+    { id: 'ping', name: 'Ping (Tối giản)' }
+  ];
+
+  let audioCtx = null;
+  let alarmInterval = null;
+  let alarmTimeout = null;
+
+  const unlockAudio = () => {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    } catch (e) {}
+  };
+  if (!window.__zolabAlarmUnlocked) {
+    window.__zolabAlarmUnlocked = true;
+    window.addEventListener('touchstart', unlockAudio, { passive: true });
+    window.addEventListener('click', unlockAudio, { passive: true });
+  }
+
+  const tone = (freq, start, dur, vol = 0.3, type = 'sine', slideTo = null) => {
+    if (!audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, start);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, start + dur);
+    gain.gain.setValueAtTime(0.001, start);
+    gain.gain.exponentialRampToValueAtTime(vol, start + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(start);
+    osc.stop(start + dur + 0.02);
+  };
+
+  const playPattern = (soundId) => {
+    try {
+      unlockAudio();
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const id = soundId || localStorage.getItem('zolab_alarm_sound') || 'radar';
+
+      if (id === 'radar') {
+        [0, 0.13, 0.26, 0.39, 0.52].forEach((off) => {
+          tone(1046.5, now + off, 0.09, 0.28, 'triangle');
+          tone(2093, now + off, 0.07, 0.12, 'sine');
+        });
+        if (navigator.vibrate) navigator.vibrate([120, 60, 120, 60, 120]);
+      } else if (id === 'marimba') {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+          tone(f, now + i * 0.14, 0.22, 0.25, 'sine');
+        });
+        if (navigator.vibrate) navigator.vibrate([180, 100, 180]);
+      } else if (id === 'lab') {
+        [0, 0.22, 0.44].forEach((off) => {
+          tone(880, now + off, 0.16, 0.35, 'sine');
+        });
+        if (navigator.vibrate) navigator.vibrate([250, 120, 250]);
+      } else if (id === 'siren') {
+        tone(680, now, 0.35, 0.28, 'sawtooth', 1180);
+        tone(1180, now + 0.38, 0.35, 0.28, 'sawtooth', 680);
+        if (navigator.vibrate) navigator.vibrate([350, 100, 350]);
+      } else {
+        tone(1320, now, 0.35, 0.3, 'sine');
+        if (navigator.vibrate) navigator.vibrate(150);
+      }
+    } catch (e) {}
+  };
+
+  window.__zolabStopAlarm = () => {
+    if (alarmInterval) { clearInterval(alarmInterval); alarmInterval = null; }
+    if (alarmTimeout) { clearTimeout(alarmTimeout); alarmTimeout = null; }
+  };
+
+  window.__zolabPreviewAlarm = (soundId) => {
+    window.__zolabStopAlarm();
+    playPattern(soundId);
+  };
+
+  window.__zolabPlayAlarm = (durationMs = 18000, soundId = null) => {
+    window.__zolabStopAlarm();
+    const id = soundId || localStorage.getItem('zolab_alarm_sound') || 'radar';
+    const gap = id === 'siren' ? 950 : id === 'radar' ? 1100 : 1250;
+    playPattern(id);
+    alarmInterval = setInterval(() => playPattern(id), gap);
+    alarmTimeout = setTimeout(window.__zolabStopAlarm, durationMs);
+  };
 }
 
 export default function App() {
@@ -6168,6 +6197,60 @@ function TallyCounterTool() {
 }
 
 /* ==================== TRẠM QUẢN LÝ THỜI GIAN THÍ NGHIỆM (MULTI-TIMER STUDIO) ==================== */
+
+function ZolabAlarmPicker() {
+  const [selected, setSelected] = React.useState(() => {
+    try { return localStorage.getItem('zolab_alarm_sound') || 'radar'; } catch { return 'radar'; }
+  });
+  const sounds = (typeof window !== 'undefined' && window.__ZOLAB_ALARM_SOUNDS) || [
+    { id: 'radar', name: 'Radar (iPhone - Mặc định)' }
+  ];
+  const handleSelect = (id) => {
+    setSelected(id);
+    try { localStorage.setItem('zolab_alarm_sound', id); } catch {}
+    if (window.__zolabPreviewAlarm) window.__zolabPreviewAlarm(id);
+  };
+  return (
+    <div className="mt-4 p-3 rounded-2xl border border-slate-200/80 bg-white/90 shadow-xs">
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <span className="text-xs font-semibold text-slate-700">Chuông báo hết giờ</span>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => window.__zolabPreviewAlarm && window.__zolabPreviewAlarm(selected)}
+            className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-medium hover:bg-emerald-700 active:scale-95 transition"
+          >
+            Nghe thử
+          </button>
+          <button
+            type="button"
+            onClick={() => window.__zolabStopAlarm && window.__zolabStopAlarm()}
+            className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-medium hover:bg-slate-200 active:scale-95 transition"
+          >
+            Dừng
+          </button>
+        </div>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+        {sounds.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            onClick={() => handleSelect(s.id)}
+            className={`text-left px-3 py-2 rounded-xl border text-xs transition ${
+              selected === s.id
+                ? 'border-emerald-500 bg-emerald-50 text-emerald-800 font-semibold'
+                : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            {s.name}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function MultiTimerWorkspace() {
   const [subTab, setSubTab] = useState('timers'); // 'timers' | 'stopwatch' | 'alarms'
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -6982,7 +7065,7 @@ function ToolPreviewMockup({ id }) {
           molarity: <MolarityWorkspace user={null} />,
           dilution: <DilutionWorkspace user={null} />,
           counter: <MultiCounterWorkspace user={null} />,
-          timer: <MultiTimerWorkspace />,
+          timer: (<><MultiTimerWorkspace /><div className="max-w-3xl mx-auto px-4 pb-24"><ZolabAlarmPicker /></div></>),
           calendar: <LabCalendarWorkspace user={null} />,
           protocols: <ProtocolsWorkspace user={null} />,
           notes: <LabNotesWorkspace user={null} />,

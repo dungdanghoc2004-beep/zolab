@@ -1018,7 +1018,7 @@ const [mobileToolFilter, setMobileToolFilter] = useState('all');
         {activeTab === 'molarity' && <MolarityWorkspace user={user} />}
         {activeTab === 'dilution' && <DilutionWorkspace user={user} />}
         {activeTab === 'counter' && <MultiCounterWorkspace user={user} />}
-        {activeTab === 'timer' && <MultiTimerWorkspace />}
+        {activeTab === 'timer' && <><MultiTimerWorkspace /><div className="max-w-3xl mx-auto px-4 pb-24"><ZolabAlarmPicker /></div></>}
         {activeTab === 'calendar' && <LabCalendarWorkspace user={user} />}
         {activeTab === 'protocols' && <ProtocolsWorkspace user={user} />}
         {activeTab === 'notes' && <LabNotesWorkspace user={user} />}

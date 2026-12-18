@@ -7941,15 +7941,17 @@ function MobileSettingsWorkspace({ user, handleLogin, handleLogout }) {
             <div className="text-sm font-semibold text-slate-900 dark:text-white">Âm báo Timer</div>
             <select
               value={selectedSound}
-              onChange={(e) => {
+              onChange={(e) => { const __v = e.target.value; try { localStorage.setItem('zolab_alarm_sound', __v); } catch {} if (window.__zolabPreviewAlarm) window.__zolabPreviewAlarm(__v); 
                 setSelectedSound(e.target.value);
                 localStorage.setItem("zolab_timer_sound", e.target.value);
               }}
               className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100"
             >
-              <option value="chime">Chuông nhẹ</option>
-              <option value="beep">Bíp lab</option>
-              <option value="bell">Chuông ngân</option>
+              <option value="radar">Radar (iPhone - Mặc định)</option>
+                          <option value="marimba">Marimba (Êm dịu)</option>
+                          <option value="lab">Bíp phòng Lab (Cổ điển)</option>
+                          <option value="siren">Siren (Khẩn cấp)</option>
+                          <option value="ping">Ping (Tối giản)</option>
             </select>
           </div>
           <div className="p-4 flex items-center justify-between gap-3">

@@ -11,6 +11,60 @@ Hash, Ruler, CalendarDays, Scale, Search, Settings, ChevronDown, ArrowLeftRight,
 } from 'lucide-react';
 
 
+
+// ZoLab Cross-Platform Alarm Engine (Web Audio API - works on iOS Safari & Android)
+if (typeof window !== 'undefined' && !window.__zolabAlarmReady) {
+  window.__zolabAlarmReady = true;
+  let audioCtx = null;
+  let alarmInterval = null;
+  let alarmTimeout = null;
+
+  const unlockAudio = () => {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    } catch (e) {}
+  };
+  window.addEventListener('touchstart', unlockAudio, { passive: true });
+  window.addEventListener('click', unlockAudio, { passive: true });
+
+  const playBeepBurst = () => {
+    try {
+      unlockAudio();
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      [0, 0.22, 0.44].forEach((offset) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, now + offset);
+        gain.gain.setValueAtTime(0.001, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.35, now + offset + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.16);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.18);
+      });
+      if (navigator.vibrate) navigator.vibrate([250, 120, 250]);
+    } catch (e) {}
+  };
+
+  window.__zolabStopAlarm = () => {
+    if (alarmInterval) { clearInterval(alarmInterval); alarmInterval = null; }
+    if (alarmTimeout) { clearTimeout(alarmTimeout); alarmTimeout = null; }
+  };
+
+  window.__zolabPlayAlarm = (durationMs = 18000) => {
+    window.__zolabStopAlarm();
+    playBeepBurst();
+    alarmInterval = setInterval(playBeepBurst, 1200);
+    alarmTimeout = setTimeout(window.__zolabStopAlarm, durationMs);
+  };
+}
+
 function getActiveAiConfig() {
   const userKey = (localStorage.getItem('zolab_gemini_key') || '').trim();
   const envKey = (import.meta.env.VITE_GEMINI_API_KEY || '').trim();
@@ -6151,7 +6205,7 @@ function MultiTimerWorkspace() {
 
   const playAlert = (msg) => {
     if (soundEnabled) {
-      try { new Audio('https://actions.google.com/sounds/v1/alarms/beep_short.ogg').play(); } catch (e) {}
+      try { window.__zolabPlayAlarm && window.__zolabPlayAlarm(18000); } catch (e) {}
     }
     if ('Notification' in window && Notification.permission === 'granted') {
       new Notification('ZoLab Timer', { body: msg });
